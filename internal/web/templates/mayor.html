@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$p := .Data.P}}
+<div class="titlebar">
+  <h1>Libro mayor · {{.S.Anio}}</h1>
+  <button class="no-print" data-print>Imprimir</button>
+</div>
+<p class="print-only">{{.S.Empresa}} · {{mes $p.Desde}} a {{mes $p.Hasta}} {{.S.Anio}} · {{if eq $p.Moneda "US"}}Dólares{{else}}Soles{{end}}</p>
+<form class="filters no-print" method="get">
+  <label>Desde <select name="desde">{{range $i, $m := meses}}<option value="{{$i}}" {{if eq $i $p.Desde}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Hasta <select name="hasta">{{range $i, $m := meses}}<option value="{{$i}}" {{if eq $i $p.Hasta}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Cuenta desde <input name="cta_desde" value="{{$p.CtaDesde}}" maxlength="8" inputmode="numeric" class="w-cuenta"></label>
+  <label>hasta <input name="cta_hasta" value="{{$p.CtaHasta}}" maxlength="8" inputmode="numeric" class="w-cuenta"></label>
+  <label>Moneda <select name="moneda"><option value="MN">Soles</option><option value="US" {{if eq $p.Moneda "US"}}selected{{end}}>Dólares</option></select></label>
+  <button>Ver</button>
+</form>
+{{range .Data.M}}
+<section class="ledger">
+  <h2><span class="code">{{.Cuenta}}</span> {{.Descripcion}}</h2>
+  <div class="table-wrap">
+  <table class="grid report">
+    <thead><tr><th>Fecha</th><th>Comprobante</th><th>Anexo</th><th>Documento</th><th>Glosa</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
+    <tbody>
+      <tr class="muted"><td colspan="7">Saldo anterior</td><td class="num">{{amt0 .SaldoAnterior}}</td></tr>
+      {{range .Movs}}
+      <tr><td>{{fecha .Fecha}}</td><td class="code">{{.Subdiario}}-{{.Numero}}</td><td class="code">{{.Anexo}}</td><td>{{.Doc}}</td><td>{{.Glosa}}</td>
+        <td class="num">{{amt .Debe}}</td><td class="num">{{amt .Haber}}</td><td class="num {{if neg .Saldo}}credit{{end}}">{{amt0 .Saldo}}</td></tr>
+      {{end}}
+    </tbody>
+    <tfoot><tr><td colspan="5">Movimiento del periodo</td><td class="num">{{amt0 .Debe}}</td><td class="num">{{amt0 .Haber}}</td>
+      <td class="num {{if neg .Saldo}}credit{{end}}">{{amt0 .Saldo}}</td></tr></tfoot>
+  </table>
+  </div>
+</section>
+{{else}}
+<p class="empty">No hay movimientos para las cuentas y el rango indicados.</p>
+{{end}}
+{{end}}

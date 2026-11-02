@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}
+<h1>Productos y servicios</h1>
+<form class="filters" method="get">
+  <input name="q" value="{{$d.Q}}" placeholder="Código o descripción" aria-label="Buscar">
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="num">Valor unitario (sin IGV)</th><th>Mon.</th><th>IGV</th><th>Cuenta</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code">{{if $.S.Puede "facturacion"}}<a href="/productos?codigo={{.Codigo}}">{{.Codigo}}</a>{{else}}{{.Codigo}}{{end}}</td>
+    <td>{{.Descripcion}}</td><td>{{.Unidad}}</td><td class="num">{{.ValorUnitario}}</td><td>{{.Moneda}}</td><td>{{.TipoIGV}}</td><td class="code">{{.CuentaVentas}}</td></tr>
+  {{else}}<tr><td colspan="7" class="empty">Sin productos.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "facturacion"}}
+<h2>{{if $p.Codigo}}Modificar {{$p.Codigo}}{{else}}Nuevo producto o servicio{{end}}</h2>
+<form method="post" action="/productos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Código <input name="codigo" value="{{$p.Codigo}}" maxlength="30" required {{if $p.Codigo}}readonly{{end}}></label>
+  <label class="wide">Descripción <input name="descripcion" value="{{$p.Descripcion}}" maxlength="250" required></label>
+  <label>Unidad <input name="unidad" value="{{$p.Unidad}}" maxlength="5" list="dl-unidades" placeholder="NIU"></label>
+  <datalist id="dl-unidades"><option value="NIU">Bienes (unidad)</option><option value="ZZ">Servicios</option><option value="KGM">Kilogramo</option><option value="LTR">Litro</option><option value="MTR">Metro</option><option value="BX">Caja</option></datalist>
+  <label>Valor unitario sin IGV <input name="valor_unitario" value="{{$p.ValorUnitario}}" inputmode="decimal" class="num"></label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD" "EUR" "GBP")}}<option {{if eq $m $p.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label class="wide">Tipo de IGV <select name="tipo_igv">{{range $d.TiposIGV}}<option value="{{.Codigo}}" {{if eq .Codigo $p.TipoIGV}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+  <label>Código de producto SUNAT <input name="codigo_sunat" value="{{$p.CodigoSunat}}" maxlength="8" inputmode="numeric"></label>
+  <label>Cuenta de ventas <input name="cuenta_ventas" value="{{$p.CuentaVentas}}" inputmode="numeric" placeholder="la de la configuración"></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $p.Activo}}checked{{end}}> Activo</label>
+  <div class="actions wide"><button class="primary">Guardar</button>{{if $p.Codigo}} <a href="/productos">Nuevo</a>{{end}}</div>
+</form>
+{{end}}
+{{end}}

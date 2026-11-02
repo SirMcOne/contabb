@@ -1,0 +1,50 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Plan de cuentas</h1>
+  <div class="no-print actions-inline">
+    {{if .S.Puede "plan"}}<a class="button" href="/cuentas/nueva">Nueva cuenta</a>{{end}}
+    <a class="button" href="/cuentas/exportar?formato=csv">Exportar CSV</a>
+    <a class="button" href="/cuentas/exportar?formato=json">Exportar JSON</a>
+  </div>
+</div>
+{{if .S.Puede "plan"}}
+<details class="no-print">
+  <summary>Importar plan de cuentas (CSV, JSON o Excel)</summary>
+  <form method="post" action="/cuentas/importar" enctype="multipart/form-data" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <input type="file" name="archivo" accept=".csv,.json,.xlsx,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-label="Archivo">
+    <button class="primary">Importar</button>
+  </form>
+  <p class="muted">Columnas: codigo, descripcion, imputable, tipo_cuenta, nivel_saldo, tipo_anexo, requiere_cc, requiere_venc,
+    moneda_ref, cta_cargo, cta_abono, activo. Solo codigo y descripcion son obligatorias. Las cuentas que ya existen se
+    actualizan y las que no están en el archivo no se tocan. Si una fila tiene un error, no se importa nada.
+    Exporte el plan para ver el formato. En Excel (.xlsx) se leen esas columnas o una plantilla de plan de cuentas de otro sistema
+    (por ejemplo: Cuenta, Descripción, Tipo de Cuenta, Nivel de Saldo, Tipo de Anexo…); los tipos de anexo que falten se crean. Una cuenta que ya tiene movimientos sigue siendo imputable.</p>
+</details>
+{{end}}
+<form class="filters" method="get">
+  <input name="q" value="{{.Data.Q}}" placeholder="Código o descripción" aria-label="Buscar">
+  <label class="check"><input type="checkbox" name="imputables" value="1" {{if .Data.Imputables}}checked{{end}}> Solo imputables</label>
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cuenta</th><th>Descripción</th><th>Tipo</th><th>Anexo</th><th>Saldo</th><th>C.C.</th><th>Automáticas</th></tr></thead>
+  <tbody>
+  {{range .Data.Cuentas}}
+    <tr class="{{if not .Imputable}}title lvl{{.Nivel}}{{end}} {{if not .Activo}}void{{end}}">
+      <td class="code">{{if $.S.Puede "plan"}}<a href="/cuentas/{{.Codigo}}">{{.Codigo}}</a>{{else}}{{.Codigo}}{{end}}</td>
+      <td>{{.Descripcion}}</td>
+      <td>{{.TipoCuenta}}</td>
+      <td>{{.TipoAnexo}}</td>
+      <td>{{if .Imputable}}{{.NivelSaldo}}{{end}}</td>
+      <td>{{if .RequiereCC}}Sí{{end}}</td>
+      <td class="code">{{if .CtaCargo}}{{.CtaCargo}} / {{.CtaAbono}}{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7" class="empty">No hay cuentas que coincidan.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

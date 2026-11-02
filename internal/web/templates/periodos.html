@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Periodos {{.S.Anio}}</h1>
+<p class="muted">Un mes cerrado no admite registrar, modificar ni anular comprobantes.</p>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Mes</th><th class="num">Comprobantes</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data}}
+  <tr>
+    <td>{{mes .Mes}}</td><td class="num">{{.Comprobantes}}</td><td>{{if .Cerrado}}Cerrado{{else}}Abierto{{end}}</td>
+    <td>{{if $.S.Puede "periodos"}}
+      <form method="post" action="/periodos"><input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="mes" value="{{.Mes}}">
+      {{if .Cerrado}}<button name="accion" value="abrir">Reabrir</button>{{else}}<button name="accion" value="cerrar">Cerrar</button>{{end}}</form>
+    {{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

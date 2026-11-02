@@ -1,0 +1,53 @@
+{{define "content"}}
+{{$d := .Data.D}}{{$v := $d.Datos}}{{$t := $v.Totales}}{{$c := .Data.C}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/cpe/{{$d.ID}}">← Volver</a></div>
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+      <p>{{$c.RazonSocial}}<br>{{$c.Direccion}}{{if $c.Distrito}} - {{$c.Distrito}} - {{$c.Provincia}} - {{$c.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$c.RUC}}</p>
+      <p><strong>{{index .Data.Tipos $v.Tipo}} ELECTRÓNICA</strong></p>
+      <p><strong>{{$v.Serie}}-{{$v.Numero}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha de emisión</dt><dd>{{$v.FechaEmision}}</dd></div>
+    {{if $v.FechaVencimiento}}<div><dt>Vencimiento</dt><dd>{{$v.FechaVencimiento}}</dd></div>{{end}}
+    <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}} · {{if eq $v.ClienteTipoDoc "6"}}RUC{{else if eq $v.ClienteTipoDoc "1"}}DNI{{else}}Doc.{{end}} {{$v.ClienteDoc}}</dd></div>
+    {{if $v.ClienteDireccion}}<div class="wide"><dt>Dirección</dt><dd>{{$v.ClienteDireccion}}</dd></div>{{end}}
+    <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+    {{if $v.RefSerie}}<div><dt>Documento que modifica</dt><dd>{{index .Data.Tipos $v.RefTipo}} {{$v.RefSerie}}-{{$v.RefNumero}}</dd></div>{{end}}
+    <div><dt>Forma de pago</dt><dd>{{if $v.Cuotas}}Crédito{{else}}Contado{{end}}</dd></div>
+  </dl>
+  <table class="grid">
+    <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Valor unit.</th><th class="num">Precio unit.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $v.Items}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Descripcion}}</td><td class="num">{{.ValorUnitario}}</td><td class="num">{{.PrecioUnitario}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <div class="imp-pie">
+    <div>
+      <p>SON: {{.Data.Letras}}</p>
+      {{if $v.Cuotas}}<p>Cuotas: {{range $i, $q := $v.Cuotas}}{{if $i}} · {{end}}{{add $i 1}}) {{$q.Fecha}} {{$q.Importe}}{{end}}</p>{{end}}
+      {{if $v.Detraccion}}<p>Operación sujeta al Sistema de Pago de Obligaciones Tributarias. Detracción S/ {{$v.DetraccionTotal}}{{if $c.CuentaDetracciones}} · Cta. Banco de la Nación {{$c.CuentaDetracciones}}{{end}}</p>{{end}}
+      {{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+      {{if .Data.QR}}<img src="{{.Data.QR}}" alt="Código QR del comprobante" class="qr">{{end}}
+      <p class="muted">Representación impresa de la {{index .Data.Tipos $v.Tipo}} electrónica. Código hash: {{$d.Hash}}<br>Consulte su validez en www.sunat.gob.pe</p>
+    </div>
+    <dl class="imp-tot">
+      {{if ne $t.Gravada "0.00"}}<dt>Op. gravadas</dt><dd>{{$t.Gravada}}</dd>{{end}}
+      {{if ne $t.Exonerada "0.00"}}<dt>Op. exoneradas</dt><dd>{{$t.Exonerada}}</dd>{{end}}
+      {{if ne $t.Inafecta "0.00"}}<dt>Op. inafectas</dt><dd>{{$t.Inafecta}}</dd>{{end}}
+      {{if ne $t.Gratuita "0.00"}}<dt>Op. gratuitas</dt><dd>{{$t.Gratuita}}</dd>{{end}}
+      {{if ne $t.Descuento "0.00"}}<dt>Descuentos</dt><dd>{{$t.Descuento}}</dd>{{end}}
+      <dt>IGV</dt><dd>{{$t.IGV}}</dd>
+      {{if ne $t.ISC "0.00"}}<dt>ISC</dt><dd>{{$t.ISC}}</dd>{{end}}
+      {{if ne $t.Bolsas "0.00"}}<dt>ICBPER</dt><dd>{{$t.Bolsas}}</dd>{{end}}
+      {{if ne $t.OtrosCargos "0.00"}}<dt>Otros cargos</dt><dd>{{$t.OtrosCargos}}</dd>{{end}}
+      <dt><strong>Importe total</strong></dt><dd><strong>{{$v.Moneda}} {{$t.Total}}</strong></dd>
+      {{if $t.Percepcion}}<dt>Percepción</dt><dd>{{$t.Percepcion}}</dd><dt>Total a cobrar</dt><dd>{{$t.TotalConPercepcion}}</dd>{{end}}
+    </dl>
+  </div>
+</article>
+{{end}}

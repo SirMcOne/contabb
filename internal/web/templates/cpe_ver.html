@@ -1,0 +1,111 @@
+{{define "content"}}
+{{$d := .Data.D}}{{$v := $d.Datos}}{{$t := $v.Totales}}
+<div class="titlebar">
+  <h1>{{index .Data.Tipos $v.Tipo}} {{$v.Serie}}-{{if $v.Numero}}{{$v.Numero}}{{else}}borrador{{end}} <span class="estado estado-{{$d.Estado}}">{{$d.Estado}}</span>{{if $d.EsPrueba}} <span class="estado estado-prueba" title="Enviado al ambiente de pruebas: no tiene valor ante SUNAT">pruebas</span>{{end}}</h1>
+  <div class="no-print actions-inline">
+    {{if .S.Puede "facturar"}}
+      {{if $d.Editable}}
+        <a class="button" href="/cpe/{{$d.ID}}/editar">Modificar</a>
+        <form method="post" action="/cpe/{{$d.ID}}/emitir" class="inline" data-confirm="¿Emitir {{$v.Serie}}? El comprobante se enviará a SUNAT.">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Emitir</button></form>
+        {{if not $v.Numero}}<form method="post" action="/cpe/{{$d.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el borrador?">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{else}}
+        <form method="post" action="/cpe/{{$d.ID}}/consultar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Consultar estado</button></form>
+        {{if $d.EsPrueba}}<form method="post" action="/cpe/{{$d.ID}}/eliminar" class="inline" data-confirm="¿Eliminar {{$v.Serie}}-{{$v.Numero}}{{if $d.ComprobanteID}} y su asiento{{end}}? Fue enviado al ambiente de pruebas.">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{end}}
+      <a class="button" href="/cpe/nuevo?copiar={{$d.ID}}">Copiar</a>
+      {{if and $v.Numero (or (eq $v.Tipo "01") (eq $v.Tipo "03")) (or (eq $d.Estado "aceptado") (eq $d.Estado "pendiente"))}}
+        <a class="button" href="/cpe/nuevo?copiar={{$d.ID}}&nota=07">Nota de crédito</a>
+        <a class="button" href="/cpe/nuevo?copiar={{$d.ID}}&nota=08">Nota de débito</a>
+      {{end}}
+    {{end}}
+    {{if $d.PDF}}<a class="button" href="{{$d.PDF}}" target="_blank" rel="noopener">PDF</a>{{else if $d.TieneXML}}<a class="button" href="/cpe/{{$d.ID}}/impresion">Representación impresa</a>{{end}}
+    {{if $d.TieneXML}}<a class="button" href="/cpe/{{$d.ID}}/archivo/xml">XML firmado</a>{{end}}
+    {{if $d.TieneCDR}}<a class="button" href="/cpe/{{$d.ID}}/archivo/cdr">CDR</a>{{end}}
+    {{if $d.XML}}<a class="button" href="{{$d.XML}}" target="_blank" rel="noopener">XML</a>{{end}}
+    {{if $d.CDR}}<a class="button" href="{{$d.CDR}}" target="_blank" rel="noopener">CDR</a>{{end}}
+  </div>
+</div>
+{{if $d.Descripcion}}<p class="{{if eq $d.Estado "rechazado"}}flash{{else}}muted{{end}}">{{if $d.Codigo}}SUNAT {{$d.Codigo}}: {{end}}{{$d.Descripcion}}</p>{{end}}
+{{if and $d.Editable (.S.Puede "facturar")}}
+<section class="regbox no-print">
+  {{if not $d.Programado.IsZero}}
+  <p><strong>Envío programado:</strong> {{$d.Programado.Format "02/01/2006 15:04"}} (hora de Perú). Se numera y se envía a SUNAT o al OSE configurado a esa hora; si lo emite antes, la programación se cancela.</p>
+  <form method="post" action="/cpe/{{$d.ID}}/desprogramar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Cancelar envío programado</button></form>
+  {{else}}
+  <form method="post" action="/cpe/{{$d.ID}}/programar" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Programar el envío (hora de Perú) <input type="datetime-local" name="cuando" required></label>
+    <button>Programar</button>
+  </form>
+  <p class="muted">SUNAT recibe el comprobante desde su fecha de emisión ({{$v.FechaEmision}}) hasta 3 días después.</p>
+  {{end}}
+</section>
+{{end}}
+<dl class="facts">
+  <div><dt>Emisión</dt><dd>{{$v.FechaEmision}}{{if $v.FechaVencimiento}} · vence {{$v.FechaVencimiento}}{{end}}</dd></div>
+  <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteTipoDoc}} {{$v.ClienteDoc}} · {{$v.ClienteNombre}}{{if $v.ClienteDireccion}} · {{$v.ClienteDireccion}}{{end}}</dd></div>
+  <div><dt>Moneda</dt><dd>{{$v.Moneda}}{{if $v.TipoCambio}} · T.C. {{$v.TipoCambio}}{{end}}</dd></div>
+  {{if $v.RefSerie}}<div><dt>Modifica</dt><dd>{{index .Data.Tipos $v.RefTipo}} {{$v.RefSerie}}-{{$v.RefNumero}}</dd></div>{{end}}
+  {{if $d.ComprobanteID}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{$d.ComprobanteID}}">ver asiento de provisión</a></dd></div>{{end}}
+  {{if $d.MotivoBaja}}<div class="wide"><dt>Motivo de anulación</dt><dd>{{$d.MotivoBaja}}</dd></div>{{end}}
+  {{if $d.IDBaja}}<div class="wide"><dt>Baja ante SUNAT</dt><dd>{{$d.IDBaja}}{{if $d.TicketBaja}} · ticket {{$d.TicketBaja}}{{end}}{{if eq $d.Estado "anulado"}} · <a href="/cpe/{{$d.ID}}/archivo/cdr_baja">CDR de la baja</a>{{end}}</dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th><th class="num">Valor unit.</th><th class="num">Precio unit.</th><th class="num">Descuento</th><th>IGV</th><th class="num">Subtotal</th><th class="num">IGV</th><th class="num">Total</th></tr></thead>
+  <tbody>
+  {{range $v.Items}}<tr><td class="code">{{.Producto}}</td><td>{{.Descripcion}}{{if .AnticipoRegularizacion}} <small class="muted">(anticipo {{.AnticipoSerie}}-{{.AnticipoNumero}})</small>{{end}}</td>
+    <td>{{.Unidad}}</td><td class="num">{{.Cantidad}}</td><td class="num">{{.ValorUnitario}}</td><td class="num">{{.PrecioUnitario}}</td>
+    <td class="num">{{.Descuento}}</td><td>{{if .TipoIVAP}}IVAP {{.TipoIVAP}}{{else}}{{.TipoIGV}}{{end}}</td><td class="num">{{.Subtotal}}</td><td class="num">{{.IGV}}</td><td class="num">{{.Total}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<dl class="facts totales">
+  {{if ne $t.Gravada "0.00"}}<div><dt>Gravada</dt><dd>{{$t.Gravada}}</dd></div>{{end}}
+  {{if ne $t.Exonerada "0.00"}}<div><dt>Exonerada</dt><dd>{{$t.Exonerada}}</dd></div>{{end}}
+  {{if ne $t.Inafecta "0.00"}}<div><dt>Inafecta</dt><dd>{{$t.Inafecta}}</dd></div>{{end}}
+  {{if ne $t.Gratuita "0.00"}}<div><dt>Gratuita</dt><dd>{{$t.Gratuita}}</dd></div>{{end}}
+  {{if ne $t.Descuento "0.00"}}<div><dt>Descuentos</dt><dd>{{$t.Descuento}}</dd></div>{{end}}
+  {{if ne $t.Anticipo "0.00"}}<div><dt>Anticipos</dt><dd>{{$t.Anticipo}}</dd></div>{{end}}
+  <div><dt>IGV</dt><dd>{{$t.IGV}}</dd></div>
+  {{if ne $t.ISC "0.00"}}<div><dt>ISC</dt><dd>{{$t.ISC}}</dd></div>{{end}}
+  {{if ne $t.Bolsas "0.00"}}<div><dt>ICBPER</dt><dd>{{$t.Bolsas}}</dd></div>{{end}}
+  {{if ne $t.OtrosCargos "0.00"}}<div><dt>Otros cargos</dt><dd>{{$t.OtrosCargos}}</dd></div>{{end}}
+  <div><dt>Total</dt><dd><strong>{{$v.Moneda}} {{$t.Total}}</strong></dd></div>
+  {{if $t.Percepcion}}<div><dt>Percepción</dt><dd>{{$t.Percepcion}} · total {{$t.TotalConPercepcion}}</dd></div>{{end}}
+  {{if $t.Retencion}}<div><dt>Retención</dt><dd>{{$t.Retencion}}</dd></div>{{end}}
+  {{if $v.Detraccion}}<div><dt>Detracción</dt><dd>S/ {{$v.DetraccionTotal}}</dd></div>{{end}}
+</dl>
+{{if $v.Cuotas}}<p><strong>Crédito:</strong> {{range $i, $q := $v.Cuotas}}{{if $i}} · {{end}}cuota {{add $i 1}} {{$q.Fecha}} {{$q.Importe}}{{end}}</p>{{end}}
+{{if $v.Observaciones}}<p class="muted">{{$v.Observaciones}}</p>{{end}}
+{{if and (.S.Puede "facturar") (.S.Puede "comprobantes") (or (eq $d.Estado "aceptado") (eq $d.Estado "pendiente"))}}
+<details class="no-print" {{if not $d.ComprobanteID}}open{{end}}>
+  <summary>{{if $d.ComprobanteID}}Actualizar el asiento contable{{else}}Generar el asiento contable{{end}}</summary>
+  {{if not $d.ComprobanteID}}<p class="warn">Este comprobante no tiene asiento de provisión. Revise las cuentas de ventas y genérelo.</p>
+  {{else}}<p class="muted">Vuelve a armar el asiento con la configuración de facturación actual y las cuentas indicadas. El comprobante enviado a SUNAT no cambia.</p>{{end}}
+  <form method="post" action="/cpe/{{$d.ID}}/asiento" class="asiento-cuentas">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    {{range $i, $it := $v.Items}}
+    <label>Ítem {{add $i 1}} · {{$it.Descripcion}}
+      <input name="item_cuenta" value="{{$it.CuentaVentas}}" inputmode="numeric" maxlength="8" class="w-cod" placeholder="{{$.Data.CtaVentas}}" aria-label="Cuenta de ventas del ítem {{add $i 1}}"></label>
+    {{end}}
+    <button class="primary">{{if $d.ComprobanteID}}Actualizar asiento{{else}}Generar asiento{{end}}</button>
+  </form>
+  <p class="muted">Deje la cuenta vacía para usar la cuenta de ventas de la configuración{{with .Data.CtaVentas}} ({{.}}){{end}}.</p>
+</details>
+{{end}}
+{{if and (.S.Puede "anular") (or (eq $d.Estado "aceptado") (eq $d.Estado "pendiente"))}}
+<details class="no-print">
+  <summary>Anular (comunicación de baja)</summary>
+  <form method="post" action="/cpe/{{$d.ID}}/anular" class="inline-form" data-confirm="¿Anular {{$v.Serie}}-{{$v.Numero}} ante SUNAT? No se puede deshacer.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <input name="motivo" maxlength="100" placeholder="Motivo, ej. ERROR EN EL PRECIO" required aria-label="Motivo">
+    <button class="danger">Anular</button>
+  </form>
+</details>
+{{end}}
+<p class="no-print"><a href="/cpe">← Volver a la lista</a></p>
+{{end}}

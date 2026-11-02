@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>{{$d.Nombre}} · {{mes $d.Mes}} {{.S.Anio}}</h1>
+  <div class="no-print actions-inline">
+    {{if .S.EsPeru}}<a class="button" href="/registros/{{$d.Libro}}/ple" title="Libro electrónico formato {{$d.Formato}}">PLE {{$d.Formato}}</a>
+    {{if eq $d.Libro "compras"}}<a class="button" href="/registros/compras/ple?libro=080200" title="Registro de no domiciliados sin información">PLE 8.2 (vacío)</a>{{end}}
+    <a class="button" href="/registros/{{$d.Libro}}/sire">Comparar con SIRE</a>{{end}}
+    <a class="button" href="/registros/{{$d.Libro}}/csv">Excel (CSV)</a>
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+<p class="print-only">{{.S.Empresa}} · RUC {{$d.RUC}} · formato {{$d.Formato}}</p>
+{{if not $d.RUC}}<p class="flash no-print">La empresa no tiene RUC registrado. {{if .S.Puede "empresa"}}<a href="/empresa">Registrarlo</a>{{end}}</p>{{end}}
+{{if eq .S.Mes 0}}<p class="muted">El periodo de apertura no tiene registro; se muestra enero.</p>{{end}}
+<div class="table-wrap">
+<table class="grid report">
+  <thead><tr><th>Comprob.</th><th>Emisión</th><th>Tipo</th><th>Serie-Número</th><th>Doc. identidad</th><th>Razón social</th>
+    {{if eq $d.Libro "ventas"}}<th class="num">Exportación</th>{{end}}<th class="num">Base imponible</th><th class="num">IGV</th>
+    <th class="num">No gravado</th><th class="num">ISC / otros</th><th class="num">Total</th><th>Mon.</th><th>Referencia</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}
+    <tr {{if .Anulado}}class="void"{{end}}>
+      <td class="code"><a href="/comprobantes/{{.ComprobanteID}}">{{.Subdiario}}-{{.Comprobante}}</a></td>
+      <td>{{fecha .FechaEmision}}</td>
+      <td title="SUNAT {{.TipoFiscal}}">{{.TipoDoc}}</td>
+      <td class="code">{{.Serie}}-{{.Numero}}</td>
+      <td class="code">{{.DocIdentidad}}</td>
+      <td>{{.RazonSocial}}</td>
+      {{if eq $d.Libro "ventas"}}<td class="num">{{amt .Exportacion}}</td>{{end}}
+      <td class="num">{{amt .Base}}</td><td class="num">{{amt .IGV}}</td><td class="num">{{amt .NoGravado}}</td>
+      <td class="num">{{amt .ISC}}{{if .Otros}} {{amt .Otros}}{{end}}{{if .ICBPER}} {{amt .ICBPER}}{{end}}</td>
+      <td class="num">{{amt0 .Total}}</td><td>{{.Moneda}}</td>
+      <td class="code">{{if .RefNumero}}{{.RefTipo}} {{.RefSerie}}-{{.RefNumero}}{{end}}{{if .DetraccionNumero}} det. {{.DetraccionNumero}}{{end}}</td>
+      <td class="no-print">{{if $.S.Puede "documentos"}}<a href="/documentos/{{.ID}}" title="Editar">✎</a>{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="15" class="empty">No hay documentos en el mes.</td></tr>
+  {{end}}
+  </tbody>
+  <tfoot><tr><td colspan="6">{{$d.T.Documentos}} documentos</td>
+    {{if eq $d.Libro "ventas"}}<td class="num">{{amt0 $d.T.Exportacion}}</td>{{end}}
+    <td class="num">{{amt0 $d.T.Base}}</td><td class="num">{{amt0 $d.T.IGV}}</td><td class="num">{{amt0 $d.T.NoGravado}}</td>
+    <td class="num">{{amt0 $d.T.ISC}}</td><td class="num">{{amt0 $d.T.Total}}</td><td colspan="3"></td></tr></tfoot>
+</table>
+</div>
+<p class="muted no-print">Importes en soles. Los documentos se generan al grabar comprobantes de subdiarios de compras o ventas; puede corregirlos con ✎.</p>
+{{end}}

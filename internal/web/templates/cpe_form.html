@@ -1,0 +1,144 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}
+<h1>{{if $d.ID}}Borrador {{$v.Serie}}{{else}}Nuevo comprobante electrónico{{end}}</h1>
+<form method="post" action="/cpe" id="cpe" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$d.ID}}">
+  <label>Comprobante
+    <select name="tipo" required>{{range $k, $n := $d.Tipos}}<option value="{{$k}}" {{if eq $k $v.Tipo}}selected{{end}}>{{$n}}</option>{{end}}</select>
+  </label>
+  <label>Serie
+    <select name="serie" required>{{range $d.Series}}{{if .Activo}}<option value="{{.Serie}}" data-tipo="{{.Tipo}}" {{if eq .Serie $v.Serie}}selected{{end}}>{{.Serie}} · {{index $d.Tipos .Tipo}}</option>{{end}}{{else}}<option value="">configure una serie</option>{{end}}</select>
+  </label>
+  <label>Emisión <input type="date" name="fecha_emision" value="{{$v.FechaEmision}}" required></label>
+  <label>Vencimiento <input type="date" name="fecha_vencimiento" value="{{$v.FechaVencimiento}}"></label>
+  <label>Operación
+    <select name="operacion">
+      {{range $o := (list "1:Venta interna" "2:Exportación" "4:Venta interna - anticipos" "18:Exportación de servicios realizados en el país" "29:Ventas a no domiciliados que no califican como exportación" "30:Operación sujeta a detracción" "31:Detracción - recursos hidrobiológicos" "32:Detracción - transporte de pasajeros" "33:Detracción - transporte de carga" "34:Operación sujeta a percepción" "35:Venta nacional a turistas - Tax Free")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) (print $v.Operacion)}}selected{{end}}>{{index $p 1}}</option>{{end}}
+    </select>
+  </label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD" "EUR" "GBP")}}<option {{if eq $m $v.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Tipo de cambio <input name="tipo_cambio" value="{{$v.TipoCambio}}" inputmode="decimal" placeholder="solo en moneda extranjera"></label>
+  <label>IGV % <input name="porcentaje_igv" value="{{$v.PorcentajeIGV}}" inputmode="decimal"></label>
+
+  <fieldset class="wide">
+    <legend>Cliente</legend>
+    <div class="form-grid">
+      <label>Documento
+        <select name="cliente_tipo_doc">
+          {{range $o := (list "6:RUC" "1:DNI" "-:Varios (ventas menores)" "4:Carné de extranjería" "7:Pasaporte" "A:Cédula diplomática" "B:Doc. del país de residencia" "0:No domiciliado sin RUC" "G:Salvoconducto")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) $v.ClienteTipoDoc}}selected{{end}}>{{index $p 1}}</option>{{end}}
+        </select>
+      </label>
+      <label>Número <input name="cliente_doc" value="{{$v.ClienteDoc}}" maxlength="15"{{if .Consulta}} data-consulta="cliente_nombre" data-consulta-direccion="cliente_direccion"{{end}}></label>
+      <label class="wide">Nombre o razón social <input name="cliente_nombre" value="{{$v.ClienteNombre}}" maxlength="100" required></label>
+      <label class="wide">Dirección <input name="cliente_direccion" value="{{$v.ClienteDireccion}}" maxlength="100"></label>
+      <label>Correo <input type="email" name="cliente_email" value="{{$v.ClienteEmail}}" maxlength="250"></label>
+      <label class="check"><input type="checkbox" name="enviar_cliente" {{if $v.EnviarCliente}}checked{{end}}> Enviárselo por correo</label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wide" id="nota" {{if not (or (eq $v.Tipo "07") (eq $v.Tipo "08"))}}hidden{{end}}>
+    <legend>Documento que modifica la nota</legend>
+    <div class="form-grid">
+      <label>Tipo <select name="ref_tipo"><option value="01" {{if eq $v.RefTipo "01"}}selected{{end}}>Factura</option><option value="03" {{if eq $v.RefTipo "03"}}selected{{end}}>Boleta</option></select></label>
+      <label>Serie <input name="ref_serie" value="{{$v.RefSerie}}" maxlength="4"></label>
+      <label>Número <input name="ref_numero" value="{{if $v.RefNumero}}{{$v.RefNumero}}{{end}}" inputmode="numeric"></label>
+      <label>Tipo de nota de crédito
+        <select name="tipo_nota_credito"><option value="0"></option>{{range $o := (list "1:Anulación de la operación" "2:Anulación por error en el RUC" "3:Corrección por error en la descripción" "4:Descuento global" "5:Descuento por ítem" "6:Devolución total" "7:Devolución por ítem" "8:Bonificación" "9:Disminución en el valor" "10:Otros conceptos" "11:Ajustes afectos al IVAP" "12:Ajustes de operaciones de exportación" "13:Ajustes - montos y/o fechas de pago")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) (print $v.TipoNotaCredito)}}selected{{end}}>{{index $p 1}}</option>{{end}}</select>
+      </label>
+      <label>Tipo de nota de débito
+        <select name="tipo_nota_debito"><option value="0"></option>{{range $o := (list "1:Intereses por mora" "2:Aumento de valor" "3:Penalidades" "4:Ajustes afectos al IVAP" "5:Ajustes de operaciones de exportación")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) (print $v.TipoNotaDebito)}}selected{{end}}>{{index $p 1}}</option>{{end}}</select>
+      </label>
+    </div>
+  </fieldset>
+
+  <div class="wide table-wrap">
+  <table class="grid items" id="items">
+    <thead><tr><th>Producto</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th><th class="num">Valor unit. sin IGV</th><th class="num">Desc.</th><th>Tipo IGV</th>
+      <th class="num">ISC</th><th class="num">ICBPER</th><th>Anticipo</th><th>Cuenta</th><th class="num">Total</th><th></th></tr></thead>
+    <tbody>
+    {{range $v.Items}}
+      <tr>
+        <td><input name="item_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"><input type="hidden" name="item_codigo_sunat" value="{{.CodigoSunat}}"></td>
+        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="250" class="w-desc" aria-label="Descripción"></td>
+        <td><input name="item_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
+        <td><input name="item_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
+        <td><input name="item_valor" value="{{.ValorUnitario}}" inputmode="decimal" class="num w-num" aria-label="Valor unitario"></td>
+        <td><input name="item_descuento" value="{{.Descuento}}" inputmode="decimal" class="num w-num" aria-label="Descuento"></td>
+        <td><select name="item_tipo_igv" aria-label="Tipo de IGV">{{$it := .}}{{range $d.TiposIGV}}<option value="{{.Codigo}}" {{if and (not $it.TipoIVAP) (eq .Codigo $it.TipoIGV)}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}
+          <option value="ivap17" {{if eq .TipoIVAP 17}}selected{{end}}>IVAP gravado</option><option value="ivap101" {{if eq .TipoIVAP 101}}selected{{end}}>IVAP gratuito</option></select></td>
+        <td><input name="item_isc" value="{{.ISC}}" inputmode="decimal" class="num w-num" aria-label="ISC"><select name="item_tipo_isc" aria-label="Tipo de ISC"><option value="0"></option><option value="1" {{if eq .TipoISC 1}}selected{{end}}>1</option><option value="2" {{if eq .TipoISC 2}}selected{{end}}>2</option><option value="3" {{if eq .TipoISC 3}}selected{{end}}>3</option></select></td>
+        <td><input name="item_bolsas" value="{{.ImpuestoBolsas}}" inputmode="decimal" class="num w-num" aria-label="Impuesto a las bolsas"></td>
+        <td><select name="item_anticipo" aria-label="Regulariza anticipo"><option value="no">no</option><option value="si" {{if .AnticipoRegularizacion}}selected{{end}}>sí</option></select>
+          <input name="item_anticipo_serie" value="{{.AnticipoSerie}}" maxlength="4" class="w-uni" placeholder="serie" aria-label="Serie del anticipo"><input name="item_anticipo_numero" value="{{if .AnticipoNumero}}{{.AnticipoNumero}}{{end}}" class="w-uni" placeholder="nro" aria-label="Número del anticipo"></td>
+        <td><input name="item_cuenta" value="{{.CuentaVentas}}" inputmode="numeric" class="w-cod" aria-label="Cuenta de ventas"></td>
+        <td class="num item-total">{{.Total}}</td>
+        <td><button type="button" class="link quitar" aria-label="Quitar ítem">✕</button></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <datalist id="dl-productos"></datalist>
+  <div class="wide actions-inline"><button type="button" id="agregar-item">Agregar ítem</button></div>
+
+  <label>Descuento global <input name="descuento_global" value="{{$v.DescuentoGlobal}}" inputmode="decimal" class="num"></label>
+  <label>Otros cargos <input name="otros_cargos" value="{{$v.TotalOtrosCargos}}" inputmode="decimal" class="num"></label>
+  <div class="wide" id="totales" aria-live="polite"></div>
+
+  <details class="wide" {{if $v.Cuotas}}open{{end}}>
+    <summary>Venta al crédito (cuotas)</summary>
+    <table class="grid narrow" id="cuotas"><thead><tr><th>Fecha de pago</th><th class="num">Importe</th></tr></thead><tbody>
+      {{range $v.Cuotas}}<tr><td><input type="date" name="cuota_fecha" value="{{.Fecha}}"></td><td><input name="cuota_importe" value="{{.Importe}}" inputmode="decimal" class="num"></td></tr>{{end}}
+      {{range $i := seq 3}}<tr><td><input type="date" name="cuota_fecha" aria-label="Fecha de pago"></td><td><input name="cuota_importe" inputmode="decimal" class="num" aria-label="Importe"></td></tr>{{end}}
+    </tbody></table>
+    <label>Condiciones de pago <input name="condiciones_pago" value="{{$v.CondicionesPago}}" maxlength="250"></label>
+    <label>Medio de pago <input name="medio_pago" value="{{$v.MedioPago}}" maxlength="250"></label>
+  </details>
+
+  <details class="wide" {{if or $v.Detraccion $v.PercepcionTipo $v.RetencionTipo}}open{{end}}>
+    <summary>Detracción, percepción y retención</summary>
+    <div class="form-grid">
+      <label class="check"><input type="checkbox" name="detraccion" {{if $v.Detraccion}}checked{{end}}> Operación sujeta a detracción</label>
+      <label>Código de detracción (NUBEFACT) <input name="detraccion_tipo" value="{{if $v.DetraccionTipo}}{{$v.DetraccionTipo}}{{end}}" inputmode="numeric" placeholder="ej. 35 = 037 demás servicios"></label>
+      <label>Porcentaje <input name="detraccion_porcentaje" value="{{$v.DetraccionPorcentaje}}" inputmode="decimal" placeholder="12"></label>
+      <label>Monto en soles <input name="detraccion_total" value="{{$v.DetraccionTotal}}" inputmode="decimal" placeholder="se calcula con el porcentaje"></label>
+      <label>Medio de pago de la detracción <input name="detraccion_medio_pago" value="{{if $v.DetraccionMedioPago}}{{$v.DetraccionMedioPago}}{{end}}" inputmode="numeric" placeholder="1 = depósito en cuenta"></label>
+      <label>Percepción
+        <select name="percepcion_tipo"><option value="0">No</option><option value="1" {{if eq $v.PercepcionTipo 1}}selected{{end}}>Venta interna 2 %</option><option value="2" {{if eq $v.PercepcionTipo 2}}selected{{end}}>Combustible 1 %</option><option value="3" {{if eq $v.PercepcionTipo 3}}selected{{end}}>Agente de percepción 0.5 %</option></select>
+      </label>
+      <label>Retención
+        <select name="retencion_tipo"><option value="0">No</option><option value="1" {{if eq $v.RetencionTipo 1}}selected{{end}}>3 %</option><option value="2" {{if eq $v.RetencionTipo 2}}selected{{end}}>6 %</option></select>
+      </label>
+    </div>
+  </details>
+
+  <details class="wide" {{if or $v.Guias $v.Observaciones $v.OrdenCompra $v.Placa $v.Contingencia $v.CodigoPais $d.Extra}}open{{end}}>
+    <summary>Más datos</summary>
+    <div class="form-grid">
+      <label class="wide">Observaciones <input name="observaciones" value="{{$v.Observaciones}}" maxlength="1000"></label>
+      <label>Orden de compra o servicio <input name="orden_compra" value="{{$v.OrdenCompra}}" maxlength="20"></label>
+      <label>Placa del vehículo <input name="placa" value="{{$v.Placa}}" maxlength="8"></label>
+      <label>Formato del PDF <select name="formato_pdf">{{range $f := (list "" "A4" "A5" "TICKET")}}<option value="{{$f}}" {{if eq $f $v.FormatoPDF}}selected{{end}}>{{if $f}}{{$f}}{{else}}el de la configuración{{end}}</option>{{end}}</select></label>
+      <label>País (exportación de servicios) <input name="codigo_pais" value="{{$v.CodigoPais}}" maxlength="2" placeholder="US"></label>
+      <label class="check"><input type="checkbox" name="contingencia" {{if $v.Contingencia}}checked{{end}}> Emitido en contingencia</label>
+      <label class="check"><input type="checkbox" name="bienes_selva" {{if $v.BienesSelva}}checked{{end}}> Bienes de la región selva</label>
+      <label class="check"><input type="checkbox" name="servicios_selva" {{if $v.ServiciosSelva}}checked{{end}}> Servicios de la región selva</label>
+      <table class="grid narrow"><thead><tr><th>Guía de remisión</th><th>Serie-número</th></tr></thead><tbody>
+        {{range $v.Guias}}<tr><td><select name="guia_tipo"><option value="1" {{if eq .Tipo 1}}selected{{end}}>Remitente</option><option value="2" {{if eq .Tipo 2}}selected{{end}}>Transportista</option></select></td><td><input name="guia_numero" value="{{.SerieNumero}}"></td></tr>{{end}}
+        <tr><td><select name="guia_tipo" aria-label="Tipo de guía"><option value="1">Remitente</option><option value="2">Transportista</option></select></td><td><input name="guia_numero" placeholder="T001-123" aria-label="Serie y número de la guía"></td></tr>
+      </tbody></table>
+      <label class="wide">Campos adicionales de NUBEFACT (JSON)
+        <textarea name="extra" rows="4" placeholder='{"ubigeo_origen": 150101, "direccion_origen": "…"}'>{{$d.Extra}}</textarea>
+      </label>
+      <p class="muted wide">Para datos poco frecuentes con su nombre en la API de NUBEFACT: transporte de carga en detracciones, recursos hidrobiológicos, código de venta de NubeCont, etc.</p>
+    </div>
+  </details>
+
+  <div class="actions wide">
+    <button class="primary" name="accion" value="emitir" data-confirm-click="¿Emitir el comprobante? Se enviará a SUNAT.">Guardar y emitir</button>
+    <button name="accion" value="guardar">Guardar borrador</button>
+    <a href="/cpe">Cancelar</a>
+  </div>
+</form>
+{{end}}

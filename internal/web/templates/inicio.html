@@ -1,0 +1,15 @@
+{{define "content"}}
+<h1>{{if .S.Empresa}}{{.S.Empresa}}{{else}}Sin empresa{{end}}</h1>
+<p class="muted">Periodo de trabajo: {{mes .S.Mes}} {{.S.Anio}}</p>
+{{with .Data}}
+<div class="cards">
+  <a class="card" href="/comprobantes"><span class="num">{{.Comprobantes}}</span><span>comprobantes vigentes en el mes{{if .Anulados}} · {{.Anulados}} anulados{{end}}</span></a>
+  <div class="card"><span class="num">{{amt0 .Debe}}</span><span>total debe MN del mes</span></div>
+  <div class="card"><span class="num">{{amt0 .Haber}}</span><span>total haber MN del mes</span></div>
+  <a class="card" href="/cuentas?imputables=1"><span class="num">{{.Cuentas}}</span><span>cuentas imputables</span></a>
+  <a class="card" href="/anexos"><span class="num">{{.Anexos}}</span><span>anexos</span></a>
+  <a class="card" href="/tipos-cambio"><span class="num small">{{if .UltimoTC}}{{.UltimoTC}}{{else}}sin registros{{end}}</span><span>último tipo de cambio</span></a>
+</div>
+{{end}}
+{{if .S.Puede "comprobantes"}}<p><a class="button primary" href="/comprobantes/nuevo">Registrar comprobante</a></p>{{end}}
+{{end}}

@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Anexos</h1>
+  {{if .S.Puede "anexos"}}<a class="button" href="/anexos/nuevo{{if .Data.Tipo}}?tipo={{.Data.Tipo}}{{end}}">Nuevo anexo</a>{{end}}
+</div>
+<form class="filters" method="get">
+  <select name="tipo" aria-label="Tipo de anexo">
+    <option value="">Todos los tipos</option>
+    {{range .Data.Tipos}}{{if .Clave}}<option value="{{.Clave}}" {{if eq .Clave $.Data.Tipo}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}{{end}}
+  </select>
+  <input name="q" value="{{.Data.Q}}" placeholder="Código, nombre o RUC" aria-label="Buscar">
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Tipo</th><th>Código</th><th>Descripción</th><th>RUC / DNI</th><th>Moneda</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range .Data.Anexos}}
+    <tr {{if not .Activo}}class="void"{{end}}>
+      <td>{{.Tipo}}</td>
+      <td class="code">{{if $.S.Puede "anexos"}}<a href="/anexos/{{.Tipo}}/{{.Codigo}}">{{.Codigo}}</a>{{else}}{{.Codigo}}{{end}}</td>
+      <td>{{.Descripcion}}</td><td class="code">{{.RUC}}</td><td>{{.Moneda}}</td><td>{{if .Activo}}Vigente{{else}}Anulado{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6" class="empty">No hay anexos que coincidan.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

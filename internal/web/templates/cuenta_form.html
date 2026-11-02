@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<h1>{{if .Data.Nueva}}Nueva cuenta{{else}}Cuenta {{$c.Codigo}}{{end}}</h1>
+<form method="post" action="/cuentas" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="nueva" value="{{if .Data.Nueva}}1{{end}}">
+  <label>Código <input name="codigo" value="{{$c.Codigo}}" maxlength="8" inputmode="numeric" required {{if not .Data.Nueva}}readonly{{end}}></label>
+  <label class="wide">Descripción <input name="descripcion" value="{{$c.Descripcion}}" maxlength="50" required></label>
+  <label>Tipo de cuenta
+    <select name="tipo_cuenta">{{range .Data.TiposCuenta}}<option value="{{.Clave}}" {{if eq .Clave $c.TipoCuenta}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  </label>
+  <label>Nivel de saldo
+    <select name="nivel_saldo">{{range .Data.Niveles}}<option value="{{.Clave}}" {{if eq .Clave $c.NivelSaldo}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  </label>
+  <label>Tipo de anexo
+    <select name="tipo_anexo">{{range .Data.TiposAnexo}}<option value="{{.Clave}}" {{if eq .Clave $c.TipoAnexo}}selected{{end}}>{{if .Clave}}{{.Clave}} · {{end}}{{.Descripcion}}</option>{{end}}</select>
+  </label>
+  <label>Moneda de referencia
+    <select name="moneda_ref"><option value=""></option><option value="MN" {{if eq $c.MonedaRef "MN"}}selected{{end}}>MN</option><option value="US" {{if eq $c.MonedaRef "US"}}selected{{end}}>US</option></select>
+  </label>
+  <label>Cuenta automática de cargo <input name="cta_cargo" value="{{$c.CtaCargo}}" maxlength="8" inputmode="numeric"></label>
+  <label>Cuenta automática de abono <input name="cta_abono" value="{{$c.CtaAbono}}" maxlength="8" inputmode="numeric"></label>
+  <label class="check"><input type="checkbox" name="requiere_cc" {{if $c.RequiereCC}}checked{{end}}> Exige centro de costo</label>
+  <label class="check"><input type="checkbox" name="requiere_venc" {{if $c.RequiereVenc}}checked{{end}}> Exige fecha de vencimiento</label>
+  <label class="check"><input type="checkbox" name="activo" {{if $c.Activo}}checked{{end}}> Vigente</label>
+  <p class="muted wide">El tipo «X · Títulos» marca la cuenta como no imputable.</p>
+  <div class="actions wide"><button class="primary">Guardar</button> <a href="/cuentas">Cancelar</a></div>
+</form>
+{{end}}

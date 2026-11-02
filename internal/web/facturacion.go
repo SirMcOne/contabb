@@ -1,0 +1,497 @@
+package web
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"contabb/internal/contab"
+	"contabb/internal/facturacion"
+	"contabb/internal/localization/pe/cpe"
+	"contabb/internal/localization/pe/see"
+	"contabb/internal/secreto"
+
+	"rsc.io/qr"
+)
+
+// UsarClaveMaestra enables storing invoicing credentials.
+func (s *Server) UsarClaveMaestra(caja *secreto.Caja) {
+	s.fac = facturacion.New(s.pool, s.svc, caja)
+	s.cajaLista = caja != nil
+}
+
+// soloPeru answers 404 for companies outside Peru: electronic vouchers
+// follow SUNAT rules.
+func soloPeru(w http.ResponseWriter, r *http.Request) bool {
+	if !sess(r).EsPeru() {
+		http.NotFound(w, r)
+		return false
+	}
+	return true
+}
+
+func msgError(err error) (string, bool) {
+	var ve contab.ValidationError
+	var ce cpe.Errores
+	switch {
+	case errors.As(err, &ve):
+		return ve.Error(), true
+	case errors.As(err, &ce):
+		return ce.Error(), true
+	case errors.Is(err, secreto.ErrSinClave):
+		return err.Error(), true
+	}
+	return "", false
+}
+
+// ---- configuración ----
+
+func (s *Server) facturacionConfig(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	cfg, err := s.fac.Config(r.Context(), se.EmpresaID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	series, err := s.fac.Series(r.Context(), se.EmpresaID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "facturacion_config", page{Title: "Facturación electrónica", S: se, Active: "fac-config", Data: map[string]any{
+		"C": cfg, "Series": series, "Tipos": cpe.NombreTipo, "Subdiarios": s.tabla(r, contab.TablaSubdiarios), "Caja": s.cajaLista,
+	}})
+}
+
+func (s *Server) facturacionConfigGuardar(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		setFlash(w, "Formulario o certificado demasiado grande.")
+		http.Redirect(w, r, "/facturacion/config", http.StatusSeeOther)
+		return
+	}
+	f := r.FormValue
+	c := facturacion.Config{EmpresaID: se.EmpresaID, Canal: f("canal"), Ambiente: f("ambiente"), NubefactRuta: f("nubefact_ruta"),
+		SolUsuario: strings.ToUpper(f("sol_usuario")), EnviarCliente: f("enviar_cliente") == "on", FormatoPDF: f("formato_pdf"),
+		Subdiario: f("subdiario"), CtaCobrarMN: f("cta_cobrar_mn"), CtaCobrarME: f("cta_cobrar_me"), CtaIGV: f("cta_igv"),
+		CtaVentas: f("cta_ventas"), CtaISC: f("cta_isc"), CtaICBPER: f("cta_icbper"), CtaOtrosCargos: f("cta_otros_cargos"),
+		CtaAnticipos: f("cta_anticipos"), CtaPercepcion: f("cta_percepcion"), NombreComercial: f("nombre_comercial"),
+		Ubigeo: strings.TrimSpace(f("ubigeo")), Direccion: f("direccion"), Urbanizacion: f("urbanizacion"), Distrito: f("distrito"),
+		Provincia: f("provincia"), Departamento: f("departamento"), Establecimiento: strings.TrimSpace(f("establecimiento")),
+		CuentaDetracciones: f("cuenta_detracciones")}
+	cred := facturacion.Credenciales{NubefactToken: f("nubefact_token"), ClaveSOL: f("sol_clave"), CertificadoClave: f("certificado_clave")}
+	if file, _, err := r.FormFile("certificado"); err == nil {
+		cred.Certificado, _ = io.ReadAll(io.LimitReader(file, 512<<10))
+		file.Close()
+	}
+	if err := s.fac.GuardarConfig(r.Context(), c, cred); err != nil {
+		if msg, ok := msgError(err); ok {
+			setFlash(w, msg)
+		} else {
+			s.serverError(w, err)
+			return
+		}
+	} else {
+		setFlash(w, "Configuración de facturación guardada.")
+	}
+	http.Redirect(w, r, "/facturacion/config", http.StatusSeeOther)
+}
+
+func (s *Server) facturacionSerie(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	x := facturacion.Serie{Serie: r.FormValue("serie"), Tipo: r.FormValue("tipo"), Ultimo: atoi(r.FormValue("ultimo"), 0),
+		Activo: r.FormValue("activo") == "on"}
+	if err := s.fac.GuardarSerie(r.Context(), sess(r).EmpresaID, x); err != nil {
+		if msg, ok := msgError(err); ok {
+			setFlash(w, msg)
+		} else {
+			s.serverError(w, err)
+			return
+		}
+	} else {
+		setFlash(w, "Serie "+strings.ToUpper(x.Serie)+" guardada.")
+	}
+	http.Redirect(w, r, "/facturacion/config", http.StatusSeeOther)
+}
+
+// ---- productos ----
+
+func (s *Server) productos(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	q := r.URL.Query().Get("q")
+	list, err := s.fac.Productos(r.Context(), se.EmpresaID, q, false)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	edit := facturacion.Producto{Unidad: "NIU", Moneda: "PEN", TipoIGV: 1, Activo: true}
+	if c := r.URL.Query().Get("codigo"); c != "" {
+		for _, p := range list {
+			if p.Codigo == c {
+				edit = p
+			}
+		}
+	}
+	s.render(w, r, "productos", page{Title: "Productos y servicios", S: se, Active: "productos", Data: map[string]any{
+		"Lista": list, "Q": q, "P": edit, "TiposIGV": cpe.TiposIGV,
+	}})
+}
+
+func (s *Server) productoGuardar(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	p := facturacion.Producto{Codigo: r.FormValue("codigo"), Descripcion: r.FormValue("descripcion"), Unidad: r.FormValue("unidad"),
+		CodigoSunat: strings.TrimSpace(r.FormValue("codigo_sunat")), ValorUnitario: strings.TrimSpace(r.FormValue("valor_unitario")),
+		Moneda: r.FormValue("moneda"), TipoIGV: atoi(r.FormValue("tipo_igv"), 1), CuentaVentas: strings.TrimSpace(r.FormValue("cuenta_ventas")),
+		Activo: r.FormValue("activo") == "on"}
+	if err := s.fac.GuardarProducto(r.Context(), sess(r).EmpresaID, p); err != nil {
+		if msg, ok := msgError(err); ok {
+			setFlash(w, msg)
+		} else {
+			s.serverError(w, err)
+			return
+		}
+	} else {
+		setFlash(w, "Producto "+strings.ToUpper(p.Codigo)+" guardado.")
+	}
+	http.Redirect(w, r, "/productos", http.StatusSeeOther)
+}
+
+func (s *Server) apiProductos(w http.ResponseWriter, r *http.Request) {
+	list, err := s.fac.Productos(r.Context(), sess(r).EmpresaID, r.URL.Query().Get("q"), true)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	writeJSON(w, list)
+}
+
+// ---- comprobantes ----
+
+func (s *Server) cpeLista(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	list, err := s.fac.Lista(r.Context(), se.EmpresaID, se.Anio, se.Mes)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "cpe_lista", page{Title: "Comprobantes electrónicos", S: se, Active: "cpe", Data: map[string]any{
+		"Lista": list, "Tipos": cpe.NombreTipo}})
+}
+
+func (s *Server) cpeVer(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	d, err := s.fac.Documento(r.Context(), sess(r).EmpresaID, id)
+	if err != nil {
+		if _, ok := msgError(err); ok {
+			http.NotFound(w, r)
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	var ctaVentas string
+	if cfg, err := s.fac.Config(r.Context(), sess(r).EmpresaID); err == nil {
+		ctaVentas = cfg.CtaVentas
+	}
+	s.render(w, r, "cpe_ver", page{Title: "Comprobante electrónico", S: sess(r), Active: "cpe", Data: map[string]any{
+		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas}})
+}
+
+// cpeForm shows a new voucher (optionally copying another one) or a draft.
+func (s *Server) cpeForm(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	v := cpe.Comprobante{Tipo: cpe.Factura, FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: "18.00",
+		ClienteTipoDoc: "6", Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}}
+	var id int64
+	origen := r.PathValue("id")
+	if origen == "" {
+		origen = r.URL.Query().Get("copiar")
+	}
+	if origen != "" {
+		oid, _ := strconv.ParseInt(origen, 10, 64)
+		d, err := s.fac.Documento(r.Context(), se.EmpresaID, oid)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		v = d.Datos
+		if r.PathValue("id") != "" {
+			if !d.Editable() {
+				http.Redirect(w, r, "/cpe/"+origen, http.StatusSeeOther)
+				return
+			}
+			id = oid
+		} else {
+			v.Numero, v.FechaEmision = 0, time.Now().Format("2006-01-02")
+		}
+		if nota := r.URL.Query().Get("nota"); nota == cpe.NotaCredito || nota == cpe.NotaDebito {
+			v.RefTipo, v.RefSerie, v.RefNumero = d.Datos.Tipo, d.Datos.Serie, d.Datos.Numero
+			v.Tipo, v.Serie, v.Cuotas = nota, "", nil
+		}
+	}
+	s.renderCPEForm(w, r, id, v, nil)
+}
+
+func (s *Server) renderCPEForm(w http.ResponseWriter, r *http.Request, id int64, v cpe.Comprobante, errs []string) {
+	se := sess(r)
+	series, _ := s.fac.Series(r.Context(), se.EmpresaID)
+	extra := ""
+	if len(v.Extra) > 0 {
+		b, _ := json.MarshalIndent(v.Extra, "", "  ")
+		extra = string(b)
+	}
+	s.render(w, r, "cpe_form", page{Title: "Comprobante electrónico", S: se, Active: "cpe", Errors: errs, Data: map[string]any{
+		"ID": id, "V": v, "Series": series, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Extra": extra,
+	}})
+}
+
+// leerCPE reads the voucher form.
+func leerCPE(r *http.Request) (cpe.Comprobante, error) {
+	if err := r.ParseForm(); err != nil {
+		return cpe.Comprobante{}, err
+	}
+	f := r.FormValue
+	n := func(k string) int { return atoi(f(k), 0) }
+	v := cpe.Comprobante{
+		Tipo: f("tipo"), Serie: strings.ToUpper(f("serie")), FechaEmision: f("fecha_emision"), FechaVencimiento: f("fecha_vencimiento"),
+		ClienteTipoDoc: f("cliente_tipo_doc"), ClienteDoc: strings.TrimSpace(f("cliente_doc")), ClienteNombre: f("cliente_nombre"),
+		ClienteDireccion: strings.TrimSpace(f("cliente_direccion")), ClienteEmail: strings.TrimSpace(f("cliente_email")),
+		Moneda: f("moneda"), TipoCambio: strings.TrimSpace(f("tipo_cambio")), Operacion: n("operacion"), PorcentajeIGV: f("porcentaje_igv"),
+		DescuentoGlobal: strings.TrimSpace(f("descuento_global")), TotalOtrosCargos: strings.TrimSpace(f("otros_cargos")),
+		PercepcionTipo: n("percepcion_tipo"), RetencionTipo: n("retencion_tipo"),
+		Detraccion: f("detraccion") == "on", DetraccionTipo: n("detraccion_tipo"), DetraccionPorcentaje: strings.TrimSpace(f("detraccion_porcentaje")),
+		DetraccionTotal: strings.TrimSpace(f("detraccion_total")), DetraccionMedioPago: n("detraccion_medio_pago"),
+		RefTipo: f("ref_tipo"), RefSerie: strings.ToUpper(f("ref_serie")), RefNumero: n("ref_numero"),
+		TipoNotaCredito: n("tipo_nota_credito"), TipoNotaDebito: n("tipo_nota_debito"),
+		Observaciones: f("observaciones"), CondicionesPago: f("condiciones_pago"), MedioPago: f("medio_pago"),
+		OrdenCompra: f("orden_compra"), Placa: strings.ToUpper(f("placa")), FormatoPDF: f("formato_pdf"),
+		Contingencia: f("contingencia") == "on", BienesSelva: f("bienes_selva") == "on", ServiciosSelva: f("servicios_selva") == "on",
+		CodigoPais: strings.ToUpper(f("codigo_pais")), EnviarCliente: f("enviar_cliente") == "on",
+	}
+	if v.Moneda == "PEN" {
+		v.TipoCambio = ""
+	}
+	if extra := strings.TrimSpace(f("extra")); extra != "" {
+		if err := json.Unmarshal([]byte(extra), &v.Extra); err != nil {
+			return v, cpe.Errores{"los campos adicionales deben ser un objeto JSON válido"}
+		}
+	}
+	col := func(k string, i int) string {
+		if vals := r.Form[k]; i < len(vals) {
+			return strings.TrimSpace(vals[i])
+		}
+		return ""
+	}
+	for i := range r.Form["item_descripcion"] {
+		it := cpe.Item{Producto: strings.ToUpper(col("item_producto", i)), Unidad: strings.ToUpper(col("item_unidad", i)),
+			CodigoSunat: col("item_codigo_sunat", i), Descripcion: col("item_descripcion", i), Cantidad: col("item_cantidad", i),
+			ValorUnitario: col("item_valor", i), Descuento: col("item_descuento", i), TipoIGV: atoi(col("item_tipo_igv", i), 1),
+			TipoISC: atoi(col("item_tipo_isc", i), 0), ISC: col("item_isc", i), ImpuestoBolsas: col("item_bolsas", i),
+			AnticipoRegularizacion: col("item_anticipo", i) == "si", AnticipoSerie: strings.ToUpper(col("item_anticipo_serie", i)),
+			AnticipoNumero: atoi(col("item_anticipo_numero", i), 0), CuentaVentas: col("item_cuenta", i)}
+		if t := col("item_tipo_igv", i); strings.HasPrefix(t, "ivap") { // IVAP replaces the IGV kind
+			it.TipoIVAP, it.TipoIGV = atoi(strings.TrimPrefix(t, "ivap"), 0), 0
+		}
+		if it.Descripcion == "" && it.ValorUnitario == "" && it.Producto == "" {
+			continue // empty row
+		}
+		v.Items = append(v.Items, it)
+	}
+	for i := range r.Form["cuota_fecha"] {
+		if col("cuota_fecha", i) != "" || col("cuota_importe", i) != "" {
+			v.Cuotas = append(v.Cuotas, cpe.Cuota{Fecha: col("cuota_fecha", i), Importe: col("cuota_importe", i)})
+		}
+	}
+	for i := range r.Form["guia_numero"] {
+		if col("guia_numero", i) != "" {
+			v.Guias = append(v.Guias, cpe.Guia{Tipo: atoi(col("guia_tipo", i), 1), SerieNumero: strings.ToUpper(col("guia_numero", i))})
+		}
+	}
+	return v, nil
+}
+
+func (s *Server) cpeGuardar(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	v, err := leerCPE(r)
+	if err == nil {
+		id, err = s.fac.Guardar(r.Context(), se.EmpresaID, se.UsuarioID, id, v)
+	}
+	if err != nil {
+		if msg, ok := msgError(err); ok {
+			s.renderCPEForm(w, r, id, v, strings.Split(msg, "; "))
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	if r.FormValue("accion") == "emitir" {
+		s.cpeAccion(w, r, id, "emitir")
+		return
+	}
+	setFlash(w, "Borrador guardado.")
+	http.Redirect(w, r, "/cpe/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+func (s *Server) cpeOperacion(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	s.cpeAccion(w, r, id, r.PathValue("accion"))
+}
+
+func (s *Server) cpeAccion(w http.ResponseWriter, r *http.Request, id int64, accion string) {
+	se := sess(r)
+	if accion == "anular" && !se.Puede("anular") {
+		http.Error(w, "No tiene permiso para anular.", http.StatusForbidden)
+		return
+	}
+	var msg string
+	var err error
+	destino := "/cpe/" + strconv.FormatInt(id, 10)
+	switch accion {
+	case "emitir":
+		msg, err = s.fac.Emitir(r.Context(), se.EmpresaID, se.UsuarioID, id)
+		if err == nil && msg == "" {
+			msg = "Comprobante emitido."
+		}
+	case "consultar":
+		msg, err = s.fac.Consultar(r.Context(), se.EmpresaID, se.UsuarioID, id)
+	case "anular":
+		msg, err = s.fac.Anular(r.Context(), se.EmpresaID, id, r.FormValue("motivo"))
+	case "asiento":
+		if !se.Puede("comprobantes") {
+			http.Error(w, "No tiene permiso para registrar asientos.", http.StatusForbidden)
+			return
+		}
+		msg, err = s.fac.GenerarAsiento(r.Context(), se.EmpresaID, se.UsuarioID, id, r.Form["item_cuenta"])
+	case "programar":
+		var cuando time.Time
+		if cuando, err = facturacion.LeerHora(r.FormValue("cuando")); err == nil {
+			err = s.fac.Programar(r.Context(), se.EmpresaID, se.UsuarioID, id, cuando)
+		}
+		msg = "Envío programado para el " + cuando.Format("02/01/2006 a las 15:04") + "."
+	case "desprogramar":
+		err = s.fac.Desprogramar(r.Context(), se.EmpresaID, id)
+		msg = "Se canceló el envío programado."
+	case "eliminar":
+		if d, e := s.fac.Documento(r.Context(), se.EmpresaID, id); e == nil && d.ComprobanteID != 0 && !se.Puede("comprobantes") {
+			http.Error(w, "No tiene permiso para eliminar el asiento del comprobante.", http.StatusForbidden)
+			return
+		}
+		err = s.fac.Eliminar(r.Context(), se.EmpresaID, id)
+		msg, destino = "Comprobante eliminado.", "/cpe"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		if m, ok := msgError(err); ok {
+			msg = m
+		} else {
+			msg = err.Error() // channel errors (NUBEFACT, network) are shown to the user
+		}
+	}
+	setFlash(w, msg)
+	http.Redirect(w, r, destino, http.StatusSeeOther)
+}
+
+// apiCPECalcular computes the totals of the form, for the live preview.
+func (s *Server) apiCPECalcular(w http.ResponseWriter, r *http.Request) {
+	v, err := leerCPE(r)
+	if err == nil {
+		err = cpe.Calcular(&v)
+	}
+	if err != nil {
+		writeJSON(w, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"totales": v.Totales, "items": v.Items, "detraccion_total": v.DetraccionTotal})
+}
+
+// cpeImpresion is the printed representation for vouchers sent directly
+// to SUNAT (an OSE provides its own PDF): issuer, customer, items, totals,
+// amount in words, hash and the QR code SUNAT requires.
+func (s *Server) cpeImpresion(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	d, err := s.fac.Documento(r.Context(), se.EmpresaID, id)
+	if err != nil || d.Datos.Numero == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	cfg, err := s.fac.Config(r.Context(), se.EmpresaID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	v := d.Datos
+	tipoDoc := v.ClienteTipoDoc
+	if tipoDoc == "-" {
+		tipoDoc = "0"
+	}
+	texto := strings.Join([]string{cfg.RUC(), v.Tipo, v.Serie, strconv.Itoa(v.Numero), v.Totales.IGV, v.Totales.Total, v.FechaEmision,
+		tipoDoc, v.ClienteDoc, d.Hash}, "|") + "|"
+	qrPNG := ""
+	if code, err := qr.Encode(texto, qr.Q); err == nil {
+		qrPNG = "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG())
+	}
+	s.render(w, r, "cpe_impresion", page{Title: "Representación impresa", S: se, Active: "cpe", Data: map[string]any{
+		"D": d, "C": cfg, "Tipos": cpe.NombreTipo, "QR": template.URL(qrPNG), "Letras": see.Letras(v.Totales.Total, v.Moneda),
+	}})
+}
+
+func (s *Server) cpeArchivo(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	data, nombre, err := s.fac.Archivo(r.Context(), sess(r).EmpresaID, id, r.PathValue("cual"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ct := "application/xml"
+	if strings.HasSuffix(nombre, ".zip") {
+		ct = "application/zip"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+nombre+`"`)
+	w.Write(data)
+}

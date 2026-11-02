@@ -1,0 +1,21 @@
+[Unit]
+Description=contabb (sistema contable)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=contabb
+Group=contabb
+WorkingDirectory=/opt/contabb
+EnvironmentFile=/etc/contabb/contabb.env
+ExecStart=/opt/contabb/contabb servir
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

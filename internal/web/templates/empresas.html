@@ -1,0 +1,33 @@
+{{define "content"}}
+<h1>Empresas de {{.S.Licencia}}</h1>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Código</th><th>Razón social</th></tr></thead>
+  <tbody>
+  {{range .Data.Lista}}<tr><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td></tr>
+  {{else}}<tr><td colspan="2" class="empty">La licencia todavía no tiene empresas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<h2>Nueva empresa</h2>
+<form method="post" action="/empresas" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Código <input name="codigo" maxlength="4" pattern="[0-9]{1,4}" inputmode="numeric" placeholder="0001" required></label>
+  <label>País
+    <select name="pais">{{range .Data.Paises}}<option value="{{.Codigo}}" {{if eq .Codigo $.Data.Defecto}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  </label>
+  <label>RUC / ID fiscal <input name="ruc" maxlength="11" inputmode="numeric"{{if .Consulta}} data-consulta="nombre"{{end}}></label>
+  <label class="wide">Razón social <input name="nombre" maxlength="100" required></label>
+  <label>Plan de cuentas
+    <select name="plan">
+      <option value="basico">Básico (22 cuentas para empezar)</option>
+      {{range .Data.Planes}}<option value="{{.Clave}}">{{.Nombre}}</option>{{end}}
+    </select>
+  </label>
+  <p class="muted wide">La empresa se crea con las tablas y el plan de cuentas de su país (en Perú, el PCGE): el básico para completarlo luego,
+    el intermedio (el PCGE hasta sus subdivisionarias, con anexos y control por documento) o el completo, que suma centros de
+    costo, vencimientos, moneda y destinos 6x → 9x / 79. El plan también se puede cargar después desde
+    Plan de cuentas › Importar (CSV, JSON o Excel). Asigne la empresa a los usuarios que deban verla.</p>
+  <div class="actions wide"><button class="primary">Crear empresa</button></div>
+</form>
+{{end}}

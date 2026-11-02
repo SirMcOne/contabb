@@ -1,0 +1,27 @@
+{{define "content"}}
+<h1>Tablas generales</h1>
+<form class="filters" method="get">
+  <select name="t" aria-label="Tabla" data-autosubmit>
+    {{range .Data.Indice}}<option value="{{.Clave}}" {{if eq .Clave $.Data.Tabla}}selected{{end}}>{{or .Descripcion .Clave}}</option>{{end}}
+  </select>
+</form>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Clave</th><th>Descripción</th>{{if .Data.Fiscal}}<th>Código SUNAT</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Data.Items}}<tr><td class="code">{{.Clave}}</td><td>{{.Descripcion}}</td>{{if $.Data.Fiscal}}<td class="code">{{.CodigoFiscal}}</td>{{end}}</tr>
+  {{else}}<tr><td colspan="3" class="empty">La tabla está vacía.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "plan"}}
+<form method="post" action="/tablas" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="tabla" value="{{.Data.Tabla}}">
+  <input name="clave" placeholder="Clave" maxlength="8" required aria-label="Clave">
+  <input name="descripcion" placeholder="Descripción" maxlength="60" required aria-label="Descripción">
+  {{if .Data.Fiscal}}<input name="codigo_fiscal" placeholder="Código SUNAT" maxlength="2" inputmode="numeric" aria-label="Código SUNAT">{{end}}
+  <button>Agregar o actualizar</button>
+</form>
+{{end}}
+{{end}}

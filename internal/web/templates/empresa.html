@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1>Empresa {{.Data.Codigo}}</h1>
+<form method="post" action="/empresa" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label class="wide">Razón social <input name="nombre" value="{{.Data.Nombre}}" maxlength="100" required></label>
+  <label>RUC <input name="ruc" value="{{.Data.RUC}}" maxlength="11" inputmode="numeric"></label>
+  <p class="muted wide">El RUC se usa en el nombre de los libros electrónicos (PLE) y para comparar con el SIRE.</p>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{end}}

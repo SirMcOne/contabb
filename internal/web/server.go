@@ -1,0 +1,370 @@
+// Package web serves the contabb user interface: server-rendered pages with
+// a little JavaScript for voucher entry.
+package web
+
+import (
+	"context"
+	"embed"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"html"
+	"html/template"
+	"io/fs"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"contabb/internal/contab"
+	"contabb/internal/decolecta"
+	"contabb/internal/facturacion"
+	"contabb/internal/ia"
+	"contabb/internal/money"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+type Server struct {
+	pool  *pgxpool.Pool
+	svc   *contab.Service
+	pages map[string]*template.Template
+	mux   *http.ServeMux
+	dec   *decolecta.Client // optional: RUC/DNI lookups and SUNAT rates
+	fac   *facturacion.Service
+	ia    *ia.Service // optional: questions in natural language
+	// cajaLista tells whether credentials can be stored (master key set).
+	cajaLista bool
+
+	// Dominio is the main domain (contabb.com); a licence with a subdomain
+	// is reached at <subdominio>.<Dominio> and needs no licence code.
+	Dominio string
+}
+
+// UsarDecolecta enables the lookups and the automatic exchange rates.
+func (s *Server) UsarDecolecta(c *decolecta.Client) {
+	s.dec = c
+	s.svc.Tasas = c
+}
+
+var meses = []string{"Apertura", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre",
+	"Octubre", "Noviembre", "Diciembre"}
+
+var funcs = template.FuncMap{
+	"amt": func(a money.Amount) string {
+		if a == 0 {
+			return ""
+		}
+		return a.Display()
+	},
+	"amt0":  func(a money.Amount) string { return a.Display() },
+	"rate":  func(r money.Rate) string { return r.Display() },
+	"fecha": func(t time.Time) string { return fmtDate(t) },
+	"iso": func(t time.Time) string {
+		if t.IsZero() {
+			return ""
+		}
+		return t.Format("2006-01-02")
+	},
+	"mes": func(m int) string {
+		if m >= 0 && m < len(meses) {
+			return meses[m]
+		}
+		return strconv.Itoa(m)
+	},
+	"meses": func() []string { return meses },
+	"list":  func(v ...string) []string { return v },
+	// split separates "code:label" option pairs
+	"split": func(s string) []string { k, v, _ := strings.Cut(s, ":"); return []string{k, v} },
+	"add":   func(a, b int) int { return a + b },
+	// texto renders the model's light Markdown (bold, bullets, paragraphs)
+	// after escaping every HTML character it may contain.
+	"texto": func(s string) template.HTML {
+		var out strings.Builder
+		for _, linea := range strings.Split(strings.TrimSpace(s), "\n") {
+			l := html.EscapeString(strings.TrimSpace(linea))
+			if strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "- ") {
+				l = "• " + l[2:]
+			}
+			for strings.Count(l, "**") >= 2 {
+				l = strings.Replace(strings.Replace(l, "**", "<strong>", 1), "**", "</strong>", 1)
+			}
+			if l == "" {
+				out.WriteString("<br>")
+				continue
+			}
+			out.WriteString(l + "<br>")
+		}
+		return template.HTML(out.String())
+	},
+	"neg": func(a money.Amount) bool { return a < 0 },
+	"abs": func(a money.Amount) money.Amount {
+		if a < 0 {
+			return -a
+		}
+		return a
+	},
+	"seq": func(n int) []int {
+		s := make([]int, n)
+		for i := range s {
+			s[i] = i
+		}
+		return s
+	},
+}
+
+func fmtDate(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format("02/01/2006")
+}
+
+func New(pool *pgxpool.Pool) (*Server, error) {
+	s := &Server{pool: pool, svc: contab.New(pool), pages: map[string]*template.Template{}, mux: http.NewServeMux()}
+	s.fac = facturacion.New(pool, s.svc, nil)
+	names, err := fs.Glob(templateFS, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range names {
+		base := strings.TrimPrefix(n, "templates/")
+		if base == "layout.html" || strings.HasPrefix(base, "_") {
+			continue
+		}
+		// templates/_*.html hold pieces shared by several pages
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/_*.html", n)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", base, err)
+		}
+		s.pages[strings.TrimSuffix(base, ".html")] = t
+	}
+	s.routes()
+	return s, nil
+}
+
+func (s *Server) routes() {
+	static, _ := fs.Sub(staticFS, "static")
+	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	s.mux.HandleFunc("GET /login", s.loginForm)
+	s.mux.HandleFunc("POST /login", s.login)
+
+	s.handle("POST /logout", s.logout, accesoLibre)
+	s.handle("GET /{$}", s.inicio, accesoLibre)
+	s.handle("POST /contexto", s.cambiarContexto, accesoLibre)
+
+	s.handle("GET /cuentas", s.cuentas, accesoLibre)
+	s.handle("GET /cuentas/nueva", s.cuentaForm, "plan")
+	s.handle("GET /cuentas/{codigo}", s.cuentaForm, "plan")
+	s.handle("POST /cuentas", s.cuentaGuardar, "plan")
+	s.handle("GET /cuentas/exportar", s.planExportar, accesoLibre)
+	s.handle("POST /cuentas/importar", s.planImportar, "plan")
+
+	s.handle("GET /anexos", s.anexos, accesoLibre)
+	s.handle("GET /anexos/nuevo", s.anexoForm, "anexos")
+	s.handle("GET /anexos/{tipo}/{codigo}", s.anexoForm, "anexos")
+	s.handle("POST /anexos", s.anexoGuardar, "anexos")
+
+	s.handle("GET /tablas", s.tablas, accesoLibre)
+	s.handle("POST /tablas", s.tablaGuardar, "plan")
+	s.handle("GET /tipos-cambio", s.tiposCambio, accesoLibre)
+	s.handle("POST /tipos-cambio", s.tipoCambioGuardar, "tipo_cambio")
+	s.handle("POST /tipos-cambio/sunat", s.tipoCambioSunat, "tipo_cambio")
+	s.handle("GET /periodos", s.periodos, accesoLibre)
+	s.handle("POST /periodos", s.periodoCambiar, "periodos")
+
+	s.handle("GET /comprobantes", s.comprobantes, accesoLibre)
+	s.handle("GET /comprobantes/nuevo", s.comprobanteForm, "comprobantes")
+	s.handle("GET /comprobantes/{id}", s.comprobanteVer, accesoLibre)
+	s.handle("GET /comprobantes/{id}/editar", s.comprobanteForm, "comprobantes")
+	s.handle("POST /comprobantes", s.comprobanteGuardar, "comprobantes")
+	s.handle("POST /comprobantes/{id}/anular", s.comprobanteAnular, "anular")
+
+	s.handle("GET /reportes/diario", s.reporteDiario, accesoLibre)
+	s.handle("GET /reportes/mayor", s.reporteMayor, accesoLibre)
+	s.handle("GET /reportes/balance", s.reporteBalance, accesoLibre)
+
+	s.handle("GET /registros/{libro}", s.registros, accesoLibre)
+	s.handle("GET /registros/{libro}/ple", s.registrosPLE, accesoLibre)
+	s.handle("GET /registros/{libro}/csv", s.registrosCSV, accesoLibre)
+	s.handle("GET /registros/{libro}/sire", s.registrosSIRE, accesoLibre)
+	s.handle("POST /registros/{libro}/sire", s.registrosSIRE, accesoLibre)
+	s.handle("GET /documentos/{id}", s.registroForm, "documentos")
+	s.handle("POST /documentos/{id}", s.registroGuardar, "documentos")
+	s.handle("GET /empresa", s.empresaForm, "empresa")
+	s.handle("POST /empresa", s.empresaGuardar, "empresa")
+
+	s.handle("GET /api/cuentas", s.apiCuentas, accesoLibre)
+	s.handle("GET /api/anexos", s.apiAnexos, accesoLibre)
+	s.handle("POST /api/anexos", s.apiAnexoCrear, "anexos")
+	s.handle("GET /api/ubigeos", s.apiUbigeos, accesoLibre)
+	s.handle("GET /api/tipo-cambio", s.apiTipoCambio, accesoLibre)
+	s.handle("GET /api/documento", s.apiDocumento, accesoLibre)
+
+	s.handle("GET /facturacion/config", s.facturacionConfig, "facturacion")
+	s.handle("POST /facturacion/config", s.facturacionConfigGuardar, "facturacion")
+	s.handle("POST /facturacion/series", s.facturacionSerie, "facturacion")
+	s.handle("GET /productos", s.productos, accesoLibre)
+	s.handle("POST /productos", s.productoGuardar, "facturacion")
+	s.handle("GET /api/productos", s.apiProductos, accesoLibre)
+	s.handle("GET /cpe", s.cpeLista, accesoLibre)
+	s.handle("GET /cpe/nuevo", s.cpeForm, "facturar")
+	s.handle("GET /cpe/{id}", s.cpeVer, accesoLibre)
+	s.handle("GET /cpe/{id}/editar", s.cpeForm, "facturar")
+	s.handle("POST /cpe", s.cpeGuardar, "facturar")
+	s.handle("GET /cpe/{id}/impresion", s.cpeImpresion, accesoLibre)
+	s.handle("GET /cpe/{id}/archivo/{cual}", s.cpeArchivo, accesoLibre)
+	s.handle("POST /cpe/{id}/{accion}", s.cpeOperacion, "facturar")
+	s.handle("POST /api/cpe/calcular", s.apiCPECalcular, accesoLibre)
+
+	s.handle("GET /ia", s.iaForm, "ia")
+	s.handle("POST /ia", s.iaPreguntar, "ia")
+
+	s.handle("GET /usuarios", s.usuarios, accesoAdmin)
+	s.handle("POST /usuarios", s.usuarioGuardar, accesoAdmin)
+	s.handle("GET /empresas", s.empresasLista, accesoAdmin)
+	s.handle("POST /empresas", s.empresaCrear, accesoAdmin)
+}
+
+func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           securityHeaders(s.mux),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go s.fac.Programador(ctx) // scheduled sending of electronic vouchers
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdown)
+	}()
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:")
+		h.ServeHTTP(w, r)
+	})
+}
+
+type page struct {
+	Title    string
+	S        *session
+	Flash    string
+	Errors   []string
+	Data     any
+	Active   string
+	Empresas []empresaOpt
+	Consulta bool // RUC/DNI lookup available
+	IA       bool // natural-language questions available
+}
+
+type empresaOpt struct {
+	ID             int
+	Codigo, Nombre string
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	t, ok := s.pages[name]
+	if !ok {
+		http.Error(w, "plantilla no encontrada: "+name, http.StatusInternalServerError)
+		return
+	}
+	p.Consulta = s.dec != nil && (p.S == nil || p.S.EsPeru()) // Decolecta covers SUNAT and RENIEC
+	p.IA = s.ia != nil
+	if p.S != nil {
+		p.Empresas, _ = s.empresas(r.Context(), p.S)
+		if p.Flash == "" {
+			p.Flash = popFlash(w, r)
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if len(p.Errors) > 0 {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
+	if err := t.Execute(w, p); err != nil {
+		log.Printf("render %s: %v", name, err)
+	}
+}
+
+// empresas lists the companies the signed-in user may open.
+func (s *Server) empresas(ctx context.Context, se *session) ([]empresaOpt, error) {
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.codigo, e.nombre FROM empresas e WHERE e.activo
+		AND ($1 OR EXISTS (SELECT 1 FROM usuario_empresas ue WHERE ue.usuario_id = $2 AND ue.empresa_id = e.id))
+		ORDER BY e.codigo`, se.EsAdmin, se.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []empresaOpt
+	for rows.Next() {
+		var e empresaOpt
+		if err := rows.Scan(&e.ID, &e.Codigo, &e.Nombre); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Server) serverError(w http.ResponseWriter, err error) {
+	log.Printf("error: %v", err)
+	http.Error(w, "Error interno. Revise el registro del servidor.", http.StatusInternalServerError)
+}
+
+// SecureCookies marks the cookies Secure; set it when the site is served
+// over HTTPS (usually behind a reverse proxy).
+var SecureCookies bool
+
+// The flash message is base64 encoded because cookie values cannot carry
+// accented characters.
+func setFlash(w http.ResponseWriter, msg string) {
+	http.SetCookie(w, &http.Cookie{Name: "flash", Value: base64.RawURLEncoding.EncodeToString([]byte(msg)), Path: "/",
+		HttpOnly: true, Secure: SecureCookies, SameSite: http.SameSiteLaxMode})
+}
+
+func popFlash(w http.ResponseWriter, r *http.Request) string {
+	c, err := r.Cookie("flash")
+	if err != nil {
+		return ""
+	}
+	http.SetCookie(w, &http.Cookie{Name: "flash", Path: "/", MaxAge: -1, Secure: SecureCookies})
+	b, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func atoi(s string, def int) int {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func parseDate(s string) time.Time {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{"2006-01-02", "02/01/2006"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}

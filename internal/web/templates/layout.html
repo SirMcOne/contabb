@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · contabb</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+{{if .S}}
+<header class="top">
+  <a class="brand" href="/">contabb</a>
+  <form class="ctx" method="post" action="/contexto">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <input type="hidden" name="volver" value="">
+    <select name="empresa" aria-label="Empresa" data-autosubmit>
+      {{range .Empresas}}<option value="{{.ID}}" {{if eq .ID $.S.EmpresaID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}
+    </select>
+    <select name="mes" aria-label="Mes" data-autosubmit>
+      {{range $i, $m := meses}}<option value="{{$i}}" {{if eq $i $.S.Mes}}selected{{end}}>{{$m}}</option>{{end}}
+    </select>
+    <input name="anio" type="number" min="1990" max="2100" value="{{.S.Anio}}" aria-label="Año" data-autosubmit>
+  </form>
+  <div class="user">
+    <span title="{{.S.Licencia}}">{{.S.Alias}}</span>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="link">Salir</button></form>
+  </div>
+</header>
+<nav class="side">
+  <p class="group">Movimientos</p>
+  <a href="/comprobantes" {{if eq .Active "comprobantes"}}aria-current="page"{{end}}>Comprobantes</a>
+  {{if .S.Puede "comprobantes"}}<a href="/comprobantes/nuevo">Nuevo comprobante</a>{{end}}
+  <p class="group">{{if .S.EsPeru}}Registros SUNAT{{else}}Compras y ventas{{end}}</p>
+  <a href="/registros/compras" {{if eq .Active "reg-compras"}}aria-current="page"{{end}}>Registro de compras</a>
+  <a href="/registros/ventas" {{if eq .Active "reg-ventas"}}aria-current="page"{{end}}>Registro de ventas</a>
+  {{if .S.EsPeru}}<p class="group">Facturación</p>
+  <a href="/cpe" {{if eq .Active "cpe"}}aria-current="page"{{end}}>Comprobantes electrónicos</a>
+  {{if .S.Puede "facturar"}}<a href="/cpe/nuevo">Nuevo comprobante</a>{{end}}
+  <a href="/productos" {{if eq .Active "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
+  {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq .Active "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}{{end}}
+  {{if and .IA (.S.Puede "ia")}}<p class="group">Análisis</p>
+  <a href="/ia" {{if eq .Active "ia"}}aria-current="page"{{end}}>Consultar con IA</a>{{end}}
+  <p class="group">Libros</p>
+  <a href="/reportes/diario" {{if eq .Active "diario"}}aria-current="page"{{end}}>Libro diario</a>
+  <a href="/reportes/mayor" {{if eq .Active "mayor"}}aria-current="page"{{end}}>Libro mayor</a>
+  <a href="/reportes/balance" {{if eq .Active "balance"}}aria-current="page"{{end}}>Balance de comprobación</a>
+  <p class="group">Base de datos</p>
+  <a href="/cuentas" {{if eq .Active "cuentas"}}aria-current="page"{{end}}>Plan de cuentas</a>
+  <a href="/anexos" {{if eq .Active "anexos"}}aria-current="page"{{end}}>Anexos</a>
+  <a href="/tablas" {{if eq .Active "tablas"}}aria-current="page"{{end}}>Tablas generales</a>
+  <a href="/tipos-cambio" {{if eq .Active "tc"}}aria-current="page"{{end}}>Tipo de cambio</a>
+  <a href="/periodos" {{if eq .Active "periodos"}}aria-current="page"{{end}}>Periodos</a>
+  {{if .S.Puede "empresa"}}<a href="/empresa" {{if eq .Active "empresa"}}aria-current="page"{{end}}>Empresa</a>{{end}}
+  {{if .S.IsAdmin}}<p class="group">Licencia</p>
+  <a href="/empresas" {{if eq .Active "empresas"}}aria-current="page"{{end}}>Empresas</a>
+  <a href="/usuarios" {{if eq .Active "usuarios"}}aria-current="page"{{end}}>Usuarios</a>{{end}}
+</nav>
+{{end}}
+<main {{if .S}}class="with-nav"{{end}}>
+  {{if .Flash}}<p class="flash" role="status">{{.Flash}}</p>{{end}}
+  {{if .Errors}}<div class="errors" role="alert"><strong>Revise lo siguiente:</strong><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  {{template "content" .}}
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

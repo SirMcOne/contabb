@@ -1,0 +1,33 @@
+{{define "anexo_modal"}}
+{{if .S.Puede "anexos"}}
+<dialog id="anexo-modal" aria-labelledby="anexo-modal-titulo">
+  <form method="dialog" class="form-grid" autocomplete="off">
+    <h2 class="wide" id="anexo-modal-titulo">Registrar anexo</h2>
+    <p class="wide muted" id="anexo-modal-motivo"></p>
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Tipo
+      <select name="tipo" required>{{range .Data.TiposAnexo}}{{if .Clave}}<option value="{{.Clave}}">{{.Clave}} · {{.Descripcion}}</option>{{end}}{{end}}</select>
+    </label>
+    <label>Código <input name="codigo" maxlength="18" required></label>
+    <label>RUC o DNI <input name="ruc" maxlength="11" inputmode="numeric"{{if .Consulta}} data-consulta="descripcion" data-consulta-direccion="direccion" data-consulta-ubigeo="ubigeo"{{end}}></label>
+    <label class="wide">Descripción / razón social <input name="descripcion" maxlength="80" required></label>
+    <label class="wide">Dirección <input name="direccion" maxlength="200"></label>
+    {{if .S.EsPeru}}{{template "ubigeo_campo" ""}}{{end}}
+    <label>Correo electrónico <input type="email" name="email" maxlength="100"></label>
+    <p class="wide warn" id="anexo-modal-error" role="alert"></p>
+    <div class="actions wide">
+      <button class="primary" value="grabar">Registrar</button>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+    </div>
+  </form>
+</dialog>
+{{end}}
+{{end}}
+
+{{define "ubigeo_campo"}}
+<label class="wide">Ubigeo (distrito)
+  <input name="ubigeo" value="{{.}}" list="dl-ubigeos" maxlength="6" inputmode="numeric" placeholder="escriba el distrito o el código" data-ubigeo>
+  <small class="muted" data-ubigeo-nombre></small>
+</label>
+<datalist id="dl-ubigeos"></datalist>
+{{end}}

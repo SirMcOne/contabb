@@ -1,0 +1,19 @@
+# secretos y datos locales
+.env
+.pgdata/
+bin/
+
+# herramientas y documentos privados: no se publican
+privado/
+rea/
+graphify-out/
+
+# documentos de trabajo
+checklist-requerimientos-ia.md
+estructura-PLE.xlsx
+
+# certificados digitales y claves: nunca al repositorio
+*.pfx
+*.p12
+*.pem
+*.key

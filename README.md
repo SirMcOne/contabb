@@ -1,0 +1,104 @@
+# contabb
+
+Sistema contable web: partida doble, libros legales y registros de compras y ventas para Perú.
+
+**Stack:** Go 1.27 · PostgreSQL 16 · HTML renderizado en el servidor con un poco de JavaScript.
+Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos.
+
+## Qué incluye
+
+- Licencias: varios clientes comparten la base y cada uno ve solo sus datos (seguridad por filas de PostgreSQL). Se ingresa con licencia + usuario + clave, o solo usuario y clave en el subdominio propio de la licencia
+- Usuarios por licencia con claves bcrypt: administrador de la licencia, o usuario con empresas y acciones asignadas
+- Plan de cuentas básico, intermedio (PCGE hasta 5 dígitos, 1765 cuentas) o completo (2439 cuentas) al crear la empresa, importable en CSV, JSON o Excel (también plantillas de plan de cuentas de otros sistemas) y exportable, con reglas por cuenta: anexo obligatorio, centro de costo, control por documento, fecha de vencimiento y cuentas automáticas (destino 9x/79, variación 20/61)
+- Anexos con validación de RUC, búsqueda del nombre, la dirección y el ubigeo en SUNAT (RUC) o RENIEC (DNI) y registro desde el mismo comprobante cuando el anexo no existe; tablas generales (subdiarios, monedas, documentos, centros de costo…), tipo de cambio diario traído de SUNAT
+- Comprobantes bimoneda (MN / US$) con numeración por subdiario y mes, validación debe = haber, ajuste de redondeo, anulación y cierre de periodos
+- Libro diario, libro mayor y balance de comprobación con la hoja de trabajo del PCGE (inventario, naturaleza, función)
+- Facturación electrónica (Perú): factura, boleta, notas de crédito y débito con todos los casos de la API de
+  NUBEFACT (gravado, exonerado, inafecto, exportación, gratuitas, IVAP, ISC, ICBPER, descuentos, anticipos,
+  detracción, percepción, retención, crédito en cuotas, guías); envío por el OSE NUBEFACT, consulta y anulación;
+  asiento de provisión automático que alimenta el registro de ventas y el PLE (si no se generó al emitir, se genera o
+  actualiza después desde el comprobante); envío programado a una fecha y hora (dentro del plazo de SUNAT); los
+  comprobantes emitidos en el ambiente de pruebas se pueden eliminar con su asiento; catálogo de productos y series.
+  Las credenciales se guardan cifradas con `CONTABB_CLAVE_MAESTRA`.
+- Envío directo a SUNAT (sin OSE): XML UBL 2.1 firmado con el certificado de la empresa, envío al billService con el
+  usuario secundario SOL, CDR, XML y hash guardados, representación impresa con QR. Probado contra SUNAT beta
+  (`CONTABB_SUNAT_BETA=1 go test ./internal/localization/pe/see/ ./internal/facturacion/`). Pendiente: bajas y
+  resumen diario, y la regularización de anticipos (que por ahora se emite por NUBEFACT).
+- Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
+  ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
+  del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
+  Se activa con `CONTABB_IA_PROYECTO` (y opcionalmente `CONTABB_IA_REGION`, `CONTABB_IA_MODELO`, `CONTABB_IA_CREDENCIALES`
+  con la clave de una cuenta de servicio) o con `CONTABB_IA_CLAVE` (Gemini API).
+- Registro de compras y registro de ventas:
+  - el documento se genera solo al grabar comprobantes de subdiarios de compras o ventas, y se puede corregir a mano;
+  - exporta a Excel (CSV);
+  - genera libros electrónicos PLE 8.1, 8.2 (vacío) y 14.1;
+  - compara contra la propuesta del SIRE (RCE / RVIE) descargada de SUNAT.
+
+## Países
+
+El núcleo contable no conoce las leyes de ningún país. Cada empresa tiene un país (`PE` por defecto) y su
+localización (`internal/localization/<país>`) define la identificación fiscal, la hoja de trabajo del
+balance, las cuentas que generan el registro de compras y ventas, la tasa del impuesto y las tablas y el
+plan con que nace la empresa. Para agregar un país se implementa `localization.Pais` y se registra en `init`.
+
+## Uso diario
+
+```powershell
+.\scripts\db-iniciar.ps1          # solo después de reiniciar Windows
+.\bin\contabb.exe servir           # abre http://127.0.0.1:8090
+```
+
+## Comandos
+
+| Comando | Qué hace |
+| --- | --- |
+| `contabb servir` | Inicia el servidor web en `CONTABB_ADDR` |
+| `contabb licencia -codigo L -nombre "..." [-subdominio S -plan enterprise]` | Crea o modifica una licencia (código y subdominio: hasta 8 letras minúsculas o números) |
+| `contabb usuario -licencia L -alias X [-admin]` | Crea un usuario de la licencia o cambia su clave (la pide por teclado) |
+| `contabb empresa -licencia L -codigo 0001 -nombre "..." [-ruc R]` | Crea una empresa con subdiarios, monedas, tipos de documento y un plan de cuentas básico |
+| `contabb migrar` | Aplica el esquema de base de datos (también se hace al arrancar) |
+
+La configuración se lee de `.env` o del entorno: `CONTABB_DATABASE_URL` (rol dueño: migraciones y
+comandos), `CONTABB_APP_DATABASE_URL` (rol `contabb_app` de la web, sin privilegios de dueño; obligatorio salvo
+`CONTABB_SIN_RLS=1` en desarrollo), `CONTABB_DOMINIO` (dominio principal, para los subdominios), `CONTABB_ADDR` y
+`CONTABB_HTTPS=1` (cookies seguras cuando el sitio se sirve por HTTPS), `CONTABB_CLAVE_MAESTRA`
+(`openssl rand -base64 32`; cifra las credenciales de facturación: guárdela, sin ella hay que reingresarlas) y `CONTABB_DECOLECTA_TOKEN`
+(token de [Decolecta](https://decolecta.gitbook.io/docs) para buscar RUC en SUNAT y DNI en RENIEC, y
+traer el tipo de cambio SUNAT; sin él esas funciones no aparecen).
+
+## Servidor
+
+`deploy/desplegar.sh <dominio>` compila contabb para Linux y lo instala en la VM de GCP con
+`gcloud`: PostgreSQL local, servicio `contabb` de systemd en `127.0.0.1:8090` y un sitio de
+nginx con certificado de Let's Encrypt. La primera vez crea la base y `/etc/contabb/contabb.env`;
+las siguientes solo reemplazan el ejecutable. Antes de cada actualización guarda un respaldo en `/var/backups/contabb` (los 10 últimos). Para crear
+el administrador de una licencia, en la VM:
+
+```bash
+sudo bash -c 'set -a; . /etc/contabb/contabb.env; cd /opt/contabb; ./contabb usuario -licencia L -alias ADMIN -admin'
+```
+
+## Desarrollo
+
+```powershell
+go build -o bin/contabb.exe ./cmd/contabb
+$env:CONTABB_TEST_DATABASE_URL = "postgres://contabb:<clave>@127.0.0.1:5434/contabb_test?sslmode=disable"
+go test -p 1 ./...                # la base contabb_test se borra en cada prueba
+```
+
+```text
+cmd/contabb/          punto de entrada y comandos
+internal/money/      importes en centavos y tipos de cambio exactos (sin float)
+internal/password/   hash de claves (bcrypt)
+internal/localization/      interfaz Pais: reglas de cada país separadas del núcleo contable
+internal/localization/pe/   Perú: RUC, SUNAT (PLE, SIRE), hoja de trabajo del PCGE, tablas y plan iniciales
+internal/localization/pe/cpe/        comprobantes electrónicos: modelo y cálculo de totales (como NUBEFACT)
+internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
+internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1, firma XMLDSig, SOAP y CDR
+internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
+internal/secreto/            cifrado AES-GCM de credenciales
+internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
+internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)
+internal/web/        servidor HTTP, sesiones, plantillas y estáticos
+```

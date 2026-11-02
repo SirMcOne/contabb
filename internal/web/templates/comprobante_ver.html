@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$v := .Data.V}}{{$reg := .Data.Reg}}
+<div class="titlebar">
+  <h1>Comprobante {{$v.Subdiario}}-{{$v.Numero}} {{if eq $v.Estado "A"}}<span class="badge void">ANULADO</span>{{end}}</h1>
+  <div class="no-print">
+    {{if eq $v.Estado "V"}}
+      {{if .S.Puede "comprobantes"}}<a class="button" href="/comprobantes/{{$v.ID}}/editar">Modificar</a>{{end}}
+      {{if .S.Puede "anular"}}
+      <form method="post" action="/comprobantes/{{$v.ID}}/anular" class="inline" data-confirm="¿Anular el comprobante {{$v.Subdiario}}-{{$v.Numero}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button>
+      </form>
+      {{end}}
+    {{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+<dl class="facts">
+  <div><dt>Subdiario</dt><dd>{{$v.Subdiario}} · {{$v.SubdDesc}}</dd></div>
+  <div><dt>Fecha</dt><dd>{{fecha $v.Fecha}}</dd></div>
+  <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+  <div><dt>Tipo de cambio</dt><dd>{{rate $v.TipoCambio}} ({{if eq $v.Conversion "compra"}}compra{{else if eq $v.Conversion "especial"}}cambio especial{{else if eq $v.Conversion "fecha"}}de acuerdo a fecha{{else}}venta{{end}})</dd></div>
+  <div class="wide"><dt>Glosa</dt><dd>{{$v.Glosa}}</dd></div>
+  {{if $v.Usuario}}<div><dt>Usuario</dt><dd>{{$v.Usuario}}</dd></div>{{end}}
+</dl>
+{{with $reg}}
+<div class="regbox">
+  <strong>{{if eq .Libro "C"}}Registro de compras{{else}}Registro de ventas{{end}}:</strong>
+  {{.TipoDoc}} ({{.TipoFiscal}}) {{.Serie}}-{{.Numero}} del {{fecha .FechaEmision}} · {{.RazonSocial}} {{.DocIdentidad}} ·
+  base {{amt0 .Base}} · IGV {{amt0 .IGV}}{{if .NoGravado}} · no gravado {{amt0 .NoGravado}}{{end}} · total <strong>{{amt0 .Total}}</strong>
+  <span class="muted">({{if eq .Origen "importado"}}importado{{else if eq .Origen "manual"}}editado a mano{{else if eq .Origen "cpe"}}del comprobante electrónico{{else}}generado del asiento{{end}})</span>
+  {{if $.S.Puede "documentos"}}<a href="/documentos/{{.ID}}">Editar documento</a>{{end}}
+</div>
+{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>#</th><th>Cuenta</th><th>Anexo</th><th>C.C.</th><th>Documento</th><th>Glosa</th>
+    <th class="num">Debe</th><th class="num">Haber</th><th class="num">Debe MN</th><th class="num">Haber MN</th><th class="num">Debe US$</th><th class="num">Haber US$</th></tr></thead>
+  <tbody>
+  {{range $v.Lines}}
+    <tr {{if .Automatica}}class="auto" title="Línea automática"{{end}}>
+      <td>{{.Secuencia}}</td>
+      <td><span class="code">{{.Cuenta}}</span> <span class="muted">{{.CuentaDesc}}</span></td>
+      <td>{{if .AnexoCodigo}}<span class="code">{{.AnexoTipo}}/{{.AnexoCodigo}}</span> <span class="muted">{{.AnexoDesc}}</span>{{end}}</td>
+      <td>{{.CentroCosto}}</td>
+      <td>{{if .NumDoc}}{{.TipoDoc}} {{.NumDoc}}{{end}}{{if not .FechaVen.IsZero}}<br><span class="muted">vence {{fecha .FechaVen}}</span>{{end}}</td>
+      <td>{{.Glosa}}</td>
+      {{if eq .DH "D"}}<td class="num">{{amt .Importe}}</td><td></td><td class="num">{{amt .ImporteMN}}</td><td></td><td class="num">{{amt .ImporteUS}}</td><td></td>
+      {{else}}<td></td><td class="num">{{amt .Importe}}</td><td></td><td class="num">{{amt .ImporteMN}}</td><td></td><td class="num">{{amt .ImporteUS}}</td>{{end}}
+    </tr>
+  {{end}}
+  </tbody>
+  <tfoot><tr><td colspan="6">Totales</td><td class="num">{{amt0 $v.TotalDebe}}</td><td class="num">{{amt0 $v.TotalHaber}}</td><td colspan="4"></td></tr></tfoot>
+</table>
+</div>
+<p class="no-print"><a href="/comprobantes">← Volver a la lista</a></p>
+{{end}}

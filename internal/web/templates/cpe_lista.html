@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Comprobantes electrónicos · {{mes .S.Mes}} {{.S.Anio}}</h1>
+  {{if .S.Puede "facturar"}}<a class="button primary" href="/cpe/nuevo">Nuevo comprobante</a>{{end}}
+</div>
+{{if eq .S.Mes 0}}<p class="muted">Se muestran todos los meses del año.</p>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Comprobante</th><th>Número</th><th>Cliente</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Lista}}<tr {{if or (eq .Estado "anulado") (eq .Estado "rechazado")}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td>
+    <td>{{index $.Data.Tipos .Tipo}}</td>
+    <td class="code"><a href="/cpe/{{.ID}}">{{.Serie}}-{{if .Numero}}{{.Numero}}{{else}}borrador{{end}}</a></td>
+    <td><span class="code">{{.ClienteDoc}}</span> {{.ClienteNombre}}</td>
+    <td class="num">{{.Moneda}} {{.Total}}</td>
+    <td><span class="estado estado-{{.Estado}}" title="{{.Descripcion}}">{{.Estado}}</span>{{if .SinAsiento}} <small class="warn" title="El comprobante no tiene asiento de provisión">sin asiento</small>{{end}}{{if eq .Ambiente "beta"}} <small class="muted" title="Enviado al ambiente de pruebas">pruebas</small>{{end}}{{with .Programado}} <small class="muted">programado {{.Format "02/01 15:04"}}</small>{{end}}</td>
+    <td>{{if .PDF}}<a href="{{.PDF}}" target="_blank" rel="noopener">PDF</a>{{end}}</td>
+  </tr>
+  {{else}}<tr><td colspan="7" class="empty">No hay comprobantes en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

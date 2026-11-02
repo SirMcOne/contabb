@@ -1,0 +1,71 @@
+{{define "content"}}
+{{$f := .Data.F}}
+<h1>{{if $f.ID}}Modificar comprobante {{$f.Subdiario}}-{{$f.Numero}}{{else}}Nuevo comprobante{{end}}</h1>
+<form method="post" action="/comprobantes" id="voucher" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{if $f.ID}}{{$f.ID}}{{end}}">
+  <input type="hidden" name="numero" value="{{$f.Numero}}">
+  <div class="form-grid head">
+    <label>Subdiario
+      <select name="subdiario" required {{if $f.ID}}data-locked{{end}}>
+        <option value=""></option>
+        {{range .Data.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $f.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}
+      </select>
+    </label>
+    <label>Fecha <input type="date" name="fecha" value="{{$f.Fecha}}" required></label>
+    <label>Moneda
+      <select name="moneda"><option value="MN" {{if eq $f.Moneda "MN"}}selected{{end}}>MN · Soles</option><option value="US" {{if eq $f.Moneda "US"}}selected{{end}}>US · Dólares</option></select>
+    </label>
+    <label>Conversión
+      <select name="conversion">
+        <option value="venta" {{if eq $f.Conversion "venta"}}selected{{end}}>Venta</option>
+        <option value="compra" {{if eq $f.Conversion "compra"}}selected{{end}}>Compra</option>
+        <option value="especial" {{if eq $f.Conversion "especial"}}selected{{end}}>Cambio especial</option>
+        <option value="fecha" {{if eq $f.Conversion "fecha"}}selected{{end}}>De acuerdo a fecha</option>
+      </select>
+    </label>
+    <label>Tipo de cambio <input name="tipo_cambio" value="{{$f.TipoCambio}}" inputmode="decimal" readonly>
+      <small class="muted" id="tc-info"></small></label>
+    <label class="wide">Glosa <input name="glosa" value="{{$f.Glosa}}" maxlength="40" required></label>
+  </div>
+
+  <div class="table-wrap">
+  <table class="entry">
+    <thead><tr><th>Cuenta</th><th>Anexo</th><th>C.C.</th><th>D/H</th><th class="num">Importe</th><th>Doc.</th><th>Número</th><th>F. doc.</th><th>F. venc.</th><th>Glosa</th><th></th></tr></thead>
+    <tbody id="lines">
+    {{range $f.Lines}}
+      <tr>
+        <td><input name="cuenta" value="{{.Cuenta}}" list="dl-cuentas" maxlength="8" class="w-cuenta" aria-label="Cuenta">
+            <input type="hidden" name="cuenta_desc" value="{{.CuentaDesc}}"><small class="desc">{{.CuentaDesc}}</small></td>
+        <td><input name="anexo" value="{{.Anexo}}" list="dl-anexos" maxlength="18" class="w-anexo" aria-label="Anexo"></td>
+        <td><select name="cc" aria-label="Centro de costo"><option value=""></option>{{$cc := .CentroCosto}}{{range $.Data.Centros}}<option value="{{.Clave}}" {{if eq .Clave $cc}}selected{{end}}>{{.Clave}}</option>{{end}}</select></td>
+        <td><select name="dh" aria-label="Debe o Haber"><option value="D" {{if eq .DH "D"}}selected{{end}}>D</option><option value="H" {{if eq .DH "H"}}selected{{end}}>H</option></select></td>
+        <td><input name="importe" value="{{.Importe}}" inputmode="decimal" class="num w-imp" aria-label="Importe"></td>
+        <td><select name="tipo_doc" aria-label="Tipo de documento"><option value=""></option>{{$td := .TipoDoc}}{{range $.Data.Docs}}<option value="{{.Clave}}" {{if eq .Clave $td}}selected{{end}}>{{.Clave}}</option>{{end}}</select></td>
+        <td><input name="num_doc" value="{{.NumDoc}}" maxlength="20" class="w-doc" aria-label="Número de documento"></td>
+        <td><input type="date" name="fecha_doc" value="{{.FechaDoc}}" aria-label="Fecha de documento"></td>
+        <td><input type="date" name="fecha_ven" value="{{.FechaVen}}" aria-label="Fecha de vencimiento"></td>
+        <td><input name="glosa_linea" value="{{.Glosa}}" maxlength="30" class="w-glosa" aria-label="Glosa de la línea"></td>
+        <td><button type="button" class="link" data-remove title="Quitar línea" aria-label="Quitar línea">✕</button></td>
+      </tr>
+    {{end}}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="4"><button type="button" id="add-line">+ Línea</button></td>
+        <td class="num" colspan="2"><span>Debe <strong id="t-debe">0.00</strong></span></td>
+        <td class="num" colspan="2"><span>Haber <strong id="t-haber">0.00</strong></span></td>
+        <td colspan="3" id="t-diff"></td></tr>
+    </tfoot>
+  </table>
+  </div>
+  <p class="muted">Las cuentas con destino automático (por ejemplo gastos de la clase 6) generan sus líneas 9x / 79 al grabar.</p>
+  <div class="actions">
+    <button class="primary">Grabar</button>
+    {{if not $f.ID}}<button name="siguiente" value="1">Grabar y registrar otro</button>{{end}}
+    <a href="/comprobantes">Cancelar</a>
+  </div>
+  <datalist id="dl-cuentas"></datalist>
+  <datalist id="dl-anexos"></datalist>
+</form>
+{{template "anexo_modal" .}}
+{{end}}

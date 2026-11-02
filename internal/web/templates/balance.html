@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$p := .Data.P}}{{$b := .Data.B}}{{$f := $b.ConFuncion}}
+<div class="titlebar">
+  <h1>Balance de comprobación · al cierre de {{mes $p.Hasta}} {{.S.Anio}}</h1>
+  <button class="no-print" data-print>Imprimir</button>
+</div>
+<p class="print-only">{{.S.Empresa}} · {{if eq $p.Moneda "US"}}Dólares{{else}}Soles{{end}}</p>
+<form class="filters no-print" method="get">
+  <label>Hasta <select name="hasta">{{range $i, $m := meses}}<option value="{{$i}}" {{if eq $i $p.Hasta}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <input type="hidden" name="desde" value="0">
+  <label>Nivel <select name="digitos">
+    <option value="2" {{if eq $p.Digitos 2}}selected{{end}}>2 dígitos</option>
+    <option value="3" {{if eq $p.Digitos 3}}selected{{end}}>3 dígitos</option>
+    <option value="4" {{if eq $p.Digitos 4}}selected{{end}}>4 dígitos</option>
+    <option value="0" {{if eq $p.Digitos 0}}selected{{end}}>Cuenta imputable</option>
+  </select></label>
+  <label>Moneda <select name="moneda"><option value="MN">Soles</option><option value="US" {{if eq $p.Moneda "US"}}selected{{end}}>Dólares</option></select></label>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid report balance">
+  <thead>
+    <tr><th rowspan="2">Cuenta</th><th rowspan="2">Descripción</th><th colspan="2" class="c">Sumas del mayor</th><th colspan="2" class="c">Saldos</th>
+      <th colspan="2" class="c">Inventario</th><th colspan="2" class="c">Resultados por naturaleza</th>{{if $f}}<th colspan="2" class="c">Resultados por función</th>{{end}}</tr>
+    <tr><th class="num">Debe</th><th class="num">Haber</th><th class="num">Deudor</th><th class="num">Acreedor</th><th class="num">Activo</th><th class="num">Pasivo</th>
+      <th class="num">Pérdidas</th><th class="num">Ganancias</th>{{if $f}}<th class="num">Pérdidas</th><th class="num">Ganancias</th>{{end}}</tr>
+  </thead>
+  <tbody>
+  {{range $b.Rows}}
+    <tr><td class="code">{{.Cuenta}}</td><td>{{.Descripcion}}</td><td class="num">{{amt .Debe}}</td><td class="num">{{amt .Haber}}</td>
+      <td class="num">{{amt .Deudor}}</td><td class="num">{{amt .Acreedor}}</td><td class="num">{{amt .Activo}}</td><td class="num">{{amt .Pasivo}}</td>
+      <td class="num">{{amt .Perdidas}}</td><td class="num">{{amt .Ganancias}}</td>{{if $f}}<td class="num">{{amt .FuncPerdidas}}</td><td class="num">{{amt .FuncGanancias}}</td>{{end}}</tr>
+  {{else}}
+    <tr><td colspan="12" class="empty">No hay movimientos hasta el mes indicado.</td></tr>
+  {{end}}
+  </tbody>
+  {{if $b.Rows}}
+  <tfoot>
+    {{with $b.Total}}<tr><td></td><td>{{.Descripcion}}</td><td class="num">{{amt0 .Debe}}</td><td class="num">{{amt0 .Haber}}</td><td class="num">{{amt0 .Deudor}}</td>
+      <td class="num">{{amt0 .Acreedor}}</td><td class="num">{{amt0 .Activo}}</td><td class="num">{{amt0 .Pasivo}}</td><td class="num">{{amt0 .Perdidas}}</td><td class="num">{{amt0 .Ganancias}}</td>
+      {{if $f}}<td class="num">{{amt0 .FuncPerdidas}}</td><td class="num">{{amt0 .FuncGanancias}}</td>{{end}}</tr>{{end}}
+    {{with $b.Resultado}}<tr class="muted"><td></td><td>{{.Descripcion}}</td><td></td><td></td><td></td><td></td><td class="num">{{amt .Activo}}</td><td class="num">{{amt .Pasivo}}</td>
+      <td class="num">{{amt .Perdidas}}</td><td class="num">{{amt .Ganancias}}</td>{{if $f}}<td class="num">{{amt .FuncPerdidas}}</td><td class="num">{{amt .FuncGanancias}}</td>{{end}}</tr>{{end}}
+  </tfoot>
+  {{end}}
+</table>
+</div>
+<p class="muted">Inventario: clases 1 a 5. Naturaleza: 60–69 y 70–78.{{if $f}} Función: 69 y clase 9 contra 70–78.{{else}} Esta empresa no registra destinos de la clase 9, por eso no se muestra el resultado por función.{{end}} La 79 y la clase 8 solo figuran en sumas y saldos.</p>
+{{end}}

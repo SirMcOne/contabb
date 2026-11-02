@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "contabb",
+      "runtimeExecutable": "bin/contabb.exe",
+      "runtimeArgs": ["servir"],
+      "port": 8090
+    }
+  ]
+}

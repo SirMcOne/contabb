@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.Edit}}
+<h1>Usuarios de {{.S.Licencia}}</h1>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Alias</th><th>Nombre</th><th>Acceso</th><th>Empresas</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code"><a href="/usuarios?alias={{.Alias}}">{{.Alias}}</a></td>
+    <td>{{.Nombre}}</td>
+    <td>{{if .EsAdmin}}<strong>Administrador</strong>{{else if .Permisos}}{{range $i, $p := .Permisos}}{{if $i}}, {{end}}{{$p}}{{end}}{{else}}<span class="muted">solo consulta</span>{{end}}</td>
+    <td>{{if .EsAdmin}}todas{{else if .Empresas}}{{range $i, $id := .Empresas}}{{if $i}}, {{end}}{{index $d.Nombres $id}}{{end}}{{else}}<span class="warn">ninguna</span>{{end}}</td>
+    <td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>{{if $e.ID}}Modificar {{$e.Alias}}{{else}}Nuevo usuario{{end}}</h2>
+<form method="post" action="/usuarios" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Alias <input name="alias" value="{{$e.Alias}}" maxlength="10" required {{if $e.ID}}readonly{{end}}></label>
+  <label>Nombre <input name="nombre" value="{{$e.Nombre}}" maxlength="60" required></label>
+  <label>Clave <input name="clave" type="password" minlength="8" autocomplete="new-password" {{if $e.ID}}placeholder="vacío = no cambiar"{{else}}required{{end}}></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $e.Activo}}checked{{end}}> Activo</label>
+  <label class="check wide"><input type="checkbox" name="es_admin" {{if $e.EsAdmin}}checked{{end}}> Administrador de la licencia: todas las empresas, todas las acciones, usuarios y empresas</label>
+  <fieldset class="wide">
+    <legend>Acciones permitidas</legend>
+    <p class="muted">Ver libros, registros y reportes solo requiere tener la empresa asignada.</p>
+    {{range $d.Permisos}}<label class="check"><input type="checkbox" name="permisos" value="{{.Clave}}" {{if $e.Tiene .Clave}}checked{{end}}> {{.Descripcion}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset class="wide">
+    <legend>Empresas que puede ver</legend>
+    {{range $d.Empresas}}<label class="check"><input type="checkbox" name="empresas" value="{{.ID}}" {{if $e.VeEmpresa .ID}}checked{{end}}> {{.Codigo}} · {{.Nombre}}</label>
+    {{else}}<p class="muted">La licencia no tiene empresas.</p>{{end}}
+  </fieldset>
+  <div class="actions wide"><button class="primary">Guardar</button>{{if $e.ID}} <a href="/usuarios">Nuevo usuario</a>{{end}}</div>
+</form>
+{{end}}

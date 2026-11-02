@@ -1,0 +1,101 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<h1>Facturación electrónica</h1>
+{{if not .Data.Caja}}<p class="flash">El servidor no tiene clave maestra (CONTABB_CLAVE_MAESTRA): no se pueden guardar credenciales.</p>{{end}}
+<form method="post" action="/facturacion/config" enctype="multipart/form-data" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <fieldset class="wide">
+    <legend>Envío</legend>
+    <div class="form-grid">
+      <label>Canal
+        <select name="canal">
+          <option value="" {{if eq $c.Canal ""}}selected{{end}}>Sin configurar</option>
+          <option value="nubefact" {{if eq $c.Canal "nubefact"}}selected{{end}}>OSE NUBEFACT</option>
+          <option value="sunat" {{if eq $c.Canal "sunat"}}selected{{end}}>SUNAT directo</option>
+        </select>
+      </label>
+      <label>Ambiente
+        <select name="ambiente">
+          <option value="beta" {{if eq $c.Ambiente "beta"}}selected{{end}}>Pruebas (beta / demo)</option>
+          <option value="produccion" {{if eq $c.Ambiente "produccion"}}selected{{end}}>Producción</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="enviar_cliente" {{if $c.EnviarCliente}}checked{{end}}> Enviar el comprobante al correo del cliente</label>
+      <label>Formato del PDF
+        <select name="formato_pdf">{{range $f := (list "" "A4" "A5" "TICKET")}}<option value="{{$f}}" {{if eq $f $c.FormatoPDF}}selected{{end}}>{{if $f}}{{$f}}{{else}}El de la cuenta{{end}}</option>{{end}}</select>
+      </label>
+    </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>NUBEFACT</legend>
+    <div class="form-grid">
+      <label class="wide">Ruta <input name="nubefact_ruta" value="{{$c.NubefactRuta}}" placeholder="https://api.nubefact.com/api/v1/…" autocomplete="off"></label>
+      <label class="wide">Token <input name="nubefact_token" type="password" autocomplete="new-password" placeholder="{{if $c.TieneToken}}guardado · vacío = no cambiar{{else}}pegue el token de su cuenta NUBEFACT{{end}}"></label>
+    </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>SUNAT directo</legend>
+    <p class="muted">Los comprobantes emitidos en pruebas quedan marcados y se pueden eliminar con su asiento; en NUBEFACT el ambiente lo define su cuenta, así que marque Pruebas solo si la ruta y el token son de demostración. Para el ambiente beta use el usuario MODDATOS y la clave moddatos con cualquier certificado. Las facturas se anulan con comunicación de baja y las boletas con resumen diario; SUNAT responde con un ticket que se revisa con «Consultar estado».</p>
+    <div class="form-grid">
+      <label>Usuario secundario SOL <input name="sol_usuario" value="{{$c.SolUsuario}}" autocomplete="off"></label>
+      <label>Clave SOL <input name="sol_clave" type="password" autocomplete="new-password" placeholder="{{if $c.TieneClaveSOL}}guardada · vacío = no cambiar{{end}}"></label>
+      <label>Certificado digital (.pfx) <input name="certificado" type="file" accept=".pfx,.p12"> {{if $c.TieneCertificado}}<small class="muted">hay uno guardado</small>{{end}}</label>
+      <label>Clave del certificado <input name="certificado_clave" type="password" autocomplete="new-password"></label>
+    </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>Datos del emisor (envío directo)</legend>
+    <p class="muted">RUC {{$c.RUC}} · {{$c.RazonSocial}}. Van en el XML y en la representación impresa.</p>
+    <div class="form-grid">
+      <label>Nombre comercial <input name="nombre_comercial" value="{{$c.NombreComercial}}" maxlength="100"></label>
+      <label>Ubigeo <input name="ubigeo" value="{{$c.Ubigeo}}" maxlength="6" inputmode="numeric" placeholder="150101"></label>
+      <label class="wide">Dirección fiscal <input name="direccion" value="{{$c.Direccion}}" maxlength="200"></label>
+      <label>Urbanización <input name="urbanizacion" value="{{$c.Urbanizacion}}" maxlength="25"></label>
+      <label>Distrito <input name="distrito" value="{{$c.Distrito}}" maxlength="30"></label>
+      <label>Provincia <input name="provincia" value="{{$c.Provincia}}" maxlength="30"></label>
+      <label>Departamento <input name="departamento" value="{{$c.Departamento}}" maxlength="30"></label>
+      <label>Código de establecimiento <input name="establecimiento" value="{{$c.Establecimiento}}" maxlength="4" inputmode="numeric"></label>
+      <label>Cuenta de detracciones (Banco de la Nación) <input name="cuenta_detracciones" value="{{$c.CuentaDetracciones}}" maxlength="20" inputmode="numeric"></label>
+    </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>Asiento de provisión</legend>
+    <p class="muted">Al emitir, contabb registra el asiento en este subdiario y el documento pasa al registro de ventas. Sin estas cuentas el comprobante se emite igual, pero sin asiento.</p>
+    <div class="form-grid">
+      <label>Subdiario
+        <select name="subdiario"><option value=""></option>{{range .Data.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+      </label>
+      <label>Por cobrar en soles <input name="cta_cobrar_mn" value="{{$c.CtaCobrarMN}}" inputmode="numeric" placeholder="1212"></label>
+      <label>Por cobrar en dólares <input name="cta_cobrar_me" value="{{$c.CtaCobrarME}}" inputmode="numeric" placeholder="1212"></label>
+      <label>IGV <input name="cta_igv" value="{{$c.CtaIGV}}" inputmode="numeric" placeholder="4011"></label>
+      <label>Ventas (por defecto) <input name="cta_ventas" value="{{$c.CtaVentas}}" inputmode="numeric" placeholder="7011"></label>
+      <label>ISC <input name="cta_isc" value="{{$c.CtaISC}}" inputmode="numeric"></label>
+      <label>ICBPER <input name="cta_icbper" value="{{$c.CtaICBPER}}" inputmode="numeric"></label>
+      <label>Otros cargos <input name="cta_otros_cargos" value="{{$c.CtaOtrosCargos}}" inputmode="numeric"></label>
+      <label>Anticipos aplicados <input name="cta_anticipos" value="{{$c.CtaAnticipos}}" inputmode="numeric" placeholder="122"></label>
+      <label>Percepciones <input name="cta_percepcion" value="{{$c.CtaPercepcion}}" inputmode="numeric"></label>
+    </div>
+  </fieldset>
+  <div class="actions wide"><button class="primary">Guardar configuración</button></div>
+</form>
+
+<h2>Series</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Serie</th><th>Comprobante</th><th class="num">Último número</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range .Data.Series}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Serie}}</td><td>{{index $.Data.Tipos .Tipo}}</td><td class="num">{{.Ultimo}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">Sin series. Agregue al menos una para emitir.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<form method="post" action="/facturacion/series" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <select name="tipo" aria-label="Comprobante">{{range $k, $v := .Data.Tipos}}<option value="{{$k}}">{{$v}}</option>{{end}}</select>
+  <input name="serie" maxlength="4" placeholder="F001" required aria-label="Serie">
+  <input name="ultimo" type="number" min="0" placeholder="último emitido" aria-label="Último número emitido">
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <button>Agregar o actualizar</button>
+</form>
+<p class="muted">Si la serie ya tiene comprobantes emitidos en otro sistema, indique el último número para continuar desde ahí. El número nunca retrocede.</p>
+{{end}}

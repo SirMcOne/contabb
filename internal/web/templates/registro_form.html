@@ -1,0 +1,57 @@
+{{define "content"}}
+{{$r := .Data.R}}
+<h1>Documento {{$r.Serie}}-{{$r.Numero}} <span class="muted">· comprobante <a href="/comprobantes/{{$r.ComprobanteID}}">{{$r.Subdiario}}-{{$r.Comprobante}}</a></span></h1>
+<form method="post" action="/documentos/{{$r.ID}}" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha de emisión <input type="date" name="fecha_emision" value="{{iso $r.FechaEmision}}" required></label>
+  <label>Fecha de vencimiento / pago <input type="date" name="fecha_venc" value="{{iso $r.FechaVenc}}"></label>
+  <label>Tipo de documento
+    <select name="tipo_doc">{{range .Data.Docs}}<option value="{{.Clave}}" {{if eq .Clave $r.TipoDoc}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  </label>
+  <label>Serie <input name="serie" value="{{$r.Serie}}" maxlength="20"></label>
+  <label>Número <input name="numero" value="{{$r.Numero}}" maxlength="20" required></label>
+  <label>Tipo doc. identidad
+    <select name="doc_identidad_tipo">
+      <option value="6" {{if eq $r.DocIdentidadTipo "6"}}selected{{end}}>6 · RUC</option>
+      <option value="1" {{if eq $r.DocIdentidadTipo "1"}}selected{{end}}>1 · DNI</option>
+      <option value="4" {{if eq $r.DocIdentidadTipo "4"}}selected{{end}}>4 · Carné de extranjería</option>
+      <option value="7" {{if eq $r.DocIdentidadTipo "7"}}selected{{end}}>7 · Pasaporte</option>
+      <option value="0" {{if eq $r.DocIdentidadTipo "0"}}selected{{end}}>0 · Otros / sin documento</option>
+    </select>
+  </label>
+  <label>Nro. doc. identidad <input name="doc_identidad" value="{{$r.DocIdentidad}}" maxlength="15"{{if .Consulta}} data-consulta="razon_social"{{end}}></label>
+  <label class="wide">Razón social <input name="razon_social" value="{{$r.RazonSocial}}" maxlength="100"></label>
+  {{if eq $r.Libro "C"}}
+  <label>Destino de la adquisición
+    <select name="columna">
+      <option value="1" {{if eq $r.Columna "1"}}selected{{end}}>1 · gravada, destinada a operaciones gravadas</option>
+      <option value="2" {{if eq $r.Columna "2"}}selected{{end}}>2 · gravada, destinada a operaciones gravadas y no gravadas</option>
+      <option value="3" {{if eq $r.Columna "3"}}selected{{end}}>3 · gravada, destinada a operaciones no gravadas</option>
+    </select>
+  </label>
+  {{else}}<input type="hidden" name="columna" value="1">
+  <label>Exportación <input name="exportacion" value="{{$r.Exportacion}}" inputmode="decimal" class="num"></label>{{end}}
+  <label>Base imponible <input name="base" value="{{$r.Base}}" inputmode="decimal" class="num"></label>
+  <label>IGV <input name="igv" value="{{$r.IGV}}" inputmode="decimal" class="num"></label>
+  <label>No gravado / inafecto <input name="no_gravado" value="{{$r.NoGravado}}" inputmode="decimal" class="num"></label>
+  <label>ISC <input name="isc" value="{{$r.ISC}}" inputmode="decimal" class="num"></label>
+  <label>ICBPER <input name="icbper" value="{{$r.ICBPER}}" inputmode="decimal" class="num"></label>
+  <label>Otros tributos <input name="otros" value="{{$r.Otros}}" inputmode="decimal" class="num"></label>
+  <label>Total <input name="total" value="{{$r.Total}}" inputmode="decimal" class="num" required></label>
+  <fieldset class="wide">
+    <legend>Documento que modifica (notas de crédito y débito)</legend>
+    <div class="form-grid">
+      <label>Fecha <input type="date" name="ref_fecha" value="{{iso $r.RefFecha}}"></label>
+      <label>Tipo <input name="ref_tipo" value="{{$r.RefTipo}}" maxlength="2"></label>
+      <label>Serie <input name="ref_serie" value="{{$r.RefSerie}}" maxlength="20"></label>
+      <label>Número <input name="ref_numero" value="{{$r.RefNumero}}" maxlength="20"></label>
+    </div>
+  </fieldset>
+  {{if eq $r.Libro "C"}}
+  <label>Constancia de detracción <input name="detraccion_numero" value="{{$r.DetraccionNumero}}" maxlength="20"></label>
+  <label>Fecha de la constancia <input type="date" name="detraccion_fecha" value="{{iso $r.DetraccionFecha}}"></label>
+  {{end}}
+  <p class="muted wide">Importes en soles; las notas de crédito van en negativo. Al guardar, el documento deja de regenerarse desde el asiento.</p>
+  <div class="actions wide"><button class="primary">Guardar</button> <a href="/registros/{{.Data.Libro}}">Cancelar</a></div>
+</form>
+{{end}}

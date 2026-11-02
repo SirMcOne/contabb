@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Consultar con IA</h1>
+<p class="muted">Pregunte en lenguaje natural sobre la empresa {{.S.Empresa}}. La IA escribe una consulta que se ejecuta solo en modo lectura,
+sobre las empresas que usted puede ver. La pregunta y el resultado se envían a Gemini (Google).</p>
+<form method="post" action="/ia" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Pregunta
+    <textarea name="pregunta" rows="2" maxlength="500" required placeholder="Ej.: ¿Cuáles fueron mis 10 mayores gastos de este año por cuenta?">{{$d.Pregunta}}</textarea>
+  </label>
+  <div class="actions-inline"><button class="primary">Preguntar</button>
+  {{if $d.Enterprise}}<span class="muted">Plan Enterprise: incluye resumen ejecutivo.</span>{{end}}</div>
+</form>
+<p class="muted">Ejemplos: ventas por mes del año · clientes que más me compraron · saldo de caja y bancos · facturas por cobrar vencidas · comparación de gastos con el año anterior.</p>
+{{with $d.Error}}<p class="flash" role="alert">{{.}}</p>{{end}}
+{{with $d.R}}
+  {{if .Resumen}}<section class="regbox"><h2>Resumen ejecutivo</h2><p>{{texto .Resumen}}</p></section>{{end}}
+  {{if .Explicacion}}<p>{{.Explicacion}}</p>{{end}}
+  {{if .Columnas}}
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr>{{range .Columnas}}<th>{{.}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Filas}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{else}}<tr><td colspan="{{len .Columnas}}" class="empty">Sin resultados.</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{if .Truncado}}<p class="muted">Se muestran las primeras 500 filas.</p>{{end}}
+  {{end}}
+  {{if .SQL}}<details><summary>Ver la consulta SQL</summary><pre class="code">{{.SQL}}</pre></details>{{end}}
+{{end}}
+{{end}}

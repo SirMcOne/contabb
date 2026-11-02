@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$p := .Data.P}}
+<div class="titlebar">
+  <h1>Libro diario · {{.S.Anio}}</h1>
+  <button class="no-print" data-print>Imprimir</button>
+</div>
+<p class="print-only">{{.S.Empresa}} · {{mes $p.Desde}} a {{mes $p.Hasta}} {{.S.Anio}} · {{if eq $p.Moneda "US"}}Dólares{{else}}Soles{{end}}</p>
+<form class="filters no-print" method="get">
+  <label>Desde <select name="desde">{{range $i, $m := meses}}<option value="{{$i}}" {{if eq $i $p.Desde}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Hasta <select name="hasta">{{range $i, $m := meses}}<option value="{{$i}}" {{if eq $i $p.Hasta}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Moneda <select name="moneda"><option value="MN">Soles</option><option value="US" {{if eq $p.Moneda "US"}}selected{{end}}>Dólares</option></select></label>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid report">
+  <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cuenta</th><th>Descripción</th><th>Anexo</th><th>Documento</th><th>Glosa</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+  {{range .Data.D.Entries}}
+  <tbody class="entry-group">
+    <tr class="entry-head"><td>{{fecha .Fecha}}</td><td class="code"><a href="/comprobantes/{{.ID}}">{{.Subdiario}}-{{.Numero}}</a></td><td colspan="7">{{.Glosa}}</td></tr>
+    {{range .Lines}}
+    <tr><td></td><td></td><td class="code">{{.Cuenta}}</td><td>{{.CuentaDesc}}</td><td class="code">{{.Anexo}}</td><td>{{.Doc}}</td><td>{{.Glosa}}</td>
+      <td class="num">{{amt .Debe}}</td><td class="num">{{amt .Haber}}</td></tr>
+    {{end}}
+  </tbody>
+  {{else}}
+  <tbody><tr><td colspan="9" class="empty">No hay movimientos en el rango.</td></tr></tbody>
+  {{end}}
+  <tfoot><tr><td colspan="7">Total general</td><td class="num">{{amt0 .Data.D.Debe}}</td><td class="num">{{amt0 .Data.D.Haber}}</td></tr></tfoot>
+</table>
+</div>
+{{end}}

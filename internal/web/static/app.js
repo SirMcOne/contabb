@@ -1,0 +1,432 @@
+// contabb: small progressive enhancements. Every page works without this
+// script except the live helpers of the voucher form.
+(function () {
+  "use strict";
+
+  // Auto-submitting selectors (company/period bar, filters).
+  document.querySelectorAll("[data-autosubmit]").forEach(function (el) {
+    el.addEventListener("change", function () {
+      var back = el.form.querySelector("input[name=volver]");
+      if (back) back.value = location.pathname + location.search;
+      el.form.submit();
+    });
+  });
+
+  document.querySelectorAll("[data-print]").forEach(function (b) {
+    b.addEventListener("click", function () { window.print(); });
+  });
+
+  document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+    f.addEventListener("submit", function (e) {
+      if (!confirm(f.dataset.confirm)) e.preventDefault();
+    });
+  });
+
+  // RUC/DNI lookup: fills the name field named in data-consulta.
+  document.querySelectorAll("input[data-consulta]").forEach(function (input) {
+    var target = input.form.querySelector("[name=" + input.dataset.consulta + "]");
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Buscar";
+    btn.title = "Buscar el RUC en SUNAT o el DNI en RENIEC";
+    var info = document.createElement("small");
+    input.insertAdjacentElement("afterend", btn);
+    btn.insertAdjacentElement("afterend", info);
+    btn.addEventListener("click", function () {
+      var num = input.value.trim();
+      info.className = "muted";
+      info.textContent = "buscando…";
+      btn.disabled = true;
+      fetch("/api/documento?numero=" + encodeURIComponent(num))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { info.className = "warn"; info.textContent = j.error; return; }
+          if (target) target.value = j.nombre;
+          var dir = input.dataset.consultaDireccion && input.form.querySelector("[name=" + input.dataset.consultaDireccion + "]");
+          if (dir && j.direccion) dir.value = j.direccion;
+          var ubi = input.dataset.consultaUbigeo && input.form.querySelector("[name=" + input.dataset.consultaUbigeo + "]");
+          if (ubi && j.ubigeo) { ubi.value = j.ubigeo; ubi.dispatchEvent(new Event("change")); }
+          var avisos = [];
+          if (j.estado && j.estado !== "ACTIVO") avisos.push(j.estado);
+          if (j.condicion && j.condicion !== "HABIDO") avisos.push(j.condicion);
+          info.className = avisos.length ? "warn" : "muted";
+          info.textContent = avisos.length ? "Atención: " + avisos.join(", ") : (j.direccion || "encontrado");
+        })
+        .catch(function () { info.className = "warn"; info.textContent = "no se pudo consultar"; })
+        .finally(function () { btn.disabled = false; });
+    });
+  });
+
+  // ubigeo: search districts by name, show the full name of the code
+  document.querySelectorAll("input[data-ubigeo]").forEach(function (input) {
+    var dl = document.getElementById(input.getAttribute("list"));
+    var nombre = input.parentNode.querySelector("[data-ubigeo-nombre]");
+    var vistos = {}, espera;
+    function mostrar() {
+      var c = input.value.trim();
+      if (!c) { nombre.textContent = ""; return; }
+      if (vistos[c]) { nombre.textContent = vistos[c]; nombre.className = "muted"; return; }
+      buscar(c).then(function () {
+        nombre.textContent = vistos[c] || (/^\d{6}$/.test(c) ? "ubigeo inexistente" : "elija un distrito de la lista");
+        nombre.className = vistos[c] ? "muted" : "warn";
+      });
+    }
+    function buscar(q) {
+      return fetch("/api/ubigeos?q=" + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (l) {
+        dl.innerHTML = "";
+        (l || []).forEach(function (u) {
+          vistos[u.codigo] = u.nombre;
+          var o = document.createElement("option");
+          o.value = u.codigo;
+          o.label = u.nombre;
+          o.textContent = u.nombre;
+          dl.appendChild(o);
+        });
+      });
+    }
+    input.addEventListener("input", function () {
+      var q = input.value.trim();
+      clearTimeout(espera);
+      if (q.length < 2) return;
+      espera = setTimeout(function () { buscar(q); }, 200);
+    });
+    input.addEventListener("change", mostrar);
+    mostrar();
+  });
+
+  document.querySelectorAll("[data-confirm-click]").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      if (!confirm(b.dataset.confirmClick)) e.preventDefault();
+    });
+  });
+
+  // electronic voucher form: item rows, catalogue and live totals
+  var cpe = document.getElementById("cpe");
+  if (cpe) {
+    var tbody = cpe.querySelector("#items tbody");
+    var plantilla = tbody.rows[tbody.rows.length - 1].cloneNode(true);
+    plantilla.querySelectorAll("input").forEach(function (i) { i.value = i.name === "item_cantidad" ? "1" : ""; });
+    plantilla.querySelector(".item-total").textContent = "";
+    var productos = {};
+    var dl = document.getElementById("dl-productos");
+    fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {
+      (list || []).forEach(function (p) {
+        productos[p.Codigo] = p;
+        var o = document.createElement("option");
+        o.value = p.Codigo;
+        o.textContent = p.Descripcion;
+        dl.appendChild(o);
+      });
+    });
+    var tipo = cpe.querySelector("[name=tipo]"), serie = cpe.querySelector("[name=serie]");
+    function porTipo() {
+      cpe.querySelector("#nota").hidden = tipo.value !== "07" && tipo.value !== "08";
+      var visible = null;
+      Array.prototype.forEach.call(serie.options, function (o) {
+        o.hidden = !!o.dataset.tipo && o.dataset.tipo !== tipo.value;
+        if (!o.hidden && !visible) visible = o;
+      });
+      if (serie.selectedOptions[0] && serie.selectedOptions[0].hidden && visible) serie.value = visible.value;
+    }
+    tipo.addEventListener("change", porTipo);
+    porTipo();
+    var totales = document.getElementById("totales");
+    var espera;
+    function calcular() { clearTimeout(espera); espera = setTimeout(recalcular, 400); }
+    function recalcular() {
+      var body = new URLSearchParams(new FormData(cpe));
+      fetch("/api/cpe/calcular", { method: "POST", body: body }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) { totales.className = "wide warn"; totales.textContent = j.error; return; }
+        var t = j.totales, partes = [];
+        [["Gravada", t.gravada], ["Exonerada", t.exonerada], ["Inafecta", t.inafecta], ["Gratuita", t.gratuita], ["Descuentos", t.descuento],
+         ["Anticipos", t.anticipo], ["IGV", t.igv], ["ISC", t.isc], ["ICBPER", t.bolsas], ["Otros cargos", t.otros_cargos]].forEach(function (p) {
+          if (p[1] && p[1] !== "0.00") partes.push(p[0] + " " + p[1]);
+        });
+        partes.push("TOTAL " + t.total);
+        if (t.percepcion) partes.push("percepción " + t.percepcion + " → " + t.total_con_percepcion);
+        if (t.retencion) partes.push("retención " + t.retencion);
+        if (j.detraccion_total) partes.push("detracción S/ " + j.detraccion_total);
+        totales.className = "wide totales";
+        totales.textContent = partes.join(" · ");
+        var filas = Array.prototype.filter.call(tbody.rows, function (tr) {
+          var f = function (n) { return tr.querySelector("[name=" + n + "]").value.trim(); };
+          return f("item_descripcion") || f("item_valor") || f("item_producto");
+        });
+        (j.items || []).forEach(function (it, i) { if (filas[i]) filas[i].querySelector(".item-total").textContent = it.total; });
+      });
+    }
+    cpe.addEventListener("input", calcular);
+    cpe.addEventListener("change", function (e) {
+      if (e.target.name === "item_producto") {
+        var p = productos[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
+        if (p) {
+          tr.querySelector("[name=item_descripcion]").value = p.Descripcion;
+          tr.querySelector("[name=item_unidad]").value = p.Unidad;
+          tr.querySelector("[name=item_valor]").value = p.ValorUnitario;
+          tr.querySelector("[name=item_tipo_igv]").value = String(p.TipoIGV);
+          tr.querySelector("[name=item_cuenta]").value = p.CuentaVentas;
+          tr.querySelector("[name=item_codigo_sunat]").value = p.CodigoSunat;
+        }
+      }
+      calcular();
+    });
+    tbody.addEventListener("click", function (e) {
+      if (!e.target.classList.contains("quitar")) return;
+      if (tbody.rows.length > 1) e.target.closest("tr").remove();
+      calcular();
+    });
+    document.getElementById("agregar-item").addEventListener("click", function () {
+      var tr = plantilla.cloneNode(true);
+      tbody.appendChild(tr);
+      tr.querySelector("[name=item_producto]").focus();
+    });
+    calcular();
+  }
+
+  var form = document.getElementById("voucher");
+  if (!form) return;
+
+  var body = document.getElementById("lines");
+  var dlCuentas = document.getElementById("dl-cuentas");
+  var dlAnexos = document.getElementById("dl-anexos");
+  var accounts = {}; // codigo -> metadata from /api/cuentas
+
+  function toCents(s) {
+    s = String(s || "").replace(/,/g, "").trim();
+    if (!s) return 0;
+    var n = Number(s);
+    return isFinite(n) ? Math.round(n * 100) : NaN;
+  }
+  function fmt(c) {
+    var neg = c < 0;
+    c = Math.abs(c);
+    var s = (Math.floor(c / 100)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + String(c % 100).padStart(2, "0");
+    return (neg ? "-" : "") + s;
+  }
+
+  function totals() {
+    var d = 0, h = 0, bad = false;
+    body.querySelectorAll("tr").forEach(function (tr) {
+      var c = toCents(tr.querySelector("[name=importe]").value);
+      if (isNaN(c)) { bad = true; return; }
+      if (tr.querySelector("[name=dh]").value === "D") d += c; else h += c;
+    });
+    document.getElementById("t-debe").textContent = fmt(d);
+    document.getElementById("t-haber").textContent = fmt(h);
+    var diff = document.getElementById("t-diff");
+    if (bad) { diff.textContent = "Hay importes inválidos"; diff.className = "warn"; }
+    else if (d !== h) { diff.textContent = "Diferencia " + fmt(d - h); diff.className = "warn"; }
+    else { diff.textContent = d ? "Cuadrado" : ""; diff.className = "ok"; }
+  }
+
+  var timer;
+  function debounce(fn) { clearTimeout(timer); timer = setTimeout(fn, 200); }
+
+  function fill(dl, items, value, label) {
+    dl.innerHTML = "";
+    items.forEach(function (it) {
+      var o = document.createElement("option");
+      o.value = it[value];
+      o.label = it[label];
+      o.textContent = it[label];
+      dl.appendChild(o);
+    });
+  }
+
+  function lookupAccounts(q) {
+    return fetch("/api/cuentas?q=" + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (list) {
+      (list || []).forEach(function (a) { accounts[a.codigo] = a; });
+      return list || [];
+    });
+  }
+
+  function applyAccount(tr) {
+    var code = tr.querySelector("[name=cuenta]").value.trim();
+    var desc = tr.querySelector(".desc");
+    var hidden = tr.querySelector("[name=cuenta_desc]");
+    var a = accounts[code];
+    var anexo = tr.querySelector("[name=anexo]");
+    if (!a) {
+      if (code) lookupAccounts(code).then(function () { if (accounts[code]) applyAccount(tr); else { desc.textContent = code ? "cuenta no imputable o inexistente" : ""; desc.className = "desc warn"; } });
+      return;
+    }
+    desc.textContent = a.descripcion + (a.automatica ? " · genera destino" : "");
+    desc.className = "desc";
+    hidden.value = a.descripcion;
+    tr.dataset.tipoAnexo = a.tipo_anexo;
+    // readOnly, not disabled: disabled fields are left out of the POST and
+    // would shift the per-line arrays the server reads by position.
+    anexo.readOnly = !a.tipo_anexo;
+    anexo.placeholder = a.tipo_anexo ? "tipo " + a.tipo_anexo : "";
+    if (!a.tipo_anexo) anexo.value = "";
+    tr.querySelector("[name=cc]").required = a.cc;
+    tr.querySelector("[name=num_doc]").required = a.doc;
+    tr.querySelector("[name=tipo_doc]").required = a.doc;
+    tr.querySelector("[name=fecha_ven]").required = a.venc;
+    revisarAnexo(tr);
+  }
+
+  // an annex that does not exist yet can be registered without leaving the voucher
+  var modal = document.getElementById("anexo-modal");
+  var lineaModal = null;
+
+  function revisarAnexo(tr) {
+    var input = tr.querySelector("[name=anexo]");
+    var tipo = tr.dataset.tipoAnexo;
+    var codigo = input.value.trim().toUpperCase();
+    function marcar(falta) {
+      tr.dataset.anexoFalta = falta ? "1" : "";
+      input.classList.toggle("invalid", falta);
+      input.title = falta ? "El anexo " + codigo + " no existe" : "";
+      return !falta;
+    }
+    if (!tipo || !codigo) return Promise.resolve(marcar(false));
+    return fetch("/api/anexos?tipo=" + encodeURIComponent(tipo) + "&q=" + encodeURIComponent(codigo))
+      .then(function (r) { return r.json(); })
+      .then(function (l) { return marcar(!(l || []).some(function (a) { return a.codigo === codigo; })); })
+      .catch(function () { return marcar(false); });
+  }
+
+  function abrirModal(tr) {
+    if (!modal) return;
+    lineaModal = tr;
+    var f = modal.querySelector("form");
+    var codigo = tr.querySelector("[name=anexo]").value.trim().toUpperCase();
+    var cuenta = tr.querySelector("[name=cuenta]").value.trim();
+    f.reset();
+    f.querySelector("[name=tipo]").value = tr.dataset.tipoAnexo;
+    f.querySelector("[name=codigo]").value = codigo;
+    var doc = /^(\d{8}|\d{11})$/.test(codigo);
+    if (doc) f.querySelector("[name=ruc]").value = codigo;
+    document.getElementById("anexo-modal-motivo").textContent = "La cuenta " + cuenta + " exige anexo tipo " + tr.dataset.tipoAnexo +
+      " y el código " + codigo + " no está registrado. Regístrelo para grabar el comprobante.";
+    document.getElementById("anexo-modal-error").textContent = "";
+    f.querySelectorAll("[data-ubigeo-nombre]").forEach(function (n) { n.textContent = ""; });
+    modal.showModal();
+    var buscar = f.querySelector("[name=ruc] + button");
+    if (doc && buscar) buscar.click(); // fill the name from SUNAT / RENIEC
+    f.querySelector(doc ? "[name=descripcion]" : "[name=codigo]").focus();
+  }
+
+  if (modal) {
+    var mform = modal.querySelector("form");
+    mform.addEventListener("submit", function (e) {
+      if (!e.submitter || e.submitter.value !== "grabar") return; // Cancelar closes the dialog
+      e.preventDefault();
+      var err = document.getElementById("anexo-modal-error");
+      err.textContent = "";
+      e.submitter.disabled = true;
+      var boton = e.submitter;
+      fetch("/api/anexos", { method: "POST", body: new FormData(mform) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? "No tiene permiso para registrar anexos." : "Error " + r.status); return r.json(); })
+        .then(function (j) {
+          if (j.errores) { err.textContent = j.errores.join("; "); return; }
+          modal.close();
+          if (!lineaModal) return;
+          var input = lineaModal.querySelector("[name=anexo]");
+          if (lineaModal.dataset.tipoAnexo === j.tipo) input.value = j.codigo;
+          revisarAnexo(lineaModal).then(function () { input.focus(); });
+        })
+        .catch(function (x) { err.textContent = x.message || "no se pudo registrar el anexo"; })
+        .finally(function () { boton.disabled = false; });
+    });
+  }
+
+  function wire(tr) {
+    var cuenta = tr.querySelector("[name=cuenta]");
+    cuenta.addEventListener("input", function () {
+      var q = cuenta.value.trim();
+      if (q.length < 1) return;
+      debounce(function () { lookupAccounts(q).then(function (l) { fill(dlCuentas, l, "codigo", "descripcion"); }); });
+    });
+    cuenta.addEventListener("change", function () { applyAccount(tr); });
+    var anexo = tr.querySelector("[name=anexo]");
+    anexo.addEventListener("input", function () {
+      var tipo = tr.dataset.tipoAnexo;
+      if (!tipo) return;
+      var q = anexo.value.trim();
+      debounce(function () {
+        fetch("/api/anexos?tipo=" + encodeURIComponent(tipo) + "&q=" + encodeURIComponent(q))
+          .then(function (r) { return r.json(); })
+          .then(function (l) { fill(dlAnexos, l || [], "codigo", "descripcion"); });
+      });
+    });
+    anexo.addEventListener("change", function () {
+      revisarAnexo(tr).then(function (ok) { if (!ok) abrirModal(tr); });
+    });
+    tr.querySelector("[name=importe]").addEventListener("input", totals);
+    tr.querySelector("[name=dh]").addEventListener("change", totals);
+    tr.querySelector("[data-remove]").addEventListener("click", function () {
+      if (body.rows.length > 1) { tr.remove(); totals(); }
+      else { tr.querySelectorAll("input").forEach(function (i) { i.value = ""; }); totals(); }
+    });
+    if (cuenta.value) applyAccount(tr);
+  }
+
+  Array.prototype.forEach.call(body.rows, wire);
+
+  document.getElementById("add-line").addEventListener("click", function () {
+    var last = body.rows[body.rows.length - 1];
+    var tr = last.cloneNode(true);
+    tr.querySelectorAll("input").forEach(function (i) {
+      if (i.name !== "fecha_doc" && i.name !== "glosa_linea") i.value = "";
+      i.readOnly = false;
+      i.required = false;
+    });
+    tr.querySelector(".desc").textContent = "";
+    // the new line usually balances the previous one
+    tr.querySelector("[name=dh]").value = last.querySelector("[name=dh]").value === "D" ? "H" : "D";
+    body.appendChild(tr);
+    wire(tr);
+    tr.querySelector("[name=cuenta]").focus();
+  });
+
+  // exchange rate for the voucher date
+  var fecha = form.querySelector("[name=fecha]");
+  var conv = form.querySelector("[name=conversion]");
+  var tc = form.querySelector("[name=tipo_cambio]");
+  var info = document.getElementById("tc-info");
+  function rate() {
+    var manual = conv.value === "especial" || conv.value === "fecha";
+    tc.readOnly = !manual;
+    if (manual) { info.textContent = "ingrese el tipo de cambio"; info.className = "muted"; return; }
+    if (!fecha.value) return;
+    fetch("/api/tipo-cambio?fecha=" + fecha.value + "&conv=" + conv.value)
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) { tc.value = ""; info.textContent = j.error; info.className = "warn"; return; }
+        tc.value = j.tipo_cambio;
+        info.textContent = j.fecha ? "del " + j.fecha : "";
+        info.className = "muted";
+      });
+  }
+  fecha.addEventListener("change", rate);
+  conv.addEventListener("change", rate);
+  rate();
+  totals();
+
+  // keep the subdiario fixed when editing
+  var sub = form.querySelector("[name=subdiario][data-locked]");
+  if (sub) {
+    var original = sub.value;
+    sub.addEventListener("change", function () { sub.value = original; });
+  }
+
+  // a missing annex is registered before posting the voucher
+  form.addEventListener("submit", function (e) {
+    var falta = Array.prototype.find.call(body.rows, function (tr) { return tr.dataset.anexoFalta === "1"; });
+    if (falta && modal) {
+      e.preventDefault();
+      abrirModal(falta);
+    }
+  });
+
+  // Enter moves to the next field instead of submitting mid-entry
+  form.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.target.tagName === "BUTTON" || e.target.tagName === "TEXTAREA") return;
+    e.preventDefault();
+    var els = Array.prototype.filter.call(form.elements, function (x) { return !x.disabled && x.type !== "hidden" && x.offsetParent; });
+    var i = els.indexOf(e.target);
+    if (i >= 0 && els[i + 1]) els[i + 1].focus();
+  });
+})();

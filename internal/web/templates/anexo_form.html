@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$a := .Data.A}}
+<h1>{{if .Data.Nuevo}}Nuevo anexo{{else}}Anexo {{$a.Tipo}}/{{$a.Codigo}}{{end}}</h1>
+<form method="post" action="/anexos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="nuevo" value="{{if .Data.Nuevo}}1{{end}}">
+  <label>Tipo
+    {{if .Data.Nuevo}}
+    <select name="tipo" required>{{range .Data.Tipos}}{{if .Clave}}<option value="{{.Clave}}" {{if eq .Clave $a.Tipo}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}{{end}}</select>
+    {{else}}<input name="tipo" value="{{$a.Tipo}}" readonly>{{end}}
+  </label>
+  <label>Código <input name="codigo" value="{{$a.Codigo}}" maxlength="18" required {{if not .Data.Nuevo}}readonly{{end}}></label>
+  <label class="wide">Descripción / razón social <input name="descripcion" value="{{$a.Descripcion}}" maxlength="80" required></label>
+  <label>RUC o DNI <input name="ruc" value="{{$a.RUC}}" maxlength="11" inputmode="numeric"{{if .Consulta}} data-consulta="descripcion" data-consulta-direccion="direccion" data-consulta-ubigeo="ubigeo"{{end}}></label>
+  <label>Moneda
+    <select name="moneda"><option value=""></option><option value="MN" {{if eq $a.Moneda "MN"}}selected{{end}}>MN</option><option value="US" {{if eq $a.Moneda "US"}}selected{{end}}>US</option></select>
+  </label>
+  <label class="wide">Dirección <input name="direccion" value="{{$a.Direccion}}" maxlength="200"></label>
+  {{if .S.EsPeru}}{{template "ubigeo_campo" $a.Ubigeo}}{{end}}
+  <label>Correo electrónico <input type="email" name="email" value="{{$a.Email}}" maxlength="100"></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $a.Activo}}checked{{end}}> Vigente</label>
+  <div class="actions wide"><button class="primary">Guardar</button> <a href="/anexos">Cancelar</a></div>
+</form>
+{{end}}

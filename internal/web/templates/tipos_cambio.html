@@ -1,0 +1,36 @@
+{{define "content"}}
+<h1>Tipo de cambio US$</h1>
+{{if not .Data.Ultimo.IsZero}}<p class="muted">Último registrado: {{fecha .Data.Ultimo}}</p>{{end}}
+{{if .S.Puede "tipo_cambio"}}
+<form method="post" action="/tipos-cambio" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{.Data.Hoy}}" required></label>
+  <label>Compra <input name="compra" inputmode="decimal" placeholder="3.500" required></label>
+  <label>Venta <input name="venta" inputmode="decimal" placeholder="3.510" required></label>
+  <button class="primary">Guardar</button>
+</form>
+{{if .Consulta}}
+<form method="post" action="/tipos-cambio/sunat" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="anio" value="{{.Data.Anio}}">
+  <input type="hidden" name="mes" value="{{.Data.Mes}}">
+  <button>Traer de SUNAT {{mes .Data.Mes}} {{.Data.Anio}}</button>
+  <span class="muted">Al grabar un comprobante, el tipo de cambio del día se trae solo si falta.</span>
+</form>
+{{end}}
+{{end}}
+<form class="filters" method="get">
+  <select name="mes" aria-label="Mes">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $.Data.Mes}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select>
+  <input name="anio" type="number" value="{{.Data.Anio}}" aria-label="Año">
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Fecha</th><th class="num">Compra</th><th class="num">Venta</th></tr></thead>
+  <tbody>
+  {{range .Data.Lista}}<tr><td>{{fecha .Fecha}}</td><td class="num">{{rate .Compra}}</td><td class="num">{{rate .Venta}}</td></tr>
+  {{else}}<tr><td colspan="3" class="empty">Sin tipos de cambio en el mes.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

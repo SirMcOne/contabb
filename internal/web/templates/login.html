@@ -1,0 +1,13 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="login">
+  <h1>contabb</h1>
+  <p class="muted">{{if $d.Subdominio}}{{$d.NombreLicen}}{{else}}Sistema de contabilidad{{end}}</p>
+  <form method="post" action="/login" class="stack">
+    {{if not $d.Subdominio}}<label>Licencia <input name="licencia" value="{{$d.Licencia}}" maxlength="8" autocomplete="organization" autocapitalize="none" required {{if not $d.Licencia}}autofocus{{end}}></label>{{end}}
+    <label>Usuario <input name="alias" value="{{$d.Alias}}" maxlength="10" autocomplete="username" required {{if or $d.Subdominio $d.Licencia}}autofocus{{end}}></label>
+    <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Ingresar</button>
+  </form>
+</section>
+{{end}}
