@@ -1,0 +1,25 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Guías de remisión · {{mes .S.Mes}} {{.S.Anio}}</h1>
+  {{if .S.Puede "facturar"}}<a class="button primary" href="/guias/nuevo">Nueva guía</a>{{end}}
+</div>
+{{if eq .S.Mes 0}}<p class="muted">Se muestran todos los meses del año.</p>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Emisión</th><th>Número</th><th>Destinatario</th><th>Motivo</th><th>Traslado</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Lista}}<tr {{if or (eq .Estado "anulado") (eq .Estado "rechazado")}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td>
+    <td class="code"><a href="/guias/{{.ID}}">{{.Serie}}-{{if .Numero}}{{.Numero}}{{else}}borrador{{end}}</a></td>
+    <td><span class="code">{{.DestinatarioDoc}}</span> {{.DestinatarioNombre}}</td>
+    <td>{{catalogo $.Data.Motivos .Motivo}}</td>
+    <td>{{fecha .Traslado}}</td>
+    <td><span class="estado estado-{{.Estado}}" title="{{.Descripcion}}">{{.Estado}}</span>{{if eq .Ambiente "beta"}} <small class="muted" title="Enviada al ambiente de pruebas">pruebas</small>{{end}}</td>
+    <td>{{if .PDF}}<a href="{{.PDF}}" target="_blank" rel="noopener">PDF</a>{{end}}</td>
+  </tr>
+  {{else}}<tr><td colspan="7" class="empty">No hay guías de remisión en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<p class="muted">Configure una serie que empiece con T (por ejemplo T001) en Facturación → Configuración. Las guías salen por el mismo canal que los comprobantes: NUBEFACT o SUNAT directo.</p>
+{{end}}

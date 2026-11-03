@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"contabb/internal/localization/pe/cpe"
+	"contabb/internal/localization/pe/gre"
 )
 
 func factura() *cpe.Comprobante {
@@ -93,5 +94,31 @@ func TestEnvio(t *testing.T) {
 	}
 	if (Respuesta{SunatCodigo: "2017"}).Rechazada() != true || (Respuesta{SunatCodigo: "4252"}).Rechazada() {
 		t.Error("Rechazada")
+	}
+}
+
+func TestDocumentoGuia(t *testing.T) {
+	g := &gre.Guia{Serie: "T001", Numero: 3, FechaEmision: "2026-11-03", FechaTraslado: "2026-11-04", DestinatarioTipoDoc: "6",
+		DestinatarioDoc: "20101710913", DestinatarioNombre: "CLIENTE", Motivo: "01", Modalidad: gre.Publico, Peso: "5", UnidadPeso: "KGM",
+		TransportistaRUC: "20100070970", TransportistaNombre: "TRANSPORTES S.A.", Placa: "ABC123",
+		Partida: gre.Punto{Ubigeo: "150101", Direccion: "AV. 1"}, Llegada: gre.Punto{Ubigeo: "040101", Direccion: "CALLE 2", Establecimiento: "0001"},
+		Documentos: []gre.Documento{{Tipo: "01", Numero: "F001-9"}}, Items: []gre.Item{{Codigo: "P1", Descripcion: "CAJAS", Unidad: "NIU", Cantidad: "2"}}}
+	d := DocumentoGuia(g)
+	checks := map[string]any{"operacion": "generar_guia", "tipo_de_comprobante": 7, "numero": 3, "fecha_de_inicio_de_traslado": "04-11-2026",
+		"tipo_de_transporte": "01", "transportista_documento_numero": "20100070970", "punto_de_llegada_codigo_establecimiento_sunat": "0001",
+		"cliente_direccion": "CALLE 2"}
+	for k, want := range checks {
+		if d[k] != want {
+			t.Errorf("%s = %#v, want %#v", k, d[k], want)
+		}
+	}
+	if _, ok := d["transportista_placa_numero"]; ok {
+		t.Error("public transport sends no vehicle")
+	}
+	if r := d["documento_relacionado"].([]map[string]any)[0]; r["serie"] != "F001" || r["numero"] != "9" {
+		t.Errorf("related %v", r)
+	}
+	if it := d["items"].([]map[string]any)[0]; it["cantidad"] != "2" || it["codigo"] != "P1" {
+		t.Errorf("item %v", it)
 	}
 }

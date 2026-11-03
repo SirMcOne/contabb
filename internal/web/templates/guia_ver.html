@@ -1,0 +1,68 @@
+{{define "content"}}
+{{$d := .Data.D}}{{$g := $d.Datos}}
+<div class="titlebar">
+  <h1>Guía de remisión {{$g.Serie}}-{{if $g.Numero}}{{$g.Numero}}{{else}}borrador{{end}} <span class="estado estado-{{$d.Estado}}">{{$d.Estado}}</span>{{if $d.EsPrueba}} <span class="estado estado-prueba" title="Enviada al ambiente de pruebas: no tiene valor ante SUNAT">pruebas</span>{{end}}</h1>
+  <div class="no-print actions-inline">
+    {{if .S.Puede "facturar"}}
+      {{if $d.Editable}}
+        <a class="button" href="/guias/{{$d.ID}}/editar">Modificar</a>
+        <form method="post" action="/guias/{{$d.ID}}/emitir" class="inline" data-confirm="¿Emitir {{$g.Serie}}? La guía se enviará a SUNAT.">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Emitir</button></form>
+        {{if not $g.Numero}}<form method="post" action="/guias/{{$d.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el borrador?">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{else}}
+        {{if ne $d.Estado "anulado"}}<form method="post" action="/guias/{{$d.ID}}/consultar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Consultar estado</button></form>{{end}}
+        {{if $d.EsPrueba}}<form method="post" action="/guias/{{$d.ID}}/eliminar" class="inline" data-confirm="¿Eliminar {{$g.Serie}}-{{$g.Numero}}? Fue enviada al ambiente de pruebas.">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{end}}
+      <a class="button" href="/guias/nuevo?copiar={{$d.ID}}">Copiar</a>
+    {{end}}
+    {{if $d.PDF}}<a class="button" href="{{$d.PDF}}" target="_blank" rel="noopener">PDF</a>{{else if and $d.TieneXML $g.Numero}}<a class="button" href="/guias/{{$d.ID}}/impresion">Representación impresa</a>{{end}}
+    {{if $d.TieneXML}}<a class="button" href="/guias/{{$d.ID}}/archivo/xml">XML firmado</a>{{end}}
+    {{if $d.TieneCDR}}<a class="button" href="/guias/{{$d.ID}}/archivo/cdr">CDR</a>{{end}}
+    {{if $d.XML}}<a class="button" href="{{$d.XML}}" target="_blank" rel="noopener">XML</a>{{end}}
+    {{if $d.CDR}}<a class="button" href="{{$d.CDR}}" target="_blank" rel="noopener">CDR</a>{{end}}
+  </div>
+</div>
+{{if $d.Descripcion}}<p class="{{if eq $d.Estado "rechazado"}}flash{{else}}muted{{end}}">{{if $d.Codigo}}SUNAT {{$d.Codigo}}: {{end}}{{$d.Descripcion}}</p>{{end}}
+<dl class="facts">
+  <div><dt>Emisión</dt><dd>{{$g.FechaEmision}}{{if $g.HoraEmision}} {{$g.HoraEmision}}{{end}}</dd></div>
+  <div><dt>Inicio del traslado</dt><dd>{{$g.FechaTraslado}}</dd></div>
+  <div><dt>Motivo</dt><dd>{{catalogo .Data.Motivos $g.Motivo}}{{if $g.MotivoDescripcion}} · {{$g.MotivoDescripcion}}{{end}}</dd></div>
+  <div><dt>Peso bruto</dt><dd>{{$g.Peso}} {{if eq $g.UnidadPeso "TNE"}}t{{else}}kg{{end}}{{if $g.Bultos}} · {{$g.Bultos}} bultos{{end}}</dd></div>
+  <div class="wide"><dt>Destinatario</dt><dd>{{$g.DestinatarioTipoDoc}} {{$g.DestinatarioDoc}} · {{$g.DestinatarioNombre}}</dd></div>
+  <div class="wide"><dt>Partida</dt><dd>{{$g.Partida.Ubigeo}} · {{$g.Partida.Direccion}}{{if $g.Partida.Establecimiento}} · establecimiento {{$g.Partida.Establecimiento}}{{end}}</dd></div>
+  <div class="wide"><dt>Llegada</dt><dd>{{$g.Llegada.Ubigeo}} · {{$g.Llegada.Direccion}}{{if $g.Llegada.Establecimiento}} · establecimiento {{$g.Llegada.Establecimiento}}{{end}}</dd></div>
+  {{if eq $g.Modalidad "01"}}
+  <div class="wide"><dt>Transporte público</dt><dd>RUC {{$g.TransportistaRUC}} · {{$g.TransportistaNombre}}{{if $g.TransportistaMTC}} · MTC {{$g.TransportistaMTC}}{{end}}</dd></div>
+  {{else if $g.VehiculoM1L}}
+  <div class="wide"><dt>Transporte privado</dt><dd>Vehículo de categoría M1 o L</dd></div>
+  {{else}}
+  <div><dt>Vehículo</dt><dd>{{$g.Placa}}</dd></div>
+  <div class="wide"><dt>Conductor</dt><dd>{{$g.Conductor.Doc}} · {{$g.Conductor.Nombres}} {{$g.Conductor.Apellidos}} · licencia {{$g.Conductor.Licencia}}</dd></div>
+  {{end}}
+  {{range $g.Documentos}}<div><dt>{{catalogo $.Data.Relacionados .Tipo}}</dt><dd>{{.Numero}}{{if .RUC}} · RUC {{.RUC}}{{end}}</dd></div>{{end}}
+  {{if $d.CPEID}}<div><dt>Comprobante</dt><dd><a href="/cpe/{{$d.CPEID}}">ver comprobante de origen</a></dd></div>{{end}}
+  {{if $d.Ticket}}<div><dt>Ticket de SUNAT</dt><dd class="code">{{$d.Ticket}}</dd></div>{{end}}
+  {{if $d.MotivoBaja}}<div class="wide"><dt>Motivo de anulación</dt><dd>{{$d.MotivoBaja}}</dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th></tr></thead>
+  <tbody>{{range $i, $it := $g.Items}}<tr><td>{{add $i 1}}</td><td class="code">{{$it.Codigo}}</td><td>{{$it.Descripcion}}</td><td>{{$it.Unidad}}</td><td class="num">{{$it.Cantidad}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{if $g.Observaciones}}<p class="muted">{{$g.Observaciones}}</p>{{end}}
+{{if and (.S.Puede "anular") (or (eq $d.Estado "aceptado") (eq $d.Estado "pendiente"))}}
+<details class="no-print">
+  <summary>Registrar anulación</summary>
+  <p class="muted">SUNAT no recibe la anulación de guías por servicio web: dé de baja la guía en SUNAT Operaciones en Línea (antes de que empiece el traslado) y registre aquí el motivo.</p>
+  <form method="post" action="/guias/{{$d.ID}}/anular" class="inline-form" data-confirm="¿Registrar {{$g.Serie}}-{{$g.Numero}} como anulada?">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <input name="motivo" maxlength="100" placeholder="Motivo, ej. SE CANCELÓ EL TRASLADO" required aria-label="Motivo">
+    <button class="danger">Registrar anulación</button>
+  </form>
+</details>
+{{end}}
+<p class="no-print"><a href="/guias">← Volver a la lista</a></p>
+{{end}}

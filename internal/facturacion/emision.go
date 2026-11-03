@@ -34,7 +34,8 @@ type Resultado struct {
 	Respuesta           any    // full answer, stored as JSON
 	XMLFirmado, CDRZip  []byte // direct channel: contabb keeps the signed XML and the CDR
 	Hash                string
-	Ticket              string // cancellation sent as a summary: query it later
+	Ticket              string // cancellation sent as a summary, or a guía: query it later
+	QR                  string // guía: SUNAT's address printed as a QR code
 }
 
 // Canal sends vouchers to SUNAT, directly or through an OSE.

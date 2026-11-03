@@ -19,6 +19,7 @@
       {{if and $v.Numero (or (eq $v.Tipo "01") (eq $v.Tipo "03")) (or (eq $d.Estado "aceptado") (eq $d.Estado "pendiente"))}}
         <a class="button" href="/cpe/nuevo?copiar={{$d.ID}}&nota=07">Nota de crédito</a>
         <a class="button" href="/cpe/nuevo?copiar={{$d.ID}}&nota=08">Nota de débito</a>
+        <a class="button" href="/guias/nuevo?cpe={{$d.ID}}">Guía de remisión</a>
       {{end}}
     {{end}}
     {{if $d.PDF}}<a class="button" href="{{$d.PDF}}" target="_blank" rel="noopener">PDF</a>{{else if $d.TieneXML}}<a class="button" href="/cpe/{{$d.ID}}/impresion">Representación impresa</a>{{end}}
@@ -61,6 +62,7 @@
   <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteTipoDoc}} {{$v.ClienteDoc}} · {{$v.ClienteNombre}}{{if $v.ClienteDireccion}} · {{$v.ClienteDireccion}}{{end}}</dd></div>
   <div><dt>Moneda</dt><dd>{{$v.Moneda}}{{if $v.TipoCambio}} · T.C. {{$v.TipoCambio}}{{end}}</dd></div>
   {{if $v.RefSerie}}<div><dt>Modifica</dt><dd>{{index .Data.Tipos $v.RefTipo}} {{$v.RefSerie}}-{{$v.RefNumero}}</dd></div>{{end}}
+  {{with .Data.Guias}}<div><dt>Guías de remisión</dt><dd>{{range $i, $g := .}}{{if $i}} · {{end}}<a href="/guias/{{$g.ID}}">{{$g.Serie}}-{{if $g.Numero}}{{$g.Numero}}{{else}}borrador{{end}}</a> <small class="estado estado-{{$g.Estado}}">{{$g.Estado}}</small>{{end}}</dd></div>{{end}}
   {{if $d.ComprobanteID}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{$d.ComprobanteID}}">ver asiento de provisión</a></dd></div>{{end}}
   {{if $d.MotivoBaja}}<div class="wide"><dt>Motivo de anulación</dt><dd>{{$d.MotivoBaja}}</dd></div>{{end}}
   {{if $d.IDBaja}}<div class="wide"><dt>Baja ante SUNAT</dt><dd>{{$d.IDBaja}}{{if $d.TicketBaja}} · ticket {{$d.TicketBaja}}{{end}}{{if eq $d.Estado "anulado"}} · <a href="/cpe/{{$d.ID}}/archivo/cdr_baja">CDR de la baja</a>{{end}}</dd></div>{{end}}

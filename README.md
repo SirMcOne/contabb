@@ -28,6 +28,13 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   impresa, XML firmado y CDR adjuntos (con NUBEFACT, sus enlaces). Cuenta SMTP propia de cada empresa, cifrada, o la del
   servidor (`CONTABB_SMTP_SERVIDOR`, `CONTABB_SMTP_PUERTO`, `CONTABB_SMTP_USUARIO`, `CONTABB_SMTP_CLAVE`,
   `CONTABB_SMTP_REMITENTE`); siempre por TLS.
+- Guías de remisión electrónicas remitente (tipo 09): destinatario, motivo de traslado, partida y llegada con ubigeo,
+  transporte público (transportista) o privado (vehículo y conductor, o vehículo M1/L), bienes y documentos
+  relacionados; se generan también desde una factura o boleta emitida. Salen por NUBEFACT o directo a la API REST de
+  SUNAT (XML DespatchAdvice firmado, ticket y CDR con el enlace del QR) con las credenciales de la API y el usuario
+  secundario SOL; en pruebas usan el servidor de pruebas de NUBEFACT. La anulación se hace en SUNAT Operaciones en
+  Línea y se registra en contabb. Las rutas de la API de guías siguen el manual de SUNAT y aún no se probaron con
+  credenciales reales.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -101,8 +108,9 @@ internal/password/   hash de claves (bcrypt)
 internal/localization/      interfaz Pais: reglas de cada país separadas del núcleo contable
 internal/localization/pe/   Perú: RUC, SUNAT (PLE, SIRE), hoja de trabajo del PCGE, tablas y plan iniciales
 internal/localization/pe/cpe/        comprobantes electrónicos: modelo y cálculo de totales (como NUBEFACT)
+internal/localization/pe/gre/        guías de remisión remitente: modelo y validación
 internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
-internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1, firma XMLDSig, SOAP y CDR
+internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo

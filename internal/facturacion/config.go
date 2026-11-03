@@ -15,6 +15,7 @@ import (
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/localization/pe/cpe"
+	"contabb/internal/localization/pe/gre"
 	"contabb/internal/localization/pe/see"
 	"contabb/internal/localization/pe/sunatapi"
 	"contabb/internal/secreto"
@@ -26,6 +27,8 @@ type Service struct {
 	caja   *secreto.Caja
 	// canal builds the sending channel of a company; tests replace it.
 	canal func(Config) (Canal, error)
+	// canalGuias builds the channel of the guías de remisión; tests replace it.
+	canalGuias func(context.Context, Config) (CanalGuias, error)
 	// api reaches SUNAT's REST APIs (SIRE, validity of vouchers).
 	api *sunatapi.Cliente
 	// enviar delivers mail; tests replace it.
@@ -41,7 +44,7 @@ type Service struct {
 
 func New(pool *pgxpool.Pool, c *contab.Service, caja *secreto.Caja) *Service {
 	s := &Service{pool: pool, contab: c, caja: caja, api: sunatapi.New(), enviar: correo.Enviar}
-	s.canal = s.canalReal
+	s.canal, s.canalGuias = s.canalReal, s.canalGuiasReal
 	return s
 }
 
@@ -255,6 +258,16 @@ func (s *Service) GuardarConfig(ctx context.Context, c Config, cred Credenciales
 
 // ---- series ----
 
+// TiposSerie are the documents numbered with series: the vouchers and the
+// guía de remisión remitente.
+var TiposSerie = func() map[string]string {
+	m := map[string]string{gre.Remitente: "Guía de remisión remitente"}
+	for k, v := range cpe.NombreTipo {
+		m[k] = v
+	}
+	return m
+}()
+
 type Serie struct {
 	Serie, Tipo string
 	Ultimo      int
@@ -276,15 +289,21 @@ func (s *Service) Series(ctx context.Context, empresa int) ([]Serie, error) {
 // only grow, so already issued numbers are never reused.
 func (s *Service) GuardarSerie(ctx context.Context, empresa int, x Serie) error {
 	x.Serie = strings.ToUpper(strings.TrimSpace(x.Serie))
-	if _, ok := cpe.NombreTipo[x.Tipo]; !ok || len(x.Serie) != 4 {
+	if _, ok := TiposSerie[x.Tipo]; !ok || len(x.Serie) != 4 {
 		return contab.ValidationError{"indique el tipo y una serie de 4 caracteres"}
 	}
 	pref := x.Serie[:1]
-	contingencia := pref >= "0" && pref <= "9"
-	ok := contingencia || (x.Tipo == cpe.Factura && pref == "F") || (x.Tipo == cpe.Boleta && pref == "B") ||
-		((x.Tipo == cpe.NotaCredito || x.Tipo == cpe.NotaDebito) && (pref == "F" || pref == "B"))
-	if !ok {
-		return contab.ValidationError{"la serie de facturas y sus notas empieza con F; la de boletas y sus notas, con B (contingencia: con un dígito)"}
+	if x.Tipo == gre.Remitente {
+		if pref != "T" {
+			return contab.ValidationError{"la serie de las guías de remisión remitente empieza con T"}
+		}
+	} else {
+		contingencia := pref >= "0" && pref <= "9"
+		ok := contingencia || (x.Tipo == cpe.Factura && pref == "F") || (x.Tipo == cpe.Boleta && pref == "B") ||
+			((x.Tipo == cpe.NotaCredito || x.Tipo == cpe.NotaDebito) && (pref == "F" || pref == "B"))
+		if !ok {
+			return contab.ValidationError{"la serie de facturas y sus notas empieza con F; la de boletas y sus notas, con B (contingencia: con un dígito)"}
+		}
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO series (empresa_id, serie, tipo, ultimo, activo) VALUES ($1,$2,$3,$4,$5)
 		ON CONFLICT (empresa_id, serie, tipo) DO UPDATE SET activo=EXCLUDED.activo, ultimo=GREATEST(series.ultimo, EXCLUDED.ultimo)`,

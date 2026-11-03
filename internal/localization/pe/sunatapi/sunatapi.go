@@ -1,7 +1,8 @@
 // Package sunatapi talks to SUNAT's REST APIs with the API credentials a
 // taxpayer generates in SUNAT Operaciones en Línea: the validity query of
-// vouchers (Consulta Integrada de Comprobantes de Pago) and the download of
-// the SIRE proposals (RVIE sales, RCE purchases).
+// vouchers (Consulta Integrada de Comprobantes de Pago), the download of
+// the SIRE proposals (RVIE sales, RCE purchases) and the sending of
+// guías de remisión electrónicas.
 package sunatapi
 
 import (
@@ -30,6 +31,10 @@ type Cliente struct {
 	Seguridad string // OAuth tokens
 	API       string // validity of vouchers
 	SIRE      string
+	CPE       string // guías de remisión
+	// GREBeta is the test server for guías (SUNAT has no beta of its own;
+	// NUBEFACT offers one with the same API), for tokens and sending.
+	GREBeta string
 	// Espera is the pause between checks of a SIRE ticket; Intentos bounds them.
 	Espera   time.Duration
 	Intentos int
@@ -41,6 +46,8 @@ func New() *Cliente {
 		Seguridad: "https://api-seguridad.sunat.gob.pe",
 		API:       "https://api.sunat.gob.pe",
 		SIRE:      "https://api-sire.sunat.gob.pe",
+		CPE:       "https://api-cpe.sunat.gob.pe",
+		GREBeta:   "https://gre-test.nubefact.com",
 		Espera:    2 * time.Second,
 		Intentos:  15,
 	}
@@ -59,8 +66,8 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("SUNAT respondió %d: %s", e.Estado, e.Mensaje)
 }
 
-func (c *Cliente) token(ctx context.Context, ruta string, form url.Values) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Seguridad+ruta, strings.NewReader(form.Encode()))
+func (c *Cliente) token(ctx context.Context, dir string, form url.Values) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dir, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
 	}
@@ -88,7 +95,7 @@ func (c *Cliente) tokenAPI(ctx context.Context, cr Credenciales) (string, error)
 	if cr.ClientID == "" || cr.ClientSecret == "" {
 		return "", &Error{0, "falta el client ID o el client secret de la API de SUNAT en la configuración de facturación"}
 	}
-	return c.token(ctx, "/v1/clientesextranet/"+url.PathEscape(cr.ClientID)+"/oauth2/token/", url.Values{
+	return c.token(ctx, c.Seguridad+"/v1/clientesextranet/"+url.PathEscape(cr.ClientID)+"/oauth2/token/", url.Values{
 		"grant_type":    {"client_credentials"},
 		"scope":         {"https://api.sunat.gob.pe/v1/contribuyente/contribuyentes"},
 		"client_id":     {cr.ClientID},
@@ -98,6 +105,11 @@ func (c *Cliente) tokenAPI(ctx context.Context, cr Credenciales) (string, error)
 
 // tokenSIRE is the password token of the SIRE (RUC + secondary SOL user).
 func (c *Cliente) tokenSIRE(ctx context.Context, cr Credenciales) (string, error) {
+	return c.tokenSOL(ctx, c.Seguridad+"/v1/clientessol/"+url.PathEscape(cr.ClientID)+"/oauth2/token/", "https://api-sire.sunat.gob.pe", cr)
+}
+
+// tokenSOL is a password token: the API client plus RUC + secondary SOL user.
+func (c *Cliente) tokenSOL(ctx context.Context, dir, scope string, cr Credenciales) (string, error) {
 	if cr.ClientID == "" || cr.ClientSecret == "" {
 		return "", &Error{0, "falta el client ID o el client secret de la API de SUNAT en la configuración de facturación"}
 	}
@@ -108,9 +120,9 @@ func (c *Cliente) tokenSIRE(ctx context.Context, cr Credenciales) (string, error
 	if !strings.HasPrefix(usuario, cr.RUC) {
 		usuario = cr.RUC + usuario
 	}
-	return c.token(ctx, "/v1/clientessol/"+url.PathEscape(cr.ClientID)+"/oauth2/token/", url.Values{
+	return c.token(ctx, dir, url.Values{
 		"grant_type":    {"password"},
-		"scope":         {"https://api-sire.sunat.gob.pe"},
+		"scope":         {scope},
 		"client_id":     {cr.ClientID},
 		"client_secret": {cr.ClientSecret},
 		"username":      {usuario},
@@ -150,10 +162,20 @@ func mensaje(body []byte) string {
 		ErrorDescription string `json:"error_description"`
 		Error            any    `json:"error"`
 		Errors           []struct {
+			Cod string `json:"cod"`
 			Msg string `json:"msg"`
 		} `json:"errors"`
 	}
 	if json.Unmarshal(body, &m) == nil {
+		var detalle []string // the list explains more than the generic msg
+		for _, e := range m.Errors {
+			if e.Msg != "" {
+				detalle = append(detalle, strings.TrimSpace(e.Cod+" "+e.Msg))
+			}
+		}
+		if len(detalle) > 0 {
+			return strings.Join(detalle, "; ")
+		}
 		for _, s := range []string{m.Msg, m.Message, m.ErrorDescription} {
 			if s != "" {
 				return s

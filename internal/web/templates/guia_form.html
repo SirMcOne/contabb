@@ -1,0 +1,135 @@
+{{define "content"}}
+{{$d := .Data}}{{$g := $d.G}}
+<h1>{{if $d.ID}}Borrador de guía {{$g.Serie}}{{else}}Nueva guía de remisión remitente{{end}}</h1>
+{{if not $d.Series}}<p class="flash">No hay series de guías de remisión. Agregue una que empiece con T (por ejemplo T001) en Facturación → Configuración.</p>{{end}}
+<form method="post" action="/guias" id="guia" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$d.ID}}">
+  <input type="hidden" name="cpe_id" value="{{if $d.CPE}}{{$d.CPE}}{{end}}">
+  <label>Serie
+    <select name="serie" required>{{range $d.Series}}<option value="{{.Serie}}" {{if eq .Serie $g.Serie}}selected{{end}}>{{.Serie}}</option>{{else}}<option value="">configure una serie</option>{{end}}</select>
+  </label>
+  <label>Emisión <input type="date" name="fecha_emision" value="{{$g.FechaEmision}}" required></label>
+  <label>Inicio del traslado <input type="date" name="fecha_traslado" value="{{$g.FechaTraslado}}" required></label>
+
+  <fieldset class="wide">
+    <legend>Destinatario</legend>
+    <div class="form-grid">
+      <label>Documento
+        <select name="destinatario_tipo_doc">
+          {{range $o := (list "6:RUC" "1:DNI" "4:Carné de extranjería" "7:Pasaporte" "A:Cédula diplomática" "B:Doc. del país de residencia" "0:No domiciliado sin RUC")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) $g.DestinatarioTipoDoc}}selected{{end}}>{{index $p 1}}</option>{{end}}
+        </select>
+      </label>
+      <label>Número <input name="destinatario_doc" value="{{$g.DestinatarioDoc}}" maxlength="15" required{{if .Consulta}} data-consulta="destinatario_nombre" data-consulta-direccion="llegada_direccion" data-consulta-ubigeo="llegada_ubigeo"{{end}}></label>
+      <label class="wide">Nombre o razón social <input name="destinatario_nombre" value="{{$g.DestinatarioNombre}}" maxlength="250" required></label>
+      <label>Correo <input type="email" name="destinatario_email" value="{{$g.DestinatarioEmail}}" maxlength="250"></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wide">
+    <legend>Traslado</legend>
+    <div class="form-grid">
+      <label>Motivo
+        <select name="motivo">{{range $d.Motivos}}<option value="{{.Codigo}}" {{if eq .Codigo $g.Motivo}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select>
+      </label>
+      <label>Descripción del motivo <input name="motivo_descripcion" value="{{$g.MotivoDescripcion}}" maxlength="100" placeholder="obligatoria si el motivo es Otros"></label>
+      <label>Modalidad
+        <select name="modalidad">
+          <option value="02" {{if eq $g.Modalidad "02"}}selected{{end}}>Transporte privado (vehículo propio)</option>
+          <option value="01" {{if eq $g.Modalidad "01"}}selected{{end}}>Transporte público (empresa de transporte)</option>
+        </select>
+      </label>
+      <label>Peso bruto total <input name="peso" value="{{$g.Peso}}" inputmode="decimal" class="num" required></label>
+      <label>Unidad del peso
+        <select name="unidad_peso"><option value="KGM" {{if eq $g.UnidadPeso "KGM"}}selected{{end}}>Kilogramos</option><option value="TNE" {{if eq $g.UnidadPeso "TNE"}}selected{{end}}>Toneladas</option></select>
+      </label>
+      <label>Número de bultos <input name="bultos" value="{{if $g.Bultos}}{{$g.Bultos}}{{end}}" inputmode="numeric" class="num"></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wide">
+    <legend>Punto de partida</legend>
+    <div class="form-grid">
+      <label class="wide">Dirección <input name="partida_direccion" value="{{$g.Partida.Direccion}}" maxlength="500" required></label>
+      <label>Ubigeo (distrito)
+        <input name="partida_ubigeo" value="{{$g.Partida.Ubigeo}}" list="dl-ubigeos" maxlength="6" placeholder="escriba el distrito o el código" data-ubigeo required>
+        <small class="muted" data-ubigeo-nombre></small>
+      </label>
+      <label>Código de establecimiento SUNAT <input name="partida_establecimiento" value="{{$g.Partida.Establecimiento}}" maxlength="4" inputmode="numeric" placeholder="0000"></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wide">
+    <legend>Punto de llegada</legend>
+    <div class="form-grid">
+      <label class="wide">Dirección <input name="llegada_direccion" value="{{$g.Llegada.Direccion}}" maxlength="500" required></label>
+      <label>Ubigeo (distrito)
+        <input name="llegada_ubigeo" value="{{$g.Llegada.Ubigeo}}" list="dl-ubigeos" maxlength="6" placeholder="escriba el distrito o el código" data-ubigeo required>
+        <small class="muted" data-ubigeo-nombre></small>
+      </label>
+      <label>Código de establecimiento SUNAT <input name="llegada_establecimiento" value="{{$g.Llegada.Establecimiento}}" maxlength="4" inputmode="numeric" placeholder="solo entre establecimientos propios"></label>
+    </div>
+  </fieldset>
+  <datalist id="dl-ubigeos"></datalist>
+
+  <fieldset class="wide" data-modalidad="01">
+    <legend>Transportista</legend>
+    <div class="form-grid">
+      <label>RUC <input name="transportista_ruc" value="{{$g.TransportistaRUC}}" maxlength="11" inputmode="numeric"{{if .Consulta}} data-consulta="transportista_nombre"{{end}}></label>
+      <label class="wide">Razón social <input name="transportista_nombre" value="{{$g.TransportistaNombre}}" maxlength="250"></label>
+      <label>Registro MTC <input name="transportista_mtc" value="{{$g.TransportistaMTC}}" maxlength="20"></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wide" data-modalidad="02">
+    <legend>Vehículo y conductor</legend>
+    <div class="form-grid">
+      <label class="check wide"><input type="checkbox" name="vehiculo_m1l" {{if $g.VehiculoM1L}}checked{{end}}> Traslado en vehículo de categoría M1 o L (auto, moto): no se informan vehículo ni conductor</label>
+      <label>Placa <input name="placa" value="{{$g.Placa}}" maxlength="8" placeholder="ABC123"></label>
+      <label>Documento del conductor
+        <select name="conductor_tipo_doc">{{range $o := (list "1:DNI" "4:Carné de extranjería" "7:Pasaporte")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) $g.Conductor.TipoDoc}}selected{{end}}>{{index $p 1}}</option>{{end}}</select>
+      </label>
+      <label>Número <input name="conductor_doc" value="{{$g.Conductor.Doc}}" maxlength="15"></label>
+      <label>Nombres <input name="conductor_nombres" value="{{$g.Conductor.Nombres}}" maxlength="250"></label>
+      <label>Apellidos <input name="conductor_apellidos" value="{{$g.Conductor.Apellidos}}" maxlength="250"></label>
+      <label>Licencia de conducir <input name="conductor_licencia" value="{{$g.Conductor.Licencia}}" maxlength="10"></label>
+    </div>
+  </fieldset>
+
+  <div class="wide table-wrap">
+  <table class="grid items" id="guia-items">
+    <thead><tr><th>Código</th><th>Descripción del bien</th><th>Unid.</th><th class="num">Cantidad</th><th></th></tr></thead>
+    <tbody>
+    {{range $g.Items}}
+      <tr>
+        <td><input name="item_codigo" value="{{.Codigo}}" list="dl-productos" class="w-cod" aria-label="Código"><input type="hidden" name="item_codigo_sunat" value="{{.CodigoSunat}}"></td>
+        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="500" class="w-desc" aria-label="Descripción"></td>
+        <td><input name="item_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
+        <td><input name="item_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
+        <td><button type="button" class="link quitar" aria-label="Quitar bien">✕</button></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <datalist id="dl-productos"></datalist>
+  <div class="wide actions-inline"><button type="button" id="agregar-bien">Agregar bien</button></div>
+
+  <details class="wide" {{if or $g.Documentos $g.Observaciones}}open{{end}}>
+    <summary>Documentos relacionados y observaciones</summary>
+    <table class="grid narrow"><thead><tr><th>Documento</th><th>Serie-número</th><th>RUC del emisor</th></tr></thead><tbody>
+      {{range $g.Documentos}}{{$x := .}}<tr><td><select name="doc_tipo" aria-label="Tipo de documento">{{range $d.Relacionados}}<option value="{{.Codigo}}" {{if eq .Codigo $x.Tipo}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></td>
+        <td><input name="doc_numero" value="{{.Numero}}" aria-label="Serie y número"></td><td><input name="doc_ruc" value="{{.RUC}}" maxlength="11" inputmode="numeric" placeholder="el de la empresa" aria-label="RUC del emisor"></td></tr>{{end}}
+      {{range $i := seq 2}}<tr><td><select name="doc_tipo" aria-label="Tipo de documento">{{range $d.Relacionados}}<option value="{{.Codigo}}">{{.Nombre}}</option>{{end}}</select></td>
+        <td><input name="doc_numero" placeholder="F001-123" aria-label="Serie y número"></td><td><input name="doc_ruc" maxlength="11" inputmode="numeric" placeholder="el de la empresa" aria-label="RUC del emisor"></td></tr>{{end}}
+    </tbody></table>
+    <label class="wide">Observaciones <input name="observaciones" value="{{$g.Observaciones}}" maxlength="250"></label>
+  </details>
+
+  <div class="actions wide">
+    <button class="primary" name="accion" value="emitir" data-confirm-click="¿Emitir la guía? Se enviará a SUNAT.">Guardar y emitir</button>
+    <button name="accion" value="guardar">Guardar borrador</button>
+    <a href="/guias">Cancelar</a>
+  </div>
+</form>
+{{end}}

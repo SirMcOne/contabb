@@ -83,7 +83,7 @@ func (s *Server) facturacionConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "facturacion_config", page{Title: "Facturación electrónica", S: se, Active: "fac-config", Data: map[string]any{
-		"C": cfg, "Series": series, "Tipos": cpe.NombreTipo, "Subdiarios": s.tabla(r, contab.TablaSubdiarios), "Caja": s.cajaLista,
+		"C": cfg, "Series": series, "Tipos": facturacion.TiposSerie, "Subdiarios": s.tabla(r, contab.TablaSubdiarios), "Caja": s.cajaLista,
 	}})
 }
 
@@ -237,8 +237,13 @@ func (s *Server) cpeVer(w http.ResponseWriter, r *http.Request) {
 	if cfg, err := s.fac.Config(r.Context(), sess(r).EmpresaID); err == nil {
 		ctaVentas = cfg.CtaVentas
 	}
+	guias, err := s.fac.GuiasDeCPE(r.Context(), sess(r).EmpresaID, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.render(w, r, "cpe_ver", page{Title: "Comprobante electrónico", S: sess(r), Active: "cpe", Data: map[string]any{
-		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas}})
+		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas, "Guias": guias}})
 }
 
 // cpeForm shows a new voucher (optionally copying another one) or a draft.
@@ -365,9 +370,12 @@ func (s *Server) cpeGuardar(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	v, err := leerCPE(r)
 	if err == nil {
-		id, err = s.fac.Guardar(r.Context(), se.EmpresaID, se.UsuarioID, id, v)
+		var nuevo int64
+		if nuevo, err = s.fac.Guardar(r.Context(), se.EmpresaID, se.UsuarioID, id, v); err == nil {
+			id = nuevo
+		}
 	}
-	if err != nil {
+	if err != nil { // the draft keeps its id, so correcting it does not create another
 		if msg, ok := msgError(err); ok {
 			s.renderCPEForm(w, r, id, v, strings.Split(msg, "; "))
 			return

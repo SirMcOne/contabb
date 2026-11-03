@@ -36,6 +36,7 @@
   {{if .S.EsPeru}}<p class="group">Facturación</p>
   <a href="/cpe" {{if eq .Active "cpe"}}aria-current="page"{{end}}>Comprobantes electrónicos</a>
   {{if .S.Puede "facturar"}}<a href="/cpe/nuevo">Nuevo comprobante</a>{{end}}
+  <a href="/guias" {{if eq .Active "guias"}}aria-current="page"{{end}}>Guías de remisión</a>
   <a href="/productos" {{if eq .Active "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
   {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq .Active "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}{{end}}
   {{if and .IA (.S.Puede "ia")}}<p class="group">Análisis</p>

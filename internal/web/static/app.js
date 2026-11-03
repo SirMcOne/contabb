@@ -183,6 +183,50 @@
     calcular();
   }
 
+  // guía de remisión form: transport by modality, rows of goods, catalogue
+  var guia = document.getElementById("guia");
+  if (guia) {
+    var bienes = guia.querySelector("#guia-items tbody");
+    var fila = bienes.rows[bienes.rows.length - 1].cloneNode(true);
+    fila.querySelectorAll("input").forEach(function (i) { i.value = i.name === "item_unidad" ? "NIU" : ""; });
+    var catalogo = {};
+    var dlBienes = document.getElementById("dl-productos");
+    fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {
+      (list || []).forEach(function (p) {
+        catalogo[p.Codigo] = p;
+        var o = document.createElement("option");
+        o.value = p.Codigo;
+        o.textContent = p.Descripcion;
+        dlBienes.appendChild(o);
+      });
+    });
+    var modalidad = guia.querySelector("[name=modalidad]"), m1l = guia.querySelector("[name=vehiculo_m1l]");
+    function porModalidad() {
+      guia.querySelectorAll("fieldset[data-modalidad]").forEach(function (fs) { fs.hidden = fs.dataset.modalidad !== modalidad.value; });
+      guia.querySelectorAll("[name=placa], [name^=conductor_]").forEach(function (i) { i.disabled = m1l.checked; });
+    }
+    modalidad.addEventListener("change", porModalidad);
+    m1l.addEventListener("change", porModalidad);
+    porModalidad();
+    guia.addEventListener("change", function (e) {
+      if (e.target.name !== "item_codigo") return;
+      var p = catalogo[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
+      if (p) {
+        tr.querySelector("[name=item_descripcion]").value = p.Descripcion;
+        tr.querySelector("[name=item_unidad]").value = p.Unidad;
+        tr.querySelector("[name=item_codigo_sunat]").value = p.CodigoSunat;
+      }
+    });
+    bienes.addEventListener("click", function (e) {
+      if (e.target.classList.contains("quitar") && bienes.rows.length > 1) e.target.closest("tr").remove();
+    });
+    document.getElementById("agregar-bien").addEventListener("click", function () {
+      var tr = fila.cloneNode(true);
+      bienes.appendChild(tr);
+      tr.querySelector("[name=item_codigo]").focus();
+    });
+  }
+
   var form = document.getElementById("voucher");
   if (!form) return;
 

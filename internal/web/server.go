@@ -24,6 +24,7 @@ import (
 	"contabb/internal/decolecta"
 	"contabb/internal/facturacion"
 	"contabb/internal/ia"
+	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
 )
 
@@ -86,7 +87,9 @@ var funcs = template.FuncMap{
 	"list":  func(v ...string) []string { return v },
 	// split separates "code:label" option pairs
 	"split": func(s string) []string { k, v, _ := strings.Cut(s, ":"); return []string{k, v} },
-	"add":   func(a, b int) int { return a + b },
+	// catalogo names a code of a SUNAT catalogue
+	"catalogo": func(cat []gre.Opcion, codigo string) string { return gre.Nombre(cat, codigo) },
+	"add":      func(a, b int) int { return a + b },
 	// texto renders the model's light Markdown (bold, bullets, paragraphs)
 	// after escaping every HTML character it may contain.
 	"texto": func(s string) template.HTML {
@@ -228,6 +231,14 @@ func (s *Server) routes() {
 	s.handle("GET /cpe/{id}/archivo/{cual}", s.cpeArchivo, accesoLibre)
 	s.handle("POST /cpe/{id}/{accion}", s.cpeOperacion, "facturar")
 	s.handle("POST /api/cpe/calcular", s.apiCPECalcular, accesoLibre)
+	s.handle("GET /guias", s.guiasLista, accesoLibre)
+	s.handle("GET /guias/nuevo", s.guiaForm, "facturar")
+	s.handle("GET /guias/{id}", s.guiaVer, accesoLibre)
+	s.handle("GET /guias/{id}/editar", s.guiaForm, "facturar")
+	s.handle("POST /guias", s.guiaGuardar, "facturar")
+	s.handle("GET /guias/{id}/impresion", s.guiaImpresion, accesoLibre)
+	s.handle("GET /guias/{id}/archivo/{cual}", s.guiaArchivo, accesoLibre)
+	s.handle("POST /guias/{id}/{accion}", s.guiaOperacion, "facturar")
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

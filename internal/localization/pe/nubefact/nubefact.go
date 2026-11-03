@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"contabb/internal/localization/pe/cpe"
+	"contabb/internal/localization/pe/gre"
 )
 
 type Client struct {
@@ -267,4 +268,68 @@ func nz(s string) string {
 		return ""
 	}
 	return s
+}
+
+// tipoGuia is NUBEFACT's number for the guía de remisión remitente.
+const tipoGuia = 7
+
+// GenerarGuia sends a validated guía de remisión remitente. NUBEFACT
+// answers at once; SUNAT's acceptance comes later through ConsultarGuia.
+func (c *Client) GenerarGuia(ctx context.Context, g *gre.Guia) (Respuesta, error) {
+	return c.post(ctx, DocumentoGuia(g))
+}
+
+// ConsultarGuia asks for the state of a guía at SUNAT.
+func (c *Client) ConsultarGuia(ctx context.Context, serie string, numero int) (Respuesta, error) {
+	return c.post(ctx, map[string]any{"operacion": "consultar_guia", "tipo_de_comprobante": tipoGuia, "serie": serie, "numero": numero})
+}
+
+// DocumentoGuia builds the generar_guia JSON of a guía.
+func DocumentoGuia(g *gre.Guia) map[string]any {
+	d := map[string]any{
+		"operacion": "generar_guia", "tipo_de_comprobante": tipoGuia, "serie": g.Serie, "numero": g.Numero,
+		"cliente_tipo_de_documento": g.DestinatarioTipoDoc, "cliente_numero_de_documento": g.DestinatarioDoc,
+		"cliente_denominacion": g.DestinatarioNombre, "cliente_direccion": g.Llegada.Direccion, "cliente_email": g.DestinatarioEmail,
+		"fecha_de_emision": fecha(g.FechaEmision), "observaciones": g.Observaciones, "motivo_de_traslado": g.Motivo,
+		"peso_bruto_total": g.Peso, "peso_bruto_unidad_de_medida": g.UnidadPeso, "tipo_de_transporte": g.Modalidad,
+		"fecha_de_inicio_de_traslado": fecha(g.FechaTraslado),
+		"punto_de_partida_ubigeo":     g.Partida.Ubigeo, "punto_de_partida_direccion": g.Partida.Direccion,
+		"punto_de_llegada_ubigeo": g.Llegada.Ubigeo, "punto_de_llegada_direccion": g.Llegada.Direccion,
+		"enviar_automaticamente_al_cliente": g.DestinatarioEmail != "",
+	}
+	if g.Motivo == "13" {
+		d["motivo_de_traslado_otros_descripcion"] = g.MotivoDescripcion
+	}
+	if g.Bultos > 0 {
+		d["numero_de_bultos"] = g.Bultos
+	}
+	if g.Partida.Establecimiento != "" {
+		d["punto_de_partida_codigo_establecimiento_sunat"] = g.Partida.Establecimiento
+	}
+	if g.Llegada.Establecimiento != "" {
+		d["punto_de_llegada_codigo_establecimiento_sunat"] = g.Llegada.Establecimiento
+	}
+	if g.Modalidad == gre.Publico {
+		d["transportista_documento_tipo"], d["transportista_documento_numero"], d["transportista_denominacion"] =
+			"6", g.TransportistaRUC, g.TransportistaNombre
+	} else {
+		d["transportista_placa_numero"] = g.Placa
+		c := g.Conductor
+		d["conductor_documento_tipo"], d["conductor_documento_numero"], d["conductor_nombre"], d["conductor_apellidos"],
+			d["conductor_numero_licencia"] = c.TipoDoc, c.Doc, c.Nombres, c.Apellidos, c.Licencia
+	}
+	items := make([]map[string]any, len(g.Items))
+	for i, it := range g.Items {
+		items[i] = map[string]any{"unidad_de_medida": it.Unidad, "codigo": it.Codigo, "descripcion": it.Descripcion, "cantidad": it.Cantidad}
+	}
+	d["items"] = items
+	if len(g.Documentos) > 0 {
+		docs := make([]map[string]any, len(g.Documentos))
+		for i, x := range g.Documentos {
+			serie, numero, _ := strings.Cut(x.Numero, "-")
+			docs[i] = map[string]any{"tipo": x.Tipo, "serie": serie, "numero": numero}
+		}
+		d["documento_relacionado"] = docs
+	}
+	return d
 }

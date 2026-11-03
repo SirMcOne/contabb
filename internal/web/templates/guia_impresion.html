@@ -1,0 +1,47 @@
+{{define "content"}}
+{{$d := .Data.D}}{{$g := $d.Datos}}{{$c := .Data.C}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/guias/{{$d.ID}}">← Volver</a></div>
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+      <p>{{$c.RazonSocial}}<br>{{$c.Direccion}}{{if $c.Distrito}} - {{$c.Distrito}} - {{$c.Provincia}} - {{$c.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$c.RUC}}</p>
+      <p><strong>GUÍA DE REMISIÓN ELECTRÓNICA REMITENTE</strong></p>
+      <p><strong>{{$g.Serie}}-{{$g.Numero}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha de emisión</dt><dd>{{$g.FechaEmision}}{{if $g.HoraEmision}} {{$g.HoraEmision}}{{end}}</dd></div>
+    <div><dt>Inicio del traslado</dt><dd>{{$g.FechaTraslado}}</dd></div>
+    <div><dt>Motivo del traslado</dt><dd>{{catalogo .Data.Motivos $g.Motivo}}{{if $g.MotivoDescripcion}} · {{$g.MotivoDescripcion}}{{end}}</dd></div>
+    <div><dt>Modalidad</dt><dd>{{if eq $g.Modalidad "01"}}Transporte público{{else}}Transporte privado{{end}}</dd></div>
+    <div><dt>Peso bruto total</dt><dd>{{$g.Peso}} {{$g.UnidadPeso}}{{if $g.Bultos}} · {{$g.Bultos}} bultos{{end}}</dd></div>
+    <div class="wide"><dt>Destinatario</dt><dd>{{$g.DestinatarioNombre}} · {{if eq $g.DestinatarioTipoDoc "6"}}RUC{{else if eq $g.DestinatarioTipoDoc "1"}}DNI{{else}}Doc.{{end}} {{$g.DestinatarioDoc}}</dd></div>
+    <div class="wide"><dt>Punto de partida</dt><dd>{{$g.Partida.Direccion}} · ubigeo {{$g.Partida.Ubigeo}}</dd></div>
+    <div class="wide"><dt>Punto de llegada</dt><dd>{{$g.Llegada.Direccion}} · ubigeo {{$g.Llegada.Ubigeo}}</dd></div>
+    {{if eq $g.Modalidad "01"}}
+    <div class="wide"><dt>Transportista</dt><dd>{{$g.TransportistaNombre}} · RUC {{$g.TransportistaRUC}}{{if $g.TransportistaMTC}} · MTC {{$g.TransportistaMTC}}{{end}}</dd></div>
+    {{else if $g.VehiculoM1L}}
+    <div class="wide"><dt>Vehículo</dt><dd>Categoría M1 o L</dd></div>
+    {{else}}
+    <div><dt>Vehículo</dt><dd>{{$g.Placa}}</dd></div>
+    <div class="wide"><dt>Conductor</dt><dd>{{$g.Conductor.Nombres}} {{$g.Conductor.Apellidos}} · doc. {{$g.Conductor.Doc}} · licencia {{$g.Conductor.Licencia}}</dd></div>
+    {{end}}
+    {{range $g.Documentos}}<div><dt>{{catalogo $.Data.Relacionados .Tipo}}</dt><dd>{{.Numero}}</dd></div>{{end}}
+  </dl>
+  <table class="grid">
+    <thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th></tr></thead>
+    <tbody>{{range $i, $it := $g.Items}}<tr><td>{{add $i 1}}</td><td>{{$it.Codigo}}</td><td>{{$it.Descripcion}}</td><td>{{$it.Unidad}}</td><td class="num">{{$it.Cantidad}}</td></tr>{{end}}</tbody>
+  </table>
+  <div class="imp-pie">
+    <div>
+      {{if $g.Observaciones}}<p>{{$g.Observaciones}}</p>{{end}}
+      {{if .Data.QR}}<img src="{{.Data.QR}}" alt="Código QR de la guía" class="qr">{{end}}
+      <p class="muted">Representación impresa de la guía de remisión electrónica remitente{{if $d.Hash}}. Código hash: {{$d.Hash}}{{end}}<br>Consulte su validez en www.sunat.gob.pe</p>
+    </div>
+  </div>
+</article>
+{{end}}

@@ -39,6 +39,8 @@ type CDR struct {
 	Descripcion string
 	Notas       []string // observations
 	Zip         []byte   // the R-*.zip as received
+	// Enlace is the address SUNAT gives a guía de remisión for its QR code.
+	Enlace string
 }
 
 func (c CDR) Aceptado() bool {
@@ -175,11 +177,15 @@ func LeerCDR(zipCDR []byte) (CDR, error) {
 			Codigo string   `xml:"DocumentResponse>Response>ResponseCode"`
 			Desc   string   `xml:"DocumentResponse>Response>Description"`
 			Notas  []string `xml:"Note"`
+			Enlace string   `xml:"DocumentResponse>DocumentReference>DocumentDescription"`
 		}
 		if err := xml.Unmarshal(data, &r); err != nil {
 			return cdr, fmt.Errorf("CDR ilegible: %w", err)
 		}
 		cdr.Codigo, cdr.Descripcion, cdr.Notas = strings.TrimSpace(r.Codigo), strings.TrimSpace(r.Desc), r.Notas
+		if e := strings.TrimSpace(r.Enlace); strings.HasPrefix(e, "https://") {
+			cdr.Enlace = e
+		}
 		return cdr, nil
 	}
 	return cdr, errors.New("el CDR no contiene XML")
