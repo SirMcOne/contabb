@@ -1,0 +1,36 @@
+{{define "correo_impresion"}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{index .Data.Tipos .Data.D.Datos.Tipo}} {{.Data.D.Datos.Serie}}-{{.Data.D.Datos.Numero}}</title>
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #1f2933; font: 14px/1.4 Arial, Helvetica, sans-serif; }
+  .no-print { display: none; }
+  .muted { color: #5f6b7a; }
+  h1 { font-size: 1.4rem; }
+  .impresion { max-width: 52rem; margin: 0 auto; }
+  .imp-cab { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+  .imp-cab h1 { margin: 0 0 .3rem; }
+  .imp-doc { border: 2px solid currentColor; border-radius: 6px; padding: .5rem 1rem; text-align: center; }
+  .imp-doc p { margin: .2rem 0; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .4rem 1rem; margin: 1rem 0; }
+  .facts .wide { grid-column: 1 / -1; }
+  .facts dt { color: #5f6b7a; font-size: .8rem; }
+  .facts dd { margin: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #d9dee5; padding: .35rem .5rem; text-align: left; vertical-align: top; }
+  th { font-size: .8rem; color: #5f6b7a; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .imp-pie { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1rem; }
+  .imp-tot { display: grid; grid-template-columns: auto auto; gap: .2rem 1rem; margin: 0; }
+  .imp-tot dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .qr { width: 3.5cm; height: 3.5cm; image-rendering: pixelated; display: block; margin: .5rem 0; }
+  @media (max-width: 640px) { .imp-cab, .imp-pie { flex-direction: column; } }
+</style>
+</head>
+<body>
+{{template "content" .}}
+</body>
+</html>
+{{end}}

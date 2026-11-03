@@ -27,15 +27,25 @@ func TestImpresionRender(t *testing.T) {
 		Cuotas: []cpe.Cuota{{Fecha: "2026-11-29", Importe: "118"}}}
 	cpe.Calcular(&v)
 	var b strings.Builder
-	err = s.pages["cpe_impresion"].Execute(&b, page{S: &session{}, Data: map[string]any{
+	data := map[string]any{
 		"D": &facturacion.Documento{ID: 1, Datos: v, Hash: "abc="}, "C": facturacion.Config{}, "Tipos": cpe.NombreTipo,
-		"QR": template.URL("data:image/png;base64,AAAA"), "Letras": "CIENTO DIECIOCHO CON 00/100 SOLES"}})
-	if err != nil {
+		"QR": template.URL("data:image/png;base64,AAAA"), "Letras": "CIENTO DIECIOCHO CON 00/100 SOLES"}
+	if err := s.pages["cpe_impresion"].Execute(&b, page{S: &session{}, Data: data}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"F001-7", "CIENTO DIECIOCHO", "abc=", "Crédito", "118.00"} {
-		if !strings.Contains(b.String(), want) {
-			t.Errorf("missing %q", want)
+	// the same representation as a standalone page, attached to the mail
+	var c strings.Builder
+	if err := s.pages["cpe_impresion"].ExecuteTemplate(&c, "correo_impresion", page{Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	for _, html := range []string{b.String(), c.String()} {
+		for _, want := range []string{"F001-7", "CIENTO DIECIOCHO", "abc=", "Crédito", "118.00"} {
+			if !strings.Contains(html, want) {
+				t.Errorf("missing %q", want)
+			}
 		}
+	}
+	if !strings.HasPrefix(c.String(), "<!doctype html>") || strings.Contains(c.String(), "/static/") {
+		t.Error("the mailed page must stand alone")
 	}
 }

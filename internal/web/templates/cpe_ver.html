@@ -29,6 +29,18 @@
   </div>
 </div>
 {{if $d.Descripcion}}<p class="{{if eq $d.Estado "rechazado"}}flash{{else}}muted{{end}}">{{if $d.Codigo}}SUNAT {{$d.Codigo}}: {{end}}{{$d.Descripcion}}</p>{{end}}
+{{if and $v.Numero (ne $d.Estado "borrador") (ne $d.Estado "rechazado") (.S.Puede "facturar")}}
+<section class="regbox no-print">
+  <form method="post" action="/cpe/{{$d.ID}}/correo" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Enviar por correo <input type="text" name="para" value="{{or $d.CorreoDestino $v.ClienteEmail}}" required
+      placeholder="cliente@correo.pe" title="Separe varios correos con comas" autocomplete="email"></label>
+    <button>Enviar</button>
+  </form>
+  <p class="muted">{{if not $d.CorreoEnviado.IsZero}}Enviado el {{$d.CorreoEnviado.Format "02/01/2006 15:04"}} a {{$d.CorreoDestino}}. {{end}}
+    {{if $d.TieneXML}}Se adjuntan la representación impresa, el XML firmado y el CDR.{{else}}Se envían los enlaces del PDF, XML y CDR del OSE.{{end}}</p>
+</section>
+{{end}}
 {{if and $d.Editable (.S.Puede "facturar")}}
 <section class="regbox no-print">
   {{if not $d.Programado.IsZero}}

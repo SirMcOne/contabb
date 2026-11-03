@@ -49,6 +49,8 @@ type Registro struct {
 	DetraccionNumero string
 	DetraccionFecha  time.Time
 	Origen           string
+	Validez          string // SUNAT's state of the voucher (estadoCp); "" not checked
+	ValidezDetalle   string
 }
 
 type RegistroTotales struct {
@@ -74,7 +76,7 @@ const registroCols = `r.id, r.comprobante_id, r.libro, r.anio, r.mes, c.subdiari
 	r.anexo_tipo, r.anexo_codigo, r.doc_identidad_tipo, r.doc_identidad, r.razon_social, r.columna, r.moneda,
 	r.tipo_cambio::text, r.exportacion::text, r.base::text, r.igv::text, r.no_gravado::text, r.isc::text, r.icbper::text,
 	r.otros::text, r.total::text, COALESCE(r.ref_fecha, '0001-01-01'), r.ref_tipo, COALESCE(t2.codigo_fiscal, ''), r.ref_serie, r.ref_numero,
-	r.detraccion_numero, COALESCE(r.detraccion_fecha, '0001-01-01'), r.origen`
+	r.detraccion_numero, COALESCE(r.detraccion_fecha, '0001-01-01'), r.origen, r.validez, r.validez_detalle`
 
 const registroFrom = `FROM registros r JOIN comprobantes c ON c.id = r.comprobante_id
 	LEFT JOIN tablas_generales t ON t.empresa_id = r.empresa_id AND t.tabla = '` + TablaTiposDocumento + `' AND t.clave = r.tipo_doc
@@ -87,7 +89,7 @@ func scanRegistro(row pgx.Row, pais L.Pais) (Registro, error) {
 		&r.FechaEmision, &r.FechaVenc, &r.TipoDoc, &fiscal, &r.Serie, &r.Numero, &r.AnexoTipo, &r.AnexoCodigo,
 		&r.DocIdentidadTipo, &r.DocIdentidad, &r.RazonSocial, &r.Columna, &r.Moneda, &r.TipoCambio, &r.Exportacion,
 		&r.Base, &r.IGV, &r.NoGravado, &r.ISC, &r.ICBPER, &r.Otros, &r.Total, &r.RefFecha, &r.RefTipo, &refFiscal, &r.RefSerie,
-		&r.RefNumero, &r.DetraccionNumero, &r.DetraccionFecha, &r.Origen)
+		&r.RefNumero, &r.DetraccionNumero, &r.DetraccionFecha, &r.Origen, &r.Validez, &r.ValidezDetalle)
 	if err != nil {
 		return r, err
 	}
@@ -209,7 +211,7 @@ func (s *Service) saveRegistro(ctx context.Context, empresa int, r Registro, ori
 	tag, err := s.pool.Exec(ctx, `UPDATE registros SET fecha_emision=$3, fecha_venc=$4, tipo_doc=$5, serie=$6, numero=$7,
 			doc_identidad_tipo=$8, doc_identidad=$9, razon_social=$10, columna=$11, exportacion=$12, base=$13, igv=$14,
 			no_gravado=$15, isc=$16, icbper=$17, otros=$18, total=$19, ref_fecha=$20, ref_tipo=$21, ref_serie=$22,
-			ref_numero=$23, detraccion_numero=$24, detraccion_fecha=$25, origen=$26
+			ref_numero=$23, detraccion_numero=$24, detraccion_fecha=$25, origen=$26, validez='', validez_detalle='', validado=NULL
 		WHERE empresa_id=$1 AND id=$2`,
 		empresa, r.ID, r.FechaEmision, nullTime(r.FechaVenc), r.TipoDoc, r.Serie, r.Numero, r.DocIdentidadTipo, r.DocIdentidad,
 		r.RazonSocial, r.Columna, r.Exportacion, r.Base, r.IGV, r.NoGravado, r.ISC, r.ICBPER, r.Otros, r.Total,
@@ -329,7 +331,7 @@ func (s *Service) syncRegistro(ctx context.Context, tx pgx.Tx, empresa int, vid 
 			numero=EXCLUDED.numero, anexo_tipo=EXCLUDED.anexo_tipo, anexo_codigo=EXCLUDED.anexo_codigo,
 			doc_identidad_tipo=EXCLUDED.doc_identidad_tipo, doc_identidad=EXCLUDED.doc_identidad, razon_social=EXCLUDED.razon_social,
 			moneda=EXCLUDED.moneda, tipo_cambio=EXCLUDED.tipo_cambio, base=EXCLUDED.base, igv=EXCLUDED.igv,
-			no_gravado=EXCLUDED.no_gravado, total=EXCLUDED.total`,
+			no_gravado=EXCLUDED.no_gravado, total=EXCLUDED.total, validez='', validez_detalle='', validado=NULL`,
 		empresa, vid, libro, anio, mes, emision, nullTime(doc.FechaVen), doc.TipoDoc, serie, numero, doc.AnexoTipo, doc.AnexoCodigo,
 		pais.TipoIDFiscal(ruc), ruc, razon, in.Moneda, in.TipoCambio, base, igv, noGravado, total)
 	return "", err

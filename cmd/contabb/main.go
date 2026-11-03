@@ -15,12 +15,14 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/config"
 	"contabb/internal/contab"
+	"contabb/internal/correo"
 	"contabb/internal/db"
 	"contabb/internal/decolecta"
 	"contabb/internal/ia"
@@ -148,6 +150,11 @@ func main() {
 			log.Print("sin CONTABB_CLAVE_MAESTRA: no se podrán guardar credenciales de facturación")
 		}
 		srv.UsarClaveMaestra(caja)
+		if cfg.SMTPServidor != "" {
+			puerto, _ := strconv.Atoi(cfg.SMTPPuerto)
+			srv.UsarCorreo(correo.Config{Servidor: cfg.SMTPServidor, Puerto: puerto, Usuario: cfg.SMTPUsuario,
+				Clave: cfg.SMTPClave, Remitente: cfg.SMTPRemitente})
+		}
 		if iaCfg := (ia.Config{Proyecto: cfg.IAProyecto, Region: cfg.IARegion, Modelo: cfg.IAModelo,
 			Credenciales: cfg.IACredenciales, ClaveAPI: cfg.IAClave}); iaCfg.Activa() {
 			modelo, err := ia.NuevoGemini(iaCfg)

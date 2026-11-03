@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/contab"
+	"contabb/internal/correo"
 	"contabb/internal/decolecta"
 	"contabb/internal/facturacion"
 	"contabb/internal/ia"
@@ -42,6 +43,8 @@ type Server struct {
 	ia    *ia.Service // optional: questions in natural language
 	// cajaLista tells whether credentials can be stored (master key set).
 	cajaLista bool
+	// correoGlobal is the server's mail account (CONTABB_SMTP_*).
+	correoGlobal correo.Config
 
 	// Dominio is the main domain (contabb.com); a licence with a subdomain
 	// is reached at <subdominio>.<Dominio> and needs no licence code.
@@ -130,6 +133,7 @@ func fmtDate(t time.Time) string {
 func New(pool *pgxpool.Pool) (*Server, error) {
 	s := &Server{pool: pool, svc: contab.New(pool), pages: map[string]*template.Template{}, mux: http.NewServeMux()}
 	s.fac = facturacion.New(pool, s.svc, nil)
+	s.prepararFacturacion()
 	names, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -196,6 +200,7 @@ func (s *Server) routes() {
 	s.handle("GET /registros/{libro}/csv", s.registrosCSV, accesoLibre)
 	s.handle("GET /registros/{libro}/sire", s.registrosSIRE, accesoLibre)
 	s.handle("POST /registros/{libro}/sire", s.registrosSIRE, accesoLibre)
+	s.handle("POST /registros/{libro}/validar", s.registrosValidar, "documentos")
 	s.handle("GET /documentos/{id}", s.registroForm, "documentos")
 	s.handle("POST /documentos/{id}", s.registroGuardar, "documentos")
 	s.handle("GET /empresa", s.empresaForm, "empresa")

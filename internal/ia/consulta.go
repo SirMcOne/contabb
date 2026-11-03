@@ -29,7 +29,7 @@ Tablas (todas filtradas ya por la licencia del usuario; filtre SIEMPRE por empre
   Asientos contables. Use solo estado = 'V'. mes 0 = apertura.
 - comprobante_lineas(comprobante_id, secuencia, empresa_id, cuenta, anexo_tipo, anexo_codigo, centro_costo, dh 'D' debe|'H' haber, importe, importe_mn, importe_us, tipo_doc, num_doc, fecha_doc, fecha_ven, glosa, automatica)
   Saldo de una cuenta en soles = SUM(CASE dh WHEN 'D' THEN importe_mn ELSE -importe_mn END). Gastos: clase 6 al debe; ventas: clase 70 al haber.
-- registros(id, empresa_id, comprobante_id, libro 'C' compras|'V' ventas, anio, mes, fecha_emision, fecha_venc, tipo_doc, serie, numero, doc_identidad_tipo, doc_identidad, razon_social, moneda, tipo_cambio, exportacion, base, igv, no_gravado, isc, icbper, otros, total)
+- registros(id, empresa_id, comprobante_id, libro 'C' compras|'V' ventas, anio, mes, fecha_emision, fecha_venc, tipo_doc, serie, numero, doc_identidad_tipo, doc_identidad, razon_social, moneda, tipo_cambio, exportacion, base, igv, no_gravado, isc, icbper, otros, total, validez: estado en SUNAT '1' aceptado, '2' anulado, '3' autorizado, '0' no existe, '' sin consultar)
   Registro de compras y ventas en soles; notas de crédito en negativo.
 - cpe(id, empresa_id, tipo '01' factura|'03' boleta|'07' nota de crédito|'08' nota de débito, serie, numero, fecha_emision, cliente_doc, cliente_nombre, moneda, total, estado, comprobante_id)
   Comprobantes electrónicos emitidos; estado 'aceptado' es válido.

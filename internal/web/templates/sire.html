@@ -1,11 +1,18 @@
 {{define "content"}}
 {{$d := .Data}}
 <h1>Comparar con la propuesta SIRE · {{$d.Nombre}} · {{mes $d.Mes}} {{.S.Anio}}</h1>
-<p class="muted">Descargue la propuesta del mes desde SUNAT Operaciones en Línea (SIRE → {{if eq $d.Libro "ventas"}}RVIE{{else}}RCE{{end}} → Descargar propuesta) y súbala aquí, en .txt o .zip. contabb la compara con el registro; no envía nada a SUNAT.</p>
+<p class="muted">contabb compara la propuesta del SIRE con el registro; no envía nada a SUNAT. Puede traerla directamente de SUNAT
+  con las credenciales de la API (Facturación → Configuración) o subir el archivo descargado de SUNAT Operaciones en Línea
+  (SIRE → {{if eq $d.Libro "ventas"}}RVIE{{else}}RCE{{end}} → Descargar propuesta), en .txt o .zip.</p>
+<form method="post" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="origen" value="sunat">
+  <button class="primary">Descargar de SUNAT y comparar</button>
+</form>
 <form method="post" enctype="multipart/form-data" class="inline-form">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <input type="file" name="propuesta" accept=".txt,.zip" required aria-label="Archivo de propuesta">
-  <button class="primary">Comparar</button>
+  <button>Comparar el archivo</button>
   <a href="/registros/{{$d.Libro}}">Volver al registro</a>
 </form>
 {{with $d.C}}

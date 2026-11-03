@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"contabb/internal/contab"
+	"contabb/internal/correo"
 	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/see"
@@ -24,6 +27,18 @@ import (
 func (s *Server) UsarClaveMaestra(caja *secreto.Caja) {
 	s.fac = facturacion.New(s.pool, s.svc, caja)
 	s.cajaLista = caja != nil
+	s.prepararFacturacion()
+}
+
+// UsarCorreo sets the server's mail account, for companies without their own.
+func (s *Server) UsarCorreo(c correo.Config) {
+	s.correoGlobal = c
+	s.fac.CorreoGlobal = c
+}
+
+func (s *Server) prepararFacturacion() {
+	s.fac.CorreoGlobal = s.correoGlobal
+	s.fac.Representar = s.impresionHTML
 }
 
 // soloPeru answers 404 for companies outside Peru: electronic vouchers
@@ -92,7 +107,10 @@ func (s *Server) facturacionConfigGuardar(w http.ResponseWriter, r *http.Request
 		Ubigeo: strings.TrimSpace(f("ubigeo")), Direccion: f("direccion"), Urbanizacion: f("urbanizacion"), Distrito: f("distrito"),
 		Provincia: f("provincia"), Departamento: f("departamento"), Establecimiento: strings.TrimSpace(f("establecimiento")),
 		CuentaDetracciones: f("cuenta_detracciones")}
-	cred := facturacion.Credenciales{NubefactToken: f("nubefact_token"), ClaveSOL: f("sol_clave"), CertificadoClave: f("certificado_clave")}
+	c.APIClientID, c.SMTPServidor, c.SMTPPuerto = f("api_client_id"), f("smtp_servidor"), atoi(f("smtp_puerto"), 587)
+	c.SMTPUsuario, c.SMTPRemitente = f("smtp_usuario"), f("smtp_remitente")
+	cred := facturacion.Credenciales{NubefactToken: f("nubefact_token"), ClaveSOL: f("sol_clave"), CertificadoClave: f("certificado_clave"),
+		APISecreto: f("api_client_secret"), SMTPClave: f("smtp_clave")}
 	if file, _, err := r.FormFile("certificado"); err == nil {
 		cred.Certificado, _ = io.ReadAll(io.LimitReader(file, 512<<10))
 		file.Close()
@@ -404,6 +422,9 @@ func (s *Server) cpeAccion(w http.ResponseWriter, r *http.Request, id int64, acc
 			err = s.fac.Programar(r.Context(), se.EmpresaID, se.UsuarioID, id, cuando)
 		}
 		msg = "Envío programado para el " + cuando.Format("02/01/2006 a las 15:04") + "."
+	case "correo":
+		err = s.fac.EnviarCorreo(r.Context(), se.EmpresaID, id, r.FormValue("para"))
+		msg = "Comprobante enviado a " + r.FormValue("para") + "."
 	case "desprogramar":
 		err = s.fac.Desprogramar(r.Context(), se.EmpresaID, id)
 		msg = "Se canceló el envío programado."
@@ -451,15 +472,28 @@ func (s *Server) cpeImpresion(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	d, err := s.fac.Documento(r.Context(), se.EmpresaID, id)
-	if err != nil || d.Datos.Numero == 0 {
+	data, err := s.impresionDatos(r.Context(), se.EmpresaID, id)
+	if errors.Is(err, errSinNumero) {
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := s.fac.Config(r.Context(), se.EmpresaID)
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	s.render(w, r, "cpe_impresion", page{Title: "Representación impresa", S: se, Active: "cpe", Data: data})
+}
+
+var errSinNumero = errors.New("comprobante sin número")
+
+func (s *Server) impresionDatos(ctx context.Context, empresa int, id int64) (map[string]any, error) {
+	d, err := s.fac.Documento(ctx, empresa, id)
+	if err != nil || d.Datos.Numero == 0 {
+		return nil, errSinNumero
+	}
+	cfg, err := s.fac.Config(ctx, empresa)
+	if err != nil {
+		return nil, err
 	}
 	v := d.Datos
 	tipoDoc := v.ClienteTipoDoc
@@ -472,9 +506,22 @@ func (s *Server) cpeImpresion(w http.ResponseWriter, r *http.Request) {
 	if code, err := qr.Encode(texto, qr.Q); err == nil {
 		qrPNG = "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG())
 	}
-	s.render(w, r, "cpe_impresion", page{Title: "Representación impresa", S: se, Active: "cpe", Data: map[string]any{
+	return map[string]any{
 		"D": d, "C": cfg, "Tipos": cpe.NombreTipo, "QR": template.URL(qrPNG), "Letras": see.Letras(v.Totales.Total, v.Moneda),
-	}})
+	}, nil
+}
+
+// impresionHTML is the printed representation as a standalone page, for mail.
+func (s *Server) impresionHTML(ctx context.Context, empresa int, id int64) ([]byte, error) {
+	data, err := s.impresionDatos(ctx, empresa, id)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	if err := s.pages["cpe_impresion"].ExecuteTemplate(&b, "correo_impresion", page{Data: data}); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 func (s *Server) cpeArchivo(w http.ResponseWriter, r *http.Request) {

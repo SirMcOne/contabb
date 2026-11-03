@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"contabb/internal/contab"
+	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
 )
@@ -168,17 +169,34 @@ func (s *Server) registrosSIRE(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{"Libro": key, "Nombre": lb.Nombre, "Mes": max(se.Mes, 1)}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
-		file, hdr, err := r.FormFile("propuesta")
-		if err != nil {
-			s.render(w, r, "sire", page{Title: "Comparar con SIRE", S: se, Active: "reg-" + key, Data: data,
-				Errors: []string{"Seleccione el archivo de la propuesta (.txt o .zip)."}})
-			return
-		}
-		raw, err := io.ReadAll(file)
-		file.Close()
-		if err != nil {
-			s.serverError(w, err)
-			return
+		var raw []byte
+		var archivo string
+		if r.FormValue("origen") == "sunat" {
+			// downloaded from the SIRE API with the company's credentials
+			var err error
+			if raw, err = s.fac.PropuestaSIRE(r.Context(), se.EmpresaID, lb.Code, se.Anio, max(se.Mes, 1)); err != nil {
+				msg, ok := msgError(err)
+				if !ok {
+					msg = err.Error()
+				}
+				s.render(w, r, "sire", page{Title: "Comparar con SIRE", S: se, Active: "reg-" + key, Data: data, Errors: []string{msg}})
+				return
+			}
+			archivo = "descargada de SUNAT"
+		} else {
+			file, hdr, err := r.FormFile("propuesta")
+			if err != nil {
+				s.render(w, r, "sire", page{Title: "Comparar con SIRE", S: se, Active: "reg-" + key, Data: data,
+					Errors: []string{"Seleccione el archivo de la propuesta (.txt o .zip)."}})
+				return
+			}
+			raw, err = io.ReadAll(file)
+			file.Close()
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			archivo = hdr.Filename
 		}
 		prop, err := pe.ParsePropuesta(raw)
 		if err != nil {
@@ -191,12 +209,57 @@ func (s *Server) registrosSIRE(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cmp := pe.Comparar(prop, docs, lb.ConDocumento)
-		data["Archivo"] = hdr.Filename
+		data["Archivo"] = archivo
 		data["Propuesta"] = len(prop)
 		data["Registro"] = len(docs)
 		data["C"] = cmp
 	}
 	s.render(w, r, "sire", page{Title: "Comparar con SIRE", S: se, Active: "reg-" + key, Data: data})
+}
+
+// registrosValidar checks with SUNAT the vouchers of the month not yet
+// known as valid.
+func (s *Server) registrosValidar(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("libro")
+	lb, ok := libros[key]
+	if !ok || !sess(r).EsPeru() {
+		http.NotFound(w, r)
+		return
+	}
+	se := sess(r)
+	res, err := s.fac.ValidarRegistros(r.Context(), se.EmpresaID, lb.Code, se.Anio, max(se.Mes, 1))
+	var msg string
+	switch {
+	case err != nil:
+		if m, ok := msgError(err); ok {
+			msg = m
+		} else {
+			msg = err.Error()
+		}
+	case res.Consultados == 0:
+		msg = "No hay comprobantes por validar en el mes."
+	default:
+		msg = fmt.Sprintf("SUNAT respondió %d de %d comprobantes: %d válidos", res.Consultados-len(res.Errores), res.Consultados, res.Validos)
+		if n := len(res.Observados); n > 0 {
+			msg += fmt.Sprintf(", %d observados (%s)", n, strings.Join(primeros(res.Observados, 3), "; "))
+		}
+		if n := len(res.Errores); n > 0 {
+			msg += fmt.Sprintf(", %d sin respuesta (%s)", n, strings.Join(primeros(res.Errores, 2), "; "))
+		}
+		msg += "."
+	}
+	if res.Omitidos > 0 && err == nil {
+		msg += fmt.Sprintf(" %d no se consultaron (sin RUC, otros tipos de documento o más de %d por vez).", res.Omitidos, facturacion.MaxValidar)
+	}
+	setFlash(w, msg)
+	http.Redirect(w, r, "/registros/"+key, http.StatusSeeOther)
+}
+
+func primeros(s []string, n int) []string {
+	if len(s) > n {
+		return append(s[:n:n], "…")
+	}
+	return s
 }
 
 func (s *Server) registroForm(w http.ResponseWriter, r *http.Request) {

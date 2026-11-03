@@ -5,7 +5,10 @@
   <div class="no-print actions-inline">
     {{if .S.EsPeru}}<a class="button" href="/registros/{{$d.Libro}}/ple" title="Libro electrónico formato {{$d.Formato}}">PLE {{$d.Formato}}</a>
     {{if eq $d.Libro "compras"}}<a class="button" href="/registros/compras/ple?libro=080200" title="Registro de no domiciliados sin información">PLE 8.2 (vacío)</a>{{end}}
-    <a class="button" href="/registros/{{$d.Libro}}/sire">Comparar con SIRE</a>{{end}}
+    <a class="button" href="/registros/{{$d.Libro}}/sire">Comparar con SIRE</a>
+    {{if .S.Puede "documentos"}}<form method="post" action="/registros/{{$d.Libro}}/validar" class="inline"
+      data-confirm="¿Consultar en SUNAT la validez de los comprobantes del mes que aún no figuran como válidos?">
+      <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button title="Consulta integrada de comprobantes de pago">Validar en SUNAT</button></form>{{end}}{{end}}
     <a class="button" href="/registros/{{$d.Libro}}/csv">Excel (CSV)</a>
     <button data-print>Imprimir</button>
   </div>
@@ -24,7 +27,7 @@
       <td class="code"><a href="/comprobantes/{{.ComprobanteID}}">{{.Subdiario}}-{{.Comprobante}}</a></td>
       <td>{{fecha .FechaEmision}}</td>
       <td title="SUNAT {{.TipoFiscal}}">{{.TipoDoc}}</td>
-      <td class="code">{{.Serie}}-{{.Numero}}</td>
+      <td class="code">{{.Serie}}-{{.Numero}}{{if .Validez}} <span class="estado {{if or (eq .Validez "1") (eq .Validez "3")}}estado-aceptado{{else}}estado-rechazado{{end}} no-print" title="SUNAT: {{.ValidezDetalle}}">{{if or (eq .Validez "1") (eq .Validez "3")}}válido{{else}}observado{{end}}</span>{{else if .ValidezDetalle}} <span class="estado no-print" title="{{.ValidezDetalle}}">sin respuesta</span>{{end}}</td>
       <td class="code">{{.DocIdentidad}}</td>
       <td>{{.RazonSocial}}</td>
       {{if eq $d.Libro "ventas"}}<td class="num">{{amt .Exportacion}}</td>{{end}}

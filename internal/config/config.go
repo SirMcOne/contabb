@@ -23,6 +23,8 @@ type Config struct {
 	ClaveMaestra string
 	// Gemini through Agent Platform (Vertex AI) or the Gemini API
 	IAProyecto, IARegion, IAModelo, IACredenciales, IAClave string
+	// SMTP account that mails vouchers for companies without their own
+	SMTPServidor, SMTPPuerto, SMTPUsuario, SMTPClave, SMTPRemitente string
 }
 
 func Load() (Config, error) {
@@ -41,6 +43,11 @@ func Load() (Config, error) {
 		IAModelo:       os.Getenv("CONTABB_IA_MODELO"),
 		IACredenciales: os.Getenv("CONTABB_IA_CREDENCIALES"),
 		IAClave:        os.Getenv("CONTABB_IA_CLAVE"),
+		SMTPServidor:   os.Getenv("CONTABB_SMTP_SERVIDOR"),
+		SMTPPuerto:     os.Getenv("CONTABB_SMTP_PUERTO"),
+		SMTPUsuario:    os.Getenv("CONTABB_SMTP_USUARIO"),
+		SMTPClave:      os.Getenv("CONTABB_SMTP_CLAVE"),
+		SMTPRemitente:  os.Getenv("CONTABB_SMTP_REMITENTE"),
 	}
 	if c.Addr == "" {
 		c.Addr = "127.0.0.1:8080"

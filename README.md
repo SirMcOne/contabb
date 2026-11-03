@@ -24,6 +24,10 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   usuario secundario SOL, CDR, XML y hash guardados, representación impresa con QR. Probado contra SUNAT beta
   (`CONTABB_SUNAT_BETA=1 go test ./internal/localization/pe/see/ ./internal/facturacion/`). Pendiente: bajas y
   resumen diario, y la regularización de anticipos (que por ahora se emite por NUBEFACT).
+- Envío del comprobante por correo al cliente (al ser aceptado, si se marcó, o a mano desde el comprobante): representación
+  impresa, XML firmado y CDR adjuntos (con NUBEFACT, sus enlaces). Cuenta SMTP propia de cada empresa, cifrada, o la del
+  servidor (`CONTABB_SMTP_SERVIDOR`, `CONTABB_SMTP_PUERTO`, `CONTABB_SMTP_USUARIO`, `CONTABB_SMTP_CLAVE`,
+  `CONTABB_SMTP_REMITENTE`); siempre por TLS.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -33,7 +37,10 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   - el documento se genera solo al grabar comprobantes de subdiarios de compras o ventas, y se puede corregir a mano;
   - exporta a Excel (CSV);
   - genera libros electrónicos PLE 8.1, 8.2 (vacío) y 14.1;
-  - compara contra la propuesta del SIRE (RCE / RVIE) descargada de SUNAT.
+  - compara contra la propuesta del SIRE (RCE / RVIE), subida como archivo o descargada directamente por la API del SIRE;
+  - valida en SUNAT (consulta integrada de comprobantes) los documentos del mes y marca los anulados o inexistentes.
+  Ambas usan las credenciales de la API de SUNAT de la empresa (client ID y secret, cifrados) y, para el SIRE, el
+  usuario secundario SOL. Las rutas de la API del SIRE siguen el manual de SUNAT y aún no se probaron con credenciales reales.
 
 ## Países
 

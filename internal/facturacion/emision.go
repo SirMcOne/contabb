@@ -128,6 +128,8 @@ type Documento struct {
 	Creado        time.Time
 	Ambiente      string    // beta or produccion, once sent
 	Programado    time.Time // scheduled sending of a draft (zero: none)
+	CorreoEnviado time.Time // last time it was mailed (zero: never)
+	CorreoDestino string
 }
 
 func (d Documento) Editable() bool { return d.Estado == Borrador }
@@ -197,12 +199,13 @@ func (s *Service) Documento(ctx context.Context, empresa int, id int64) (*Docume
 	d := &Documento{ID: id}
 	var datos []byte
 	var comp *int64
-	var programado *time.Time
+	var programado, correo *time.Time
 	err := s.pool.QueryRow(ctx, `SELECT estado, canal, datos, enlace_pdf, enlace_xml, enlace_cdr, sunat_codigo, sunat_descripcion, motivo_baja,
-			comprobante_id, creado, hash, xml_firmado IS NOT NULL, cdr IS NOT NULL, ticket_baja, id_baja, ambiente, envio_programado
+			comprobante_id, creado, hash, xml_firmado IS NOT NULL, cdr IS NOT NULL, ticket_baja, id_baja, ambiente, envio_programado,
+			correo_enviado, correo_destino
 		FROM cpe WHERE id=$1 AND empresa_id=$2`, id, empresa).
 		Scan(&d.Estado, &d.Canal, &datos, &d.PDF, &d.XML, &d.CDR, &d.Codigo, &d.Descripcion, &d.MotivoBaja, &comp, &d.Creado,
-			&d.Hash, &d.TieneXML, &d.TieneCDR, &d.TicketBaja, &d.IDBaja, &d.Ambiente, &programado)
+			&d.Hash, &d.TieneXML, &d.TieneCDR, &d.TicketBaja, &d.IDBaja, &d.Ambiente, &programado, &correo, &d.CorreoDestino)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, contab.ValidationError{"el comprobante no existe"}
 	}
@@ -214,6 +217,9 @@ func (s *Service) Documento(ctx context.Context, empresa int, id int64) (*Docume
 	}
 	if programado != nil {
 		d.Programado = programado.In(zonaPeru)
+	}
+	if correo != nil {
+		d.CorreoEnviado = correo.In(zonaPeru)
 	}
 	return d, json.Unmarshal(datos, &d.Datos)
 }
@@ -341,6 +347,14 @@ func (s *Service) Emitir(ctx context.Context, empresa, usuario int, id int64) (s
 		}
 		if res.Estado == Pendiente {
 			aviso = strings.TrimSpace("SUNAT aún no responde; consulte el estado más tarde. " + aviso)
+		}
+		// an OSE mails the customer itself; the direct channel does it here
+		if res.Estado == Aceptado && cfg.Canal == "sunat" && v.EnviarCliente && v.ClienteEmail != "" {
+			if err := s.EnviarCorreo(ctx, empresa, id, v.ClienteEmail); err != nil {
+				aviso = strings.TrimSpace(aviso + " " + capitalizar(err.Error()) + ".")
+			} else {
+				aviso = strings.TrimSpace(aviso + " Se envió al correo " + v.ClienteEmail + ".")
+			}
 		}
 		return aviso, nil
 	}

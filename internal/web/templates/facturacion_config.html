@@ -34,13 +34,35 @@
     </div>
   </fieldset>
   <fieldset class="wide">
-    <legend>SUNAT directo</legend>
+    <legend>SUNAT directo (también para el SIRE)</legend>
     <p class="muted">Los comprobantes emitidos en pruebas quedan marcados y se pueden eliminar con su asiento; en NUBEFACT el ambiente lo define su cuenta, así que marque Pruebas solo si la ruta y el token son de demostración. Para el ambiente beta use el usuario MODDATOS y la clave moddatos con cualquier certificado. Las facturas se anulan con comunicación de baja y las boletas con resumen diario; SUNAT responde con un ticket que se revisa con «Consultar estado».</p>
     <div class="form-grid">
       <label>Usuario secundario SOL <input name="sol_usuario" value="{{$c.SolUsuario}}" autocomplete="off"></label>
       <label>Clave SOL <input name="sol_clave" type="password" autocomplete="new-password" placeholder="{{if $c.TieneClaveSOL}}guardada · vacío = no cambiar{{end}}"></label>
       <label>Certificado digital (.pfx) <input name="certificado" type="file" accept=".pfx,.p12"> {{if $c.TieneCertificado}}<small class="muted">hay uno guardado</small>{{end}}</label>
       <label>Clave del certificado <input name="certificado_clave" type="password" autocomplete="new-password"></label>
+    </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>API de SUNAT (SIRE y validez de comprobantes)</legend>
+    <p class="muted">Genere las credenciales en SUNAT Operaciones en Línea (Empresas → Credenciales de API SUNAT) con el usuario principal.
+      Sirven para descargar la propuesta del SIRE (usa además el usuario secundario SOL y su clave de arriba) y para validar en SUNAT
+      los comprobantes del registro de compras o de ventas.</p>
+    <div class="form-grid">
+      <label>Client ID <input name="api_client_id" value="{{$c.APIClientID}}" autocomplete="off" maxlength="100"></label>
+      <label>Client secret <input name="api_client_secret" type="password" autocomplete="new-password" placeholder="{{if $c.TieneAPISecreto}}guardado · vacío = no cambiar{{end}}"></label>
+    </div>
+  </fieldset>
+  <fieldset class="wide">
+    <legend>Correo saliente</legend>
+    <p class="muted">Cuenta desde la que se envían los comprobantes a los clientes (envío directo a SUNAT; NUBEFACT envía los suyos).
+      Se conecta siempre cifrado: puerto 465 o 587 con STARTTLS. Déjelo vacío para usar la cuenta del servidor, si la hay.</p>
+    <div class="form-grid">
+      <label>Servidor SMTP <input name="smtp_servidor" value="{{$c.SMTPServidor}}" autocomplete="off" placeholder="smtp.su-dominio.pe"></label>
+      <label>Puerto <input name="smtp_puerto" type="number" min="1" max="65535" value="{{$c.SMTPPuerto}}"></label>
+      <label>Usuario <input name="smtp_usuario" value="{{$c.SMTPUsuario}}" autocomplete="off"></label>
+      <label>Clave <input name="smtp_clave" type="password" autocomplete="new-password" placeholder="{{if $c.TieneSMTPClave}}guardada · vacío = no cambiar{{end}}"></label>
+      <label class="wide">Correo del remitente <input name="smtp_remitente" type="email" value="{{$c.SMTPRemitente}}" placeholder="facturacion@su-dominio.pe"></label>
     </div>
   </fieldset>
   <fieldset class="wide">

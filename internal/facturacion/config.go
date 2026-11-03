@@ -13,8 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/contab"
+	"contabb/internal/correo"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/see"
+	"contabb/internal/localization/pe/sunatapi"
 	"contabb/internal/secreto"
 )
 
@@ -24,10 +26,21 @@ type Service struct {
 	caja   *secreto.Caja
 	// canal builds the sending channel of a company; tests replace it.
 	canal func(Config) (Canal, error)
+	// api reaches SUNAT's REST APIs (SIRE, validity of vouchers).
+	api *sunatapi.Cliente
+	// enviar delivers mail; tests replace it.
+	enviar func(context.Context, correo.Config, correo.Mensaje) error
+
+	// CorreoGlobal is the server's mail account, used by companies without
+	// their own.
+	CorreoGlobal correo.Config
+	// Representar renders the printed representation of a voucher as a
+	// standalone HTML page, attached to the mail (set by the web server).
+	Representar func(ctx context.Context, empresa int, id int64) ([]byte, error)
 }
 
 func New(pool *pgxpool.Pool, c *contab.Service, caja *secreto.Caja) *Service {
-	s := &Service{pool: pool, contab: c, caja: caja}
+	s := &Service{pool: pool, contab: c, caja: caja, api: sunatapi.New(), enviar: correo.Enviar}
 	s.canal = s.canalReal
 	return s
 }
@@ -58,11 +71,18 @@ type Config struct {
 	Distrito, Provincia, Departamento, Establecimiento string
 	CuentaDetracciones                                 string // Banco de la Nación
 
-	TieneToken, TieneClaveSOL, TieneCertificado bool
+	// client of SUNAT's REST APIs (SIRE, validity of vouchers)
+	APIClientID string
+	// outgoing mail of the company (empty: the server's account)
+	SMTPServidor, SMTPUsuario, SMTPRemitente string
+	SMTPPuerto                               int
+
+	TieneToken, TieneClaveSOL, TieneCertificado, TieneAPISecreto, TieneSMTPClave bool
 
 	ruc, razonSocial                        string // of the company
 	token                                   string // decrypted, only inside the package
 	solClave, certificado, certificadoClave []byte // sealed
+	apiSecreto, smtpClave                   []byte // sealed
 }
 
 // Credenciales are the secrets typed by the user; empty fields keep the
@@ -72,10 +92,12 @@ type Credenciales struct {
 	ClaveSOL         string
 	Certificado      []byte
 	CertificadoClave string
+	APISecreto       string
+	SMTPClave        string
 }
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
-	c := Config{EmpresaID: empresa, Ambiente: "beta", Establecimiento: "0000"}
+	c := Config{EmpresaID: empresa, Ambiente: "beta", Establecimiento: "0000", SMTPPuerto: 587}
 	if err := s.pool.QueryRow(ctx, `SELECT ruc, nombre FROM empresas WHERE id=$1`, empresa).Scan(&c.ruc, &c.razonSocial); err != nil {
 		return c, err
 	}
@@ -83,11 +105,13 @@ func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	err := s.pool.QueryRow(ctx, `SELECT canal, ambiente, nubefact_ruta, nubefact_token, sol_usuario, sol_clave, certificado,
 			certificado_clave, enviar_cliente, formato_pdf, subdiario, cta_cobrar_mn, cta_cobrar_me, cta_igv, cta_ventas,
 			cta_isc, cta_icbper, cta_otros_cargos, cta_anticipos, cta_percepcion, nombre_comercial, ubigeo, direccion, urbanizacion,
-			distrito, provincia, departamento, establecimiento, cuenta_detracciones
+			distrito, provincia, departamento, establecimiento, cuenta_detracciones, api_client_id, api_client_secret,
+			smtp_servidor, smtp_puerto, smtp_usuario, smtp_clave, smtp_remitente
 		FROM facturacion_config WHERE empresa_id=$1`, empresa).Scan(&c.Canal, &c.Ambiente, &c.NubefactRuta, &token, &c.SolUsuario,
 		&c.solClave, &c.certificado, &c.certificadoClave, &c.EnviarCliente, &c.FormatoPDF, &c.Subdiario, &c.CtaCobrarMN, &c.CtaCobrarME,
 		&c.CtaIGV, &c.CtaVentas, &c.CtaISC, &c.CtaICBPER, &c.CtaOtrosCargos, &c.CtaAnticipos, &c.CtaPercepcion, &c.NombreComercial,
-		&c.Ubigeo, &c.Direccion, &c.Urbanizacion, &c.Distrito, &c.Provincia, &c.Departamento, &c.Establecimiento, &c.CuentaDetracciones)
+		&c.Ubigeo, &c.Direccion, &c.Urbanizacion, &c.Distrito, &c.Provincia, &c.Departamento, &c.Establecimiento, &c.CuentaDetracciones,
+		&c.APIClientID, &c.apiSecreto, &c.SMTPServidor, &c.SMTPPuerto, &c.SMTPUsuario, &c.smtpClave, &c.SMTPRemitente)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -95,6 +119,7 @@ func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 		return c, err
 	}
 	c.TieneToken, c.TieneClaveSOL, c.TieneCertificado = token != nil, c.solClave != nil, c.certificado != nil
+	c.TieneAPISecreto, c.TieneSMTPClave = c.apiSecreto != nil, c.smtpClave != nil
 	if token != nil && s.caja != nil {
 		if t, err := s.caja.Descifrar(token, contexto(empresa, "nubefact_token")); err == nil {
 			c.token = string(t)
@@ -127,6 +152,18 @@ func (s *Service) GuardarConfig(ctx context.Context, c Config, cred Credenciales
 	}
 	if c.Establecimiento == "" {
 		c.Establecimiento = "0000"
+	}
+	c.SMTPServidor, c.SMTPRemitente = strings.TrimSpace(c.SMTPServidor), strings.TrimSpace(c.SMTPRemitente)
+	if c.SMTPPuerto == 0 {
+		c.SMTPPuerto = 587
+	}
+	if c.SMTPPuerto < 1 || c.SMTPPuerto > 65535 {
+		errs = append(errs, "puerto de correo inválido")
+	}
+	if c.SMTPServidor != "" || c.SMTPRemitente != "" {
+		if _, err := correo.Direcciones(c.SMTPRemitente); err != nil || c.SMTPServidor == "" || strings.ContainsAny(c.SMTPRemitente, ",; ") {
+			errs = append(errs, "para el correo indique el servidor SMTP y una sola dirección de remitente válida")
+		}
 	}
 	if len(cred.Certificado) > 0 {
 		if _, err := see.LeerPFX(cred.Certificado, cred.CertificadoClave); err != nil {
@@ -174,11 +211,21 @@ func (s *Service) GuardarConfig(ctx context.Context, c Config, cred Credenciales
 	if err != nil {
 		return err
 	}
+	apiSecreto, err := seal([]byte(strings.TrimSpace(cred.APISecreto)), "api_client_secret")
+	if err != nil {
+		return err
+	}
+	smtpClave, err := seal([]byte(cred.SMTPClave), "smtp_clave")
+	if err != nil {
+		return err
+	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO facturacion_config (empresa_id, canal, ambiente, nubefact_ruta, nubefact_token, sol_usuario,
 			sol_clave, certificado, certificado_clave, enviar_cliente, formato_pdf, subdiario, cta_cobrar_mn, cta_cobrar_me, cta_igv,
 			cta_ventas, cta_isc, cta_icbper, cta_otros_cargos, cta_anticipos, cta_percepcion, nombre_comercial, ubigeo, direccion,
-			urbanizacion, distrito, provincia, departamento, establecimiento, cuenta_detracciones)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
+			urbanizacion, distrito, provincia, departamento, establecimiento, cuenta_detracciones, api_client_id, api_client_secret,
+			smtp_servidor, smtp_puerto, smtp_usuario, smtp_clave, smtp_remitente)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,
+			$31,$32,$33,$34,$35,$36,$37)
 		ON CONFLICT (empresa_id) DO UPDATE SET canal=EXCLUDED.canal, ambiente=EXCLUDED.ambiente, nubefact_ruta=EXCLUDED.nubefact_ruta,
 			nubefact_token=COALESCE(EXCLUDED.nubefact_token, facturacion_config.nubefact_token), sol_usuario=EXCLUDED.sol_usuario,
 			sol_clave=COALESCE(EXCLUDED.sol_clave, facturacion_config.sol_clave),
@@ -190,13 +237,19 @@ func (s *Service) GuardarConfig(ctx context.Context, c Config, cred Credenciales
 			cta_otros_cargos=EXCLUDED.cta_otros_cargos, cta_anticipos=EXCLUDED.cta_anticipos, cta_percepcion=EXCLUDED.cta_percepcion,
 			nombre_comercial=EXCLUDED.nombre_comercial, ubigeo=EXCLUDED.ubigeo, direccion=EXCLUDED.direccion,
 			urbanizacion=EXCLUDED.urbanizacion, distrito=EXCLUDED.distrito, provincia=EXCLUDED.provincia,
-			departamento=EXCLUDED.departamento, establecimiento=EXCLUDED.establecimiento, cuenta_detracciones=EXCLUDED.cuenta_detracciones`,
+			departamento=EXCLUDED.departamento, establecimiento=EXCLUDED.establecimiento, cuenta_detracciones=EXCLUDED.cuenta_detracciones,
+			api_client_id=EXCLUDED.api_client_id,
+			api_client_secret=COALESCE(EXCLUDED.api_client_secret, facturacion_config.api_client_secret),
+			smtp_servidor=EXCLUDED.smtp_servidor, smtp_puerto=EXCLUDED.smtp_puerto, smtp_usuario=EXCLUDED.smtp_usuario,
+			smtp_clave=COALESCE(EXCLUDED.smtp_clave, facturacion_config.smtp_clave), smtp_remitente=EXCLUDED.smtp_remitente`,
 		c.EmpresaID, c.Canal, c.Ambiente, c.NubefactRuta, token, strings.TrimSpace(c.SolUsuario), clave, cert, certClave,
 		c.EnviarCliente, c.FormatoPDF, c.Subdiario, c.CtaCobrarMN, c.CtaCobrarME, c.CtaIGV, c.CtaVentas, c.CtaISC, c.CtaICBPER,
 		c.CtaOtrosCargos, c.CtaAnticipos, c.CtaPercepcion, strings.TrimSpace(c.NombreComercial), c.Ubigeo,
 		strings.ToUpper(strings.TrimSpace(c.Direccion)), strings.ToUpper(strings.TrimSpace(c.Urbanizacion)),
 		strings.ToUpper(strings.TrimSpace(c.Distrito)), strings.ToUpper(strings.TrimSpace(c.Provincia)),
-		strings.ToUpper(strings.TrimSpace(c.Departamento)), c.Establecimiento, strings.TrimSpace(c.CuentaDetracciones))
+		strings.ToUpper(strings.TrimSpace(c.Departamento)), c.Establecimiento, strings.TrimSpace(c.CuentaDetracciones),
+		strings.TrimSpace(c.APIClientID), apiSecreto, c.SMTPServidor, c.SMTPPuerto, strings.TrimSpace(c.SMTPUsuario), smtpClave,
+		c.SMTPRemitente)
 	return err
 }
 
