@@ -52,6 +52,21 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   existencias (20/21), inversión (31) y uso propio (33) por transferencia, sin cortar la depreciación. Matriz por nivel y
   sección (áreas, valor histórico y depreciación con columnas separadas para el cargo del ejercicio y el retiro por venta),
   validada en vertical y horizontal y exportable a CSV.
+- Letras de cambio por cobrar y por pagar: canje de un documento (12 / 42) por un cronograma de letras (capital constante
+  o cuota fija, a una tasa efectiva anual) que se revisa antes de registrarse; los intereses quedan diferidos (49 / 37) y
+  pasan al ingreso o al gasto (77 / 67) con el devengo del mes en que vence cada letra. Las letras por cobrar pasan por
+  cartera, cobranza libre o garantía, descuento bancario (con la obligación con el banco hasta que el aceptante paga) y
+  protesto; ambas se pagan (con interés moratorio sugerido) o se renuevan con amortización e interés nuevo. Cada movimiento
+  genera su asiento con el anexo, el tipo de documento, el número y el vencimiento de la letra, y el último se puede
+  anular. Reportes de antigüedad (por vencer y vencidas a 30, 60, 90, 120 y más días, con las descontadas aparte),
+  letras por protestar (plazo de 8 días) y cuadro de intereses diferidos. La venta de una unidad inmobiliaria y la compra
+  de un activo enlazan con el canje. Solo moneda nacional.
+- Centros de costo jerárquicos (la jerarquía sale del código: 1 → 101 → 10101) con destino propio a la clase 9 contra la
+  79. En las cuentas marcadas con amarre por centro de costo (por defecto, gastos 62 a 66 y 68) el destino sale del centro
+  de la línea o de su padre más cercano; si no hay, del amarre de la cuenta en el plan (así la 67 sigue a la 97 aunque lleve
+  centro). El gasto de un activo se reparte entre varios centros por porcentaje y cada mes calculado guarda su reparto;
+  el estado de gastos de depreciación lo resume por centro (con subtotales de la jerarquía), cuenta y categoría. Cada
+  categoría puede tener su propia cuenta de costo neto de enajenación (655) y de castigo.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -130,6 +145,7 @@ internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
 internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
+internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

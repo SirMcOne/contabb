@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Devengo de intereses de letras · {{.S.Anio}}</h1>
+</div>
+<p class="muted">Los intereses de cada letra quedan diferidos (37 en letras por pagar, 49 en letras por cobrar) y pasan al gasto (67) o al ingreso (77)
+  el mes en que la letra vence; una letra renovada devenga los suyos al renovarse. El devengo de un mes incluye las letras vencidas antes que
+  aún no se devengaron.</p>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Mes</th><th class="num">Letras</th><th class="num">Gasto (67)</th><th class="num">Ingreso (77)</th><th>Asiento</th><th>Registrado</th></tr></thead>
+  <tbody>
+  {{range $d.Devengos}}<tr><td>{{mes .Mes}}</td><td class="num">{{.Letras}}</td><td class="num">{{amt0 .Pagar}}</td><td class="num">{{amt0 .Cobrar}}</td>
+    <td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{else}}—{{end}}</td><td>{{fecha .Creado}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Ningún mes devengado en {{.S.Anio}}.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if eq .S.Mes 0}}<p class="muted">Elija un mes en la barra superior.</p>{{else}}
+<h2>{{mes .S.Mes}} {{.S.Anio}}</h2>
+{{if .S.Puede "letras"}}
+{{if $d.Hecho}}
+<form method="post" action="/letras/devengo" class="inline" data-confirm="¿Eliminar el devengo de {{mes .S.Mes}}? Se anula su asiento.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="accion" value="eliminar"><button class="danger">Eliminar el devengo del mes</button></form>
+{{else}}
+<form method="post" action="/letras/devengo" class="inline" data-confirm="¿Devengar los intereses de {{mes .S.Mes}}?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Devengar {{mes .S.Mes}}</button></form>
+{{end}}
+{{end}}
+{{if not $d.Hecho}}
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Letra</th><th>Tipo</th><th>Anexo</th><th>Vencimiento</th><th>Estado</th><th class="num">Interés</th></tr></thead>
+  <tbody>
+  {{range $d.Pendientes}}<tr><td class="code"><a href="/letras/{{.ID}}">{{.Numero}}</a></td><td>{{if eq .Tipo "cobrar"}}Por cobrar{{else}}Por pagar{{end}}</td>
+    <td>{{.AnexoNombre}}</td><td>{{fecha .Vencimiento}}</td><td>{{.NombreEstado}}</td><td class="num">{{amt .Interes}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">No hay intereses por devengar hasta fin de mes.</td></tr>{{end}}
+  </tbody>
+  {{if $d.Pendientes}}<tfoot><tr class="title"><td colspan="5">Gasto (67) / ingreso (77)</td><td class="num">{{amt0 $d.Pagar}} / {{amt0 $d.Cobrar}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}
+<div class="titlebar">
+  <h1>Canje {{$c.DocTipo}} {{$c.DocNumero}} · {{$c.AnexoNombre}}</h1>
+  <a class="button" href="/letras?tipo={{$c.Tipo}}">Volver</a>
+</div>
+<dl class="facts">
+  <div><dt>Letras</dt><dd>{{if eq $c.Tipo "cobrar"}}por cobrar{{else}}por pagar{{end}}</dd></div>
+  <div><dt>Fecha</dt><dd>{{fecha $c.Fecha}}</dd></div>
+  <div><dt>{{if eq $c.Tipo "cobrar"}}Cliente{{else}}Proveedor{{end}}</dt><dd>{{$c.AnexoCodigo}} · {{$c.AnexoNombre}}</dd></div>
+  <div><dt>Documento</dt><dd>{{$c.DocTipo}} {{$c.DocNumero}} (cuenta {{$c.CtaOrigen}})</dd></div>
+  <div><dt>Importe canjeado</dt><dd class="num">{{amt0 $c.Principal}}</dd></div>
+  <div><dt>Tasa efectiva anual</dt><dd class="num">{{rate $c.Tasa}} %</dd></div>
+  <div><dt>Intereses del cronograma</dt><dd class="num">{{amt0 $d.Interes}}</dd></div>
+  {{if $c.Comprobante}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{$c.ComprobanteID}}">{{$c.Comprobante}}</a></dd></div>{{end}}
+  {{if $c.ActivoID}}<div><dt>Financia la compra del activo</dt><dd><a href="/activos/{{$c.ActivoID}}">ver activo</a></dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Número</th><th>Giro</th><th>Vencimiento</th><th>Estado</th><th class="num">Capital</th><th class="num">Interés</th>
+    <th class="num">Importe</th><th>Interés devengado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Pendiente}}class="void"{{end}}><td class="code"><a href="/letras/{{.ID}}">{{.Numero}}</a>{{if .RenovadaDe}} <small class="muted">renovación</small>{{end}}</td>
+    <td>{{fecha .FechaGiro}}</td><td>{{fecha .Vencimiento}}</td><td>{{.NombreEstado}}</td><td class="num">{{amt .Principal}}</td>
+    <td class="num">{{amt .Interes}}</td><td class="num">{{amt0 .Importe}}</td><td>{{if .Devengado}}Sí{{else if .Interes}}Pendiente{{end}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "letras"}}
+<form method="post" action="/letras/canjes/{{$c.ID}}/anular" class="inline" data-confirm="¿Anular el canje? Se eliminan sus letras y se anula su asiento.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular el canje</button></form>
+<p class="muted">Solo se anula un canje cuyas letras no tienen movimientos ni intereses devengados.</p>
+{{end}}
+{{end}}

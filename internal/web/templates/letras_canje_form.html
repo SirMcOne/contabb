@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$cobrar := eq $c.Tipo "cobrar"}}
+<div class="titlebar">
+  <h1>Canje por letras {{if $cobrar}}por cobrar{{else}}por pagar{{end}}</h1>
+  <a class="button" href="/letras?tipo={{$c.Tipo}}">Volver</a>
+</div>
+{{if not $d.Cfg.Subdiario}}<p class="flash">Configure primero el subdiario y las cuentas en <a href="/letras/config">Letras → Configuración</a>.</p>{{end}}
+<p class="muted">{{if $cobrar}}El documento del cliente (12) se cambia por letras en cartera (123); los intereses quedan diferidos (49) y pasan al
+  ingreso (77) cuando cada letra vence.{{else}}La factura del proveedor (42) se cambia por letras por pagar (423); los intereses quedan diferidos (37)
+  y pasan al gasto (67) cuando cada letra vence: el activo comprado conserva su valor al contado.{{end}}</p>
+
+<form method="post" action="/letras/canje" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="tipo" value="{{$c.Tipo}}">
+  <input type="hidden" name="venta" value="{{$c.UnidadVentaID}}"><input type="hidden" name="activo" value="{{$c.ActivoID}}">
+  {{if $d.Revisado}}<input type="hidden" name="confirmar" value="1">{{end}}
+  <h2>Documento canjeado</h2>
+  <div class="form-grid">
+    <label>Fecha del canje <input type="date" name="fecha" value="{{iso $c.Fecha}}" required></label>
+    <label>{{if $cobrar}}Cliente{{else}}Proveedor{{end}} (código de anexo) <input name="anexo" value="{{$c.AnexoCodigo}}" required maxlength="20"
+      {{if $c.AnexoNombre}}title="{{$c.AnexoNombre}}"{{end}}></label>
+    <label>Cuenta del documento <input name="cta_origen" value="{{$c.CtaOrigen}}" inputmode="numeric" required placeholder="{{if $cobrar}}121201{{else}}421201{{end}}"></label>
+    <label>Tipo de documento <input name="doc_tipo" value="{{if $c.DocTipo}}{{$c.DocTipo}}{{else}}FT{{end}}" maxlength="4" required></label>
+    <label>Número <input name="doc_numero" value="{{$c.DocNumero}}" maxlength="20" required placeholder="F001-123"></label>
+    <label>Vencimiento del documento <input type="date" name="doc_vencimiento" value="{{iso $c.DocVencimiento}}"></label>
+    <label>Importe canjeado (al contado) <input name="principal" value="{{if $c.Principal}}{{$c.Principal}}{{end}}" inputmode="decimal" class="num" required></label>
+    <label class="wide">Glosa <input name="glosa" value="{{$c.Glosa}}" maxlength="60"></label>
+  </div>
+  <h2>Cronograma</h2>
+  <div class="form-grid">
+    <label>Número de letras <input type="number" name="cantidad" value="{{$c.Cantidad}}" min="1" max="120" class="num" required></label>
+    <label>Primer vencimiento <input type="date" name="primer_vencimiento" value="{{iso $c.PrimerVencimiento}}" required></label>
+    <label>Días entre letras <input type="number" name="dias" value="{{$c.Dias}}" min="0" class="num" title="0: mensual, el mismo día de cada mes"></label>
+    <label>Tasa efectiva anual (%) <input name="tasa" value="{{if $c.Tasa}}{{$c.Tasa}}{{end}}" inputmode="decimal" class="num" placeholder="0"></label>
+    <label>Método <select name="metodo"><option value="constante" {{if eq $c.Metodo "constante"}}selected{{end}}>Capital constante</option>
+      <option value="cuota" {{if eq $c.Metodo "cuota"}}selected{{end}}>Cuota fija</option></select></label>
+    <label class="wide">Números de letra (opcional) <input name="numeros" value="{{$d.Numeros}}" placeholder="{{if $cobrar}}automáticos si se deja vacío{{else}}los del proveedor, separados por comas{{end}}"></label>
+  </div>
+
+  {{if $d.Revisado}}
+  <h2>Revise las letras</h2>
+  <p>{{if $c.AnexoNombre}}{{$c.AnexoNombre}} · {{end}}{{len $c.Cuotas}} letras por {{amt0 $c.Total}} ({{amt0 $c.Principal}} de capital y {{amt0 $c.Interes}} de intereses).</p>
+  <div class="table-wrap">
+  <table class="grid narrow">
+    <thead><tr><th>Número</th><th>Vencimiento</th><th class="num">Días</th><th class="num">Capital</th><th class="num">Interés</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $c.Cuotas}}<tr><td class="code">{{.Numero}}</td><td>{{fecha .Vencimiento}}</td><td class="num">{{.Dias}}</td>
+      <td class="num">{{amt .Principal}}</td><td class="num">{{amt .Interes}}</td><td class="num">{{amt .Importe}}</td></tr>{{end}}</tbody>
+    <tfoot><tr class="title"><td colspan="3">Total</td><td class="num">{{amt0 $c.Principal}}</td><td class="num">{{amt0 $c.Interes}}</td><td class="num">{{amt0 $c.Total}}</td></tr></tfoot>
+  </table>
+  </div>
+  <div class="actions"><button class="primary">Registrar el canje</button> <a class="button" href="/letras/canje?tipo={{$c.Tipo}}">Empezar de nuevo</a></div>
+  <p class="muted">Si cambia algún dato, vuelva a revisar: el botón registra lo que muestra el formulario.</p>
+  {{else}}
+  <div class="actions"><button>Revisar las letras</button></div>
+  {{end}}
+</form>
+{{end}}

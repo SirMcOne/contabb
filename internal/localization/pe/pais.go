@@ -91,6 +91,7 @@ var semillaTablas = []L.FilaTabla{
 	fila(L.TablaTiposDocumento, "NC", "NOTA DE CREDITO", "07"),
 	fila(L.TablaTiposDocumento, "ND", "NOTA DE DEBITO", "08"),
 	fila(L.TablaTiposDocumento, "TK", "TICKET", "12"),
+	fila(L.TablaTiposDocumento, "LE", "LETRA DE CAMBIO", ""),
 	fila(L.TablaTiposDocumento, "OT", "OTROS", "00"),
 	fila(L.TablaTiposAnexo, "C", "CLIENTES", ""),
 	fila(L.TablaTiposAnexo, "P", "PROVEEDORES", ""),

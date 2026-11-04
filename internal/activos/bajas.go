@@ -73,10 +73,7 @@ func (s *Service) DarDeBaja(ctx context.Context, empresa, usuario int, id int64,
 	if err != nil {
 		return b, err
 	}
-	cuenta := cfg.CtaBajaVenta
-	if b.Tipo == Castigo {
-		cuenta = cfg.CtaBajaCastigo
-	}
+	cuenta := cfg.contraBaja(a, b.Tipo)
 	if cfg.Subdiario == "" || cuenta == "" {
 		errs = append(errs, "configure el subdiario y las cuentas de bajas de activos fijos")
 	}

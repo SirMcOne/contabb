@@ -83,8 +83,8 @@ func (s *Service) CrearEmpresaConPlan(ctx context.Context, codigo, nombre, idFis
 		}
 	}
 	for _, c := range cuentas {
-		if _, err := tx.Exec(ctx, `INSERT INTO cuentas (empresa_id, codigo, descripcion, imputable, tipo_cuenta, nivel_saldo, tipo_anexo)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, c.Codigo, c.Descripcion, c.Imputable, c.Tipo, c.Nivel, c.Anexo); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO cuentas (empresa_id, codigo, descripcion, imputable, tipo_cuenta, nivel_saldo, tipo_anexo, destino_cc)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, c.Codigo, c.Descripcion, c.Imputable, c.Tipo, c.Nivel, c.Anexo, DestinoPorCentro(c.Codigo)); err != nil {
 			return 0, err
 		}
 	}

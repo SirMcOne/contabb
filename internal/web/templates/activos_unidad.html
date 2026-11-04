@@ -138,6 +138,7 @@
   <div><dt>Bienes comunes</dt><dd>{{if .Absorbe}}Absorbidos según la alícuota{{else}}No absorbidos{{end}}</dd></div>
   {{if .Comprobante}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a></dd></div>{{end}}
 </dl>
+{{if $.S.Puede "letras"}}<p><a class="button" href="/letras/canje?tipo=cobrar&venta={{.ID}}&unidad={{$u.ID}}">Canjear la venta por letras</a></p>{{end}}
 {{if $puede}}<form method="post" action="/activos/unidades/{{$u.ID}}/anular-venta" class="inline" data-confirm="¿Anular la venta? Se anula su asiento y los activos vuelven al registro.">
   <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="venta_id" value="{{.ID}}"><button class="danger">Anular la venta</button></form>{{end}}
 {{end}}

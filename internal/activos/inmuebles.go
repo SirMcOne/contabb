@@ -412,9 +412,9 @@ func (s *Service) MoverArea(ctx context.Context, empresa, usuario int, unidad in
 		if err != nil {
 			return m, err
 		}
-		tipo, cuenta := Castigo, cfg.CtaBajaCastigo
+		tipo := Castigo
 		if m.Tipo == VentaArea {
-			tipo, cuenta = Venta, cfg.CtaBajaVenta
+			tipo = Venta
 		}
 		comps, err := s.Activos(ctx, empresa, m.Fecha.Year(), int(m.Fecha.Month()), Filtro{UnidadID: unidad})
 		if err != nil {
@@ -430,6 +430,7 @@ func (s *Service) MoverArea(ctx context.Context, empresa, usuario int, unidad in
 			if a.CostoVigente() <= 0 {
 				continue
 			}
+			cuenta := cfg.contraBaja(a, tipo)
 			if cfg.Subdiario == "" || cuenta == "" {
 				return m, contab.ValidationError{"configure el subdiario y las cuentas de bajas de activos fijos"}
 			}

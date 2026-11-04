@@ -138,6 +138,14 @@ th.c { text-align: center; }
 tfoot td { font-weight: 600; border-top: 2px solid var(--border); background: var(--title-row); }
 tr.title td { font-weight: 600; }
 tr.title.lvl1 td, tr.title.lvl2 td { background: var(--title-row); }
+td.nivel-2 { padding-left: 2em; }
+td.nivel-3 { padding-left: 3.5em; }
+td.nivel-4, td.nivel-5, td.nivel-6 { padding-left: 5em; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.5rem; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: .5rem 0 1rem; border-bottom: 1px solid var(--border); }
+nav.tabs a { padding: .4rem .75rem; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav.tabs a:hover { color: var(--text); }
+nav.tabs a[aria-current] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 tr.subtotal td { font-weight: 600; font-style: italic; background: var(--row-alt); }
 table.matriz tr.title td { background: var(--title-row); }
 tr.void td { color: var(--void); text-decoration: line-through; }

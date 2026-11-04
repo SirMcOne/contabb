@@ -1,0 +1,87 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>{{.Title}} · al {{fecha $d.Corte}}</h1>
+  <div class="actions-inline no-print">
+    {{if eq $d.Cual "antiguedad"}}<a class="button" href="/letras/reportes/antiguedad?tipo={{$d.Tipo}}&fecha={{iso $d.Corte}}&formato=csv">Excel (CSV)</a>{{end}}
+    <button type="button" data-print>Imprimir</button>
+  </div>
+</div>
+<nav class="tabs no-print">
+  <a href="/letras/reportes/antiguedad?tipo=cobrar&fecha={{iso $d.Corte}}" {{if and (eq $d.Cual "antiguedad") (eq $d.Tipo "cobrar")}}aria-current="page"{{end}}>Antigüedad por cobrar</a>
+  <a href="/letras/reportes/antiguedad?tipo=pagar&fecha={{iso $d.Corte}}" {{if and (eq $d.Cual "antiguedad") (eq $d.Tipo "pagar")}}aria-current="page"{{end}}>Antigüedad por pagar</a>
+  <a href="/letras/reportes/protesto?fecha={{iso $d.Corte}}" {{if eq $d.Cual "protesto"}}aria-current="page"{{end}}>Por protestar</a>
+  <a href="/letras/reportes/devengo?tipo=pagar&fecha={{iso $d.Corte}}" {{if and (eq $d.Cual "devengo") (eq $d.Tipo "pagar")}}aria-current="page"{{end}}>Intereses diferidos (37)</a>
+  <a href="/letras/reportes/devengo?tipo=cobrar&fecha={{iso $d.Corte}}" {{if and (eq $d.Cual "devengo") (eq $d.Tipo "cobrar")}}aria-current="page"{{end}}>Intereses diferidos (49)</a>
+</nav>
+<form class="filters no-print" method="get">
+  <input type="hidden" name="tipo" value="{{$d.Tipo}}">
+  <label>Al <input type="date" name="fecha" value="{{iso $d.Corte}}"></label><button>Ver</button>
+</form>
+
+{{if eq $d.Cual "antiguedad"}}{{$t := $d.Total}}
+<div class="table-wrap">
+<table class="grid report">
+  <thead>
+    <tr><th rowspan="2">{{if eq $d.Tipo "cobrar"}}Cliente{{else}}Proveedor{{end}}</th><th rowspan="2" class="num">Letras</th>
+      <th class="c" colspan="5">Por vencer (días)</th><th class="c" colspan="5">Vencidas (días de atraso)</th>
+      {{if eq $d.Tipo "cobrar"}}<th rowspan="2" class="num">En descuento</th>{{end}}<th rowspan="2" class="num">Total</th></tr>
+    <tr>{{range $d.Tramos}}<th class="num">{{.}}</th>{{end}}{{range $d.Tramos}}<th class="num">{{.}}</th>{{end}}</tr>
+  </thead>
+  <tbody>
+  {{range $d.Filas}}<tr><td>{{.AnexoCodigo}} · {{.AnexoNombre}}</td><td class="num">{{.Letras}}</td>
+    {{range .PorVencer}}<td class="num">{{if .}}{{amt0 .}}{{end}}</td>{{end}}{{range .Vencidas}}<td class="num">{{if .}}{{amt0 .}}{{end}}</td>{{end}}
+    {{if eq $d.Tipo "cobrar"}}<td class="num">{{if .Descuento}}{{amt0 .Descuento}}{{end}}</td>{{end}}<td class="num">{{amt0 .Total}}</td></tr>
+  {{else}}<tr><td colspan="15" class="empty">No hay letras pendientes.</td></tr>{{end}}
+  </tbody>
+  {{if $d.Filas}}<tfoot><tr class="title"><td>Total</td><td class="num">{{$t.Letras}}</td>
+    {{range $t.PorVencer}}<td class="num">{{amt0 .}}</td>{{end}}{{range $t.Vencidas}}<td class="num">{{amt0 .}}</td>{{end}}
+    {{if eq $d.Tipo "cobrar"}}<td class="num">{{amt0 $t.Descuento}}</td>{{end}}<td class="num">{{amt0 $t.Total}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+{{if eq $d.Tipo "cobrar"}}<p class="muted">Las letras en descuento ya las pagó el banco: si el aceptante no paga, el banco las carga a la empresa (riesgo contingente).</p>{{end}}
+{{end}}
+
+{{if eq $d.Cual "protesto"}}
+<h2>Vencidas sin protestar</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Letra</th><th>Cliente</th><th>Vencimiento</th><th class="num">Días de atraso</th><th>Plazo de protesto</th><th>Estado</th><th class="num">Importe</th></tr></thead>
+  <tbody>
+  {{range $d.Vencidas}}<tr><td class="code"><a href="/letras/{{.ID}}">{{.Numero}}</a></td><td>{{.AnexoNombre}}</td><td>{{fecha .Vencimiento}}</td>
+    <td class="num">{{.Dias}}</td><td>{{fecha .PlazoProtesto}}{{if .Vencido}} <span class="badge void">vencido</span>{{end}}</td><td>{{.NombreEstado}}</td>
+    <td class="num">{{amt0 .Importe}}</td></tr>
+  {{else}}<tr><td colspan="7" class="empty">No hay letras vencidas sin protestar.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<p class="muted">El protesto por falta de pago se hace dentro de los 8 días siguientes al vencimiento (Ley de Títulos Valores N° 27287).</p>
+<h2>Vencen en los próximos 7 días</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Letra</th><th>Cliente</th><th>Vencimiento</th><th>Estado</th><th>Banco</th><th class="num">Importe</th></tr></thead>
+  <tbody>
+  {{range $d.Proximas}}<tr><td class="code"><a href="/letras/{{.ID}}">{{.Numero}}</a></td><td>{{.AnexoNombre}}</td><td>{{fecha .Vencimiento}}</td>
+    <td>{{.NombreEstado}}</td><td>{{.Banco}}</td><td class="num">{{amt0 .Importe}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Ninguna.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{if eq $d.Cual "devengo"}}{{$t := $d.Total}}
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Letra</th><th>Anexo</th><th>Giro</th><th>Vencimiento</th><th>Estado</th><th class="num">Interés</th><th class="num">Devengado</th><th class="num">Por devengar</th></tr></thead>
+  <tbody>
+  {{range $d.Filas}}<tr><td class="code"><a href="/letras/{{.ID}}">{{.Numero}}</a></td><td>{{.AnexoNombre}}</td><td>{{fecha .FechaGiro}}</td>
+    <td>{{fecha .Vencimiento}}</td><td>{{.NombreEstado}}</td><td class="num">{{amt .Interes}}</td><td class="num">{{amt .Devengado}}</td><td class="num">{{amt .Pendiente}}</td></tr>
+  {{else}}<tr><td colspan="8" class="empty">No hay letras con intereses.</td></tr>{{end}}
+  </tbody>
+  {{if $d.Filas}}<tfoot><tr class="title"><td colspan="5">Total</td><td class="num">{{amt0 $t.Interes}}</td><td class="num">{{amt0 $t.Devengado}}</td>
+    <td class="num">{{amt0 $t.Pendiente}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+<p class="muted">El total por devengar es el saldo que debe tener la cuenta de intereses diferidos ({{if eq $d.Tipo "pagar"}}37{{else}}49{{end}}).</p>
+{{end}}
+{{end}}

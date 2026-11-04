@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.Total}}{{$tipo := $d.F.Tipo}}
+<div class="titlebar">
+  <h1>{{.Title}}</h1>
+  <div class="actions-inline">
+    {{if .S.Puede "letras"}}<a class="button primary" href="/letras/canje?tipo={{$tipo}}">Canjear documento por letras</a>{{end}}
+    <a class="button" href="/letras/reportes/antiguedad?tipo={{$tipo}}">Antigüedad</a>
+    {{if eq $tipo "cobrar"}}<a class="button" href="/letras/reportes/protesto">Por protestar</a>{{end}}
+  </div>
+</div>
+<form class="filters" method="get">
+  <input type="hidden" name="tipo" value="{{$tipo}}">
+  <input name="q" value="{{$d.F.Texto}}" placeholder="Número, código o nombre del {{if eq $tipo "cobrar"}}cliente{{else}}proveedor{{end}}" aria-label="Buscar">
+  <select name="estado" aria-label="Estado">
+    <option value="" {{if eq $d.Estado ""}}selected{{end}}>Pendientes</option>
+    {{if eq $tipo "cobrar"}}{{range list "cartera:En cartera" "cobranza_libre:En cobranza libre" "cobranza_garantia:En cobranza garantía" "descuento:En descuento" "protestada:Protestadas" "pagada:Pagadas" "renovada:Renovadas"}}{{$o := split .}}
+    <option value="{{index $o 0}}" {{if eq (index $o 0) $d.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}
+    {{else}}{{range list "aceptada:Aceptadas" "protestada:Protestadas" "pagada:Pagadas" "renovada:Renovadas"}}{{$o := split .}}
+    <option value="{{index $o 0}}" {{if eq (index $o 0) $d.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}{{end}}
+    <option value="todas" {{if eq $d.Estado "todas"}}selected{{end}}>Todas</option>
+  </select>
+  <button>Buscar</button>
+</form>
+<div class="cards">
+  <div class="card">Pendiente<span class="num small">{{amt0 $t.Total}}</span></div>
+  <div class="card">Vencido<span class="num small">{{amt0 $t.TotalVencidas}}</span></div>
+  {{if eq $tipo "cobrar"}}<div class="card">En descuento (riesgo contingente)<span class="num small">{{amt0 $t.Descuento}}</span></div>{{end}}
+</div>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Número</th><th>{{if eq $tipo "cobrar"}}Cliente{{else}}Proveedor{{end}}</th><th>Giro</th><th>Vencimiento</th><th>Estado</th>
+    <th>Banco · número único</th><th class="num">Principal</th><th class="num">Interés</th><th class="num">Importe</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}{{$dias := .DiasVencida $d.Hoy}}<tr {{if not .Pendiente}}class="void"{{end}}>
+    <td class="code"><a href="/letras/{{.ID}}">{{.Numero}}</a></td><td>{{.AnexoCodigo}} · {{.AnexoNombre}}</td>
+    <td>{{fecha .FechaGiro}}</td><td>{{fecha .Vencimiento}}{{if and .Pendiente (gt $dias 0)}} <span class="badge void">vencida {{$dias}} d</span>{{end}}</td>
+    <td>{{.NombreEstado}}</td><td>{{.Banco}}{{if .NumeroUnico}} · {{.NumeroUnico}}{{end}}</td>
+    <td class="num">{{amt .Principal}}</td><td class="num">{{amt .Interes}}</td><td class="num">{{amt0 .Importe}}</td></tr>
+  {{else}}<tr><td colspan="9" class="empty">No hay letras.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

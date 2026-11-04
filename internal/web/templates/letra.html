@@ -1,0 +1,139 @@
+{{define "content"}}
+{{$d := .Data}}{{$l := $d.L}}{{$puede := .S.Puede "letras"}}{{$cobrar := eq $l.Tipo "cobrar"}}{{$e := $l.Estado}}
+<div class="titlebar">
+  <h1>Letra {{$l.Numero}} · {{$l.AnexoNombre}} <span class="estado">{{$l.NombreEstado}}</span></h1>
+  <div class="actions-inline">
+    <a class="button" href="/letras/canjes/{{$l.CanjeID}}">Ver el canje</a>
+    <a class="button" href="/letras?tipo={{$l.Tipo}}">Volver</a>
+  </div>
+</div>
+<dl class="facts">
+  <div><dt>{{if $cobrar}}Por cobrar a{{else}}Por pagar a{{end}}</dt><dd>{{$l.AnexoCodigo}} · {{$l.AnexoNombre}}</dd></div>
+  <div><dt>Giro</dt><dd>{{fecha $l.FechaGiro}}</dd></div>
+  <div><dt>Vencimiento</dt><dd>{{fecha $l.Vencimiento}}{{if and $l.Pendiente (gt $d.Dias 0)}} · vencida hace {{$d.Dias}} días{{end}}</dd></div>
+  <div><dt>Capital</dt><dd class="num">{{amt0 $l.Principal}}</dd></div>
+  <div><dt>Interés diferido</dt><dd class="num">{{amt0 $l.Interes}}{{if $l.Interes}} · {{if $l.Devengado}}devengado{{else}}por devengar{{end}}{{end}}</dd></div>
+  <div><dt>Importe</dt><dd class="num">{{amt0 $l.Importe}}</dd></div>
+  {{if $l.Banco}}<div><dt>Banco · número único</dt><dd>{{$l.Banco}}{{if $l.NumeroUnico}} · {{$l.NumeroUnico}}{{end}}</dd></div>{{end}}
+  {{if $l.RenovadaDe}}<div><dt>Renueva</dt><dd><a href="/letras/{{$l.RenovadaDe}}">{{$d.Anterior}}</a></dd></div>{{end}}
+</dl>
+{{if and $cobrar $l.Pendiente (gt $d.Dias 0) (ne $e "protestada") (ne $e "descuento")}}
+<p class="flash">Letra vencida y sin pagar: el plazo para protestarla vence el {{fecha $d.PlazoProtesto}} ({{$d.Dias}} días desde el vencimiento; la ley da 8).</p>
+{{end}}
+
+<h2>Movimientos</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Fecha</th><th>Movimiento</th><th>Desde</th><th class="num">Importe</th><th class="num">Interés</th><th>Banco o cuenta</th><th>Asiento</th></tr></thead>
+  <tbody>
+  <tr><td>{{fecha $l.FechaGiro}}</td><td>{{if $l.RenovadaDe}}Renovación{{else}}Canje{{end}}</td><td></td><td class="num">{{amt $l.Importe}}</td><td class="num">{{amt $l.Interes}}</td><td></td><td></td></tr>
+  {{range $d.Eventos}}<tr><td>{{fecha .Fecha}}</td><td>{{.NombreEvento}}{{if .NuevaLetra}} por <a href="/letras/{{.NuevaLetraID}}">{{.NuevaLetra}}</a>{{end}}{{if .Glosa}} <small class="muted">{{.Glosa}}</small>{{end}}</td>
+    <td>{{.EstadoAnterior}}</td><td class="num">{{if .Importe}}{{amt .Importe}}{{end}}</td><td class="num">{{if .Interes}}{{amt .Interes}}{{end}}</td>
+    <td>{{.Banco}}{{if .NumeroUnico}} · {{.NumeroUnico}}{{end}}{{if .Cuenta}} {{.Cuenta}}{{end}}</td>
+    <td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{end}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if and $puede $d.Eventos}}<form method="post" action="/letras/{{$l.ID}}/anular-evento" class="inline" data-confirm="¿Anular el último movimiento? Se anula su asiento y la letra vuelve a su estado anterior.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular el último movimiento</button></form>{{end}}
+
+{{if and $puede $l.Pendiente}}
+<form class="filters" method="get"><label>Calcular a la fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}"></label><button>Recalcular</button></form>
+
+{{if or (eq $e "cartera") (eq $e "cobranza_libre") (eq $e "cobranza_garantia") (eq $e "protestada") (eq $e "aceptada")}}
+<h2>Pago</h2>
+<form method="post" action="/letras/{{$l.ID}}/pago" class="inline-form" data-confirm="¿Registrar el pago de la letra?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <label>Cuenta de caja o banco <input name="cuenta" inputmode="numeric" required placeholder="104101"></label>
+  <label>Anexo de la cuenta <input name="cuenta_anexo" maxlength="20" title="La cuenta corriente, si la cuenta de caja o banco exige anexo"></label>
+  <label>Interés moratorio <input name="interes" value="{{if $d.Mora}}{{$d.Mora}}{{end}}" inputmode="decimal" class="num"
+    title="Sugerido a la tasa moratoria de la configuración ({{rate $d.Cfg.TasaMoratoria}} % anual) por los días de atraso"></label>
+  <label>Glosa <input name="glosa" maxlength="60"></label>
+  <button class="primary">{{if $cobrar}}Registrar el cobro{{else}}Registrar el pago{{end}}</button>
+</form>
+
+<h2>Renovación</h2>
+<form method="post" action="/letras/{{$l.ID}}/renovar" class="inline-form" data-confirm="¿Renovar la letra? Se emite una letra nueva por el saldo más el interés.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <label>Nuevo vencimiento <input type="date" name="vencimiento" value="{{iso $d.NuevoVencimiento}}" required></label>
+  <label>Amortización <input name="amortizacion" inputmode="decimal" class="num" placeholder="0"></label>
+  <label>Cuenta de caja (si amortiza) <input name="cuenta" inputmode="numeric"></label>
+  <label>Anexo de la cuenta <input name="cuenta_anexo" maxlength="20" title="La cuenta corriente, si la cuenta de caja o banco exige anexo"></label>
+  <label>Interés de la renovación <input name="interes" value="{{if $d.InteresRenovacion}}{{$d.InteresRenovacion}}{{end}}" inputmode="decimal" class="num"
+    title="Sugerido a la tasa del canje sobre el importe, sin amortización, por un mes; ajústelo si amortiza o cambia el plazo"></label>
+  <label>Número de la nueva letra <input name="numero" maxlength="20" placeholder="automático"></label>
+  <button>Renovar</button>
+</form>
+{{end}}
+
+{{if $cobrar}}
+{{if eq $e "cartera"}}
+<h2>Cobranza bancaria</h2>
+<form method="post" action="/letras/{{$l.ID}}/cobranza" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <label>Modalidad <select name="modalidad"><option value="cobranza_libre">Cobranza libre</option><option value="cobranza_garantia">Cobranza garantía</option></select></label>
+  <label>Banco <input name="banco" value="{{$l.Banco}}" required maxlength="20"></label>
+  <label>Número único <input name="numero_unico" value="{{$l.NumeroUnico}}" maxlength="30"></label>
+  <button>Enviar a cobranza</button>
+</form>
+{{end}}
+{{if or (eq $e "cobranza_libre") (eq $e "cobranza_garantia")}}
+<form method="post" action="/letras/{{$l.ID}}/cartera" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <button>Devolver a cartera</button>
+</form>
+{{end}}
+{{if or (eq $e "cartera") (eq $e "cobranza_libre") (eq $e "cobranza_garantia")}}
+<h2>Descuento bancario</h2>
+<form method="post" action="/letras/{{$l.ID}}/descuento" class="inline-form" data-confirm="¿Registrar el descuento de la letra?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <label>Banco (código de anexo) <input name="banco" value="{{$l.Banco}}" maxlength="20"></label>
+  <label>Número único <input name="numero_unico" value="{{$l.NumeroUnico}}" maxlength="30"></label>
+  <label>Cuenta donde abona el banco <input name="cuenta" inputmode="numeric" required></label>
+  <label>Anexo de la cuenta <input name="cuenta_anexo" maxlength="20" title="La cuenta corriente, si la cuenta de caja o banco exige anexo"></label>
+  <label>Interés y gastos del descuento <input name="interes" inputmode="decimal" class="num"></label>
+  <button>Descontar</button>
+</form>
+<p class="muted">El banco abona el importe menos su interés; la empresa responde ante el banco (cuenta de obligaciones) hasta que el aceptante pague.</p>
+{{end}}
+{{if eq $e "descuento"}}
+<h2>Letra en descuento</h2>
+<form method="post" action="/letras/{{$l.ID}}/cancelacion-banco" class="inline-form" data-confirm="¿El aceptante pagó la letra al banco?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <button class="primary">Cancelada por el aceptante</button>
+</form>
+<form method="post" action="/letras/{{$l.ID}}/devolucion-banco" class="inline-form" data-confirm="¿El banco devolvió la letra impaga y la cargó a la empresa?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <label>Cuenta con la que se paga al banco <input name="cuenta" inputmode="numeric" required></label>
+  <label>Anexo de la cuenta <input name="cuenta_anexo" maxlength="20" title="La cuenta corriente, si la cuenta de caja o banco exige anexo"></label>
+  <button>Devuelta sin pagar</button>
+</form>
+{{end}}
+{{end}}
+
+{{if and (gt $d.Dias 0) (or (eq $e "cartera") (eq $e "cobranza_libre") (eq $e "cobranza_garantia") (eq $e "aceptada"))}}
+<h2>Protesto</h2>
+<form method="post" action="/letras/{{$l.ID}}/protesto" class="inline-form" data-confirm="¿Registrar el protesto de la letra?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}" required></label>
+  <label>Glosa <input name="glosa" maxlength="60" placeholder="notaría, constancia"></label>
+  <button>Registrar el protesto</button>
+</form>
+{{end}}
+
+<h2>Datos bancarios</h2>
+<form method="post" action="/letras/{{$l.ID}}/datos" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Banco <input name="banco" value="{{$l.Banco}}" maxlength="20"></label>
+  <label>Número único <input name="numero_unico" value="{{$l.NumeroUnico}}" maxlength="30"></label>
+  <button>Guardar</button>
+</form>
+{{end}}
+{{end}}

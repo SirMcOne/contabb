@@ -84,6 +84,21 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 	return err
 }
 
+// contraBaja is the account that takes the net cost of a disposal or
+// retirement: the asset's category's own, else the company's.
+func (c Config) contraBaja(a Activo, tipo string) string {
+	if tipo == Castigo {
+		if a.CtaBajaCastigo != "" {
+			return a.CtaBajaCastigo
+		}
+		return c.CtaBajaCastigo
+	}
+	if a.CtaBajaVenta != "" {
+		return a.CtaBajaVenta
+	}
+	return c.CtaBajaVenta
+}
+
 // cuentaImputable reports why an account cannot take entries.
 func (s *Service) cuentaImputable(ctx context.Context, empresa int, cuenta string) []string {
 	var imputable, activo bool
@@ -112,12 +127,14 @@ type Categoria struct {
 	VidaUtilMeses   int
 	TasaTributaria  money.Amount // percent with two decimals
 	ClaseTributaria string       // pe.ClasesTributarias
+	CtaBajaVenta    string       // net cost of sales (655); empty: the company's
+	CtaBajaCastigo  string       // write-offs; empty: the company's
 	Activo          bool
 }
 
 func (s *Service) Categorias(ctx context.Context, empresa int) ([]Categoria, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, codigo, descripcion, naturaleza, cta_activo, cta_depreciacion, cta_gasto,
-			vida_util_meses, tasa_tributaria, clase_tributaria, activo
+			vida_util_meses, tasa_tributaria, clase_tributaria, cta_baja_venta, cta_baja_castigo, activo
 		FROM activo_categorias WHERE empresa_id=$1 ORDER BY codigo`, empresa)
 	if err != nil {
 		return nil, err
@@ -125,7 +142,7 @@ func (s *Service) Categorias(ctx context.Context, empresa int) ([]Categoria, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Categoria, error) {
 		var c Categoria
 		err := r.Scan(&c.ID, &c.Codigo, &c.Descripcion, &c.Naturaleza, &c.CtaActivo, &c.CtaDepreciacion, &c.CtaGasto,
-			&c.VidaUtilMeses, &c.TasaTributaria, &c.ClaseTributaria, &c.Activo)
+			&c.VidaUtilMeses, &c.TasaTributaria, &c.ClaseTributaria, &c.CtaBajaVenta, &c.CtaBajaCastigo, &c.Activo)
 		return c, err
 	})
 }
@@ -155,10 +172,14 @@ func (s *Service) GuardarCategoria(ctx context.Context, empresa int, c Categoria
 		errs = append(errs, "naturaleza inválida")
 	}
 	errs = append(errs, pe.ValidarCuentasActivo(c.Naturaleza, c.CtaActivo, c.CtaDepreciacion, c.CtaGasto)...)
-	for _, cta := range []string{c.CtaActivo, c.CtaDepreciacion, c.CtaGasto} {
+	c.CtaBajaVenta, c.CtaBajaCastigo = strings.TrimSpace(c.CtaBajaVenta), strings.TrimSpace(c.CtaBajaCastigo)
+	for _, cta := range []string{c.CtaActivo, c.CtaDepreciacion, c.CtaGasto, c.CtaBajaVenta, c.CtaBajaCastigo} {
 		if cta != "" {
 			errs = append(errs, s.cuentaImputable(ctx, empresa, cta)...)
 		}
+	}
+	if c.CtaBajaVenta != "" && !strings.HasPrefix(c.CtaBajaVenta, "65") {
+		errs = append(errs, "la cuenta de costo neto de enajenación debe ser de la 65")
 	}
 	errs = append(errs, validarTasa(c.Naturaleza, c.ClaseTributaria, c.TasaTributaria)...)
 	if c.VidaUtilMeses < 0 {
@@ -169,18 +190,18 @@ func (s *Service) GuardarCategoria(ctx context.Context, empresa int, c Categoria
 	}
 	if c.ID == 0 {
 		err := s.pool.QueryRow(ctx, `INSERT INTO activo_categorias (empresa_id, codigo, descripcion, naturaleza, cta_activo,
-				cta_depreciacion, cta_gasto, vida_util_meses, tasa_tributaria, clase_tributaria, activo)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, empresa, c.Codigo, c.Descripcion, c.Naturaleza, c.CtaActivo,
-			c.CtaDepreciacion, c.CtaGasto, c.VidaUtilMeses, c.TasaTributaria, c.ClaseTributaria, c.Activo).Scan(&c.ID)
+				cta_depreciacion, cta_gasto, vida_util_meses, tasa_tributaria, clase_tributaria, activo, cta_baja_venta, cta_baja_castigo)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, empresa, c.Codigo, c.Descripcion, c.Naturaleza, c.CtaActivo,
+			c.CtaDepreciacion, c.CtaGasto, c.VidaUtilMeses, c.TasaTributaria, c.ClaseTributaria, c.Activo, c.CtaBajaVenta, c.CtaBajaCastigo).Scan(&c.ID)
 		if err != nil && strings.Contains(err.Error(), "activo_categorias_empresa_id_codigo_key") {
 			return 0, contab.ValidationError{fmt.Sprintf("ya existe la categoría %s", c.Codigo)}
 		}
 		return c.ID, err
 	}
 	_, err := s.pool.Exec(ctx, `UPDATE activo_categorias SET descripcion=$3, naturaleza=$4, cta_activo=$5, cta_depreciacion=$6,
-			cta_gasto=$7, vida_util_meses=$8, tasa_tributaria=$9, clase_tributaria=$10, activo=$11
+			cta_gasto=$7, vida_util_meses=$8, tasa_tributaria=$9, clase_tributaria=$10, activo=$11, cta_baja_venta=$12, cta_baja_castigo=$13
 		WHERE id=$1 AND empresa_id=$2`, c.ID, empresa, c.Descripcion, c.Naturaleza, c.CtaActivo, c.CtaDepreciacion, c.CtaGasto,
-		c.VidaUtilMeses, c.TasaTributaria, c.ClaseTributaria, c.Activo)
+		c.VidaUtilMeses, c.TasaTributaria, c.ClaseTributaria, c.Activo, c.CtaBajaVenta, c.CtaBajaCastigo)
 	return c.ID, err
 }
 
@@ -237,7 +258,12 @@ type Activo struct {
 	Unidad           string    // the unit's number
 	Componente       string    // Terreno, Edificacion, Equipos or Otros
 	Transferido      time.Time // entered by a reclassification on this date (zero otherwise)
-	Baja             *Baja
+	CtaBajaVenta     string    // from the category: net cost of sales; empty: the company's
+	CtaBajaCastigo   string    // from the category: write-offs; empty: the company's
+	// Centros splits the expense among cost centers (adding up to 100 %);
+	// empty, it all goes to CentroCosto
+	Centros []Reparto
+	Baja    *Baja
 	// filled for the period read: partial retirements so far, and the
 	// accumulated depreciation net of what they removed
 	Retirado           Parcial
@@ -284,7 +310,7 @@ const activoCols = `a.id, a.categoria_id, c.descripcion, a.codigo, a.descripcion
 	COALESCE(b.dep_trib, 0), COALESCE(b.glosa, ''), COALESCE(b.comprobante_id, 0), COALESCE(b.venta_id, 0),
 	COALESCE(b.reclasificacion_id, 0), COALESCE(a.unidad_id, 0), a.componente,
 	COALESCE((SELECT r.fecha FROM unidad_reclasificaciones r WHERE r.id = a.reclasificacion_id), '0001-01-01'::date),
-	COALESCE((SELECT u.numero FROM unidades u WHERE u.id = a.unidad_id), ''),
+	COALESCE((SELECT u.numero FROM unidades u WHERE u.id = a.unidad_id), ''), c.cta_baja_venta, c.cta_baja_castigo,
 	EXISTS (SELECT 1 FROM activos_depreciacion d WHERE d.activo_id = a.id)
 		OR EXISTS (SELECT 1 FROM activos_retiros x WHERE x.activo_id = a.id)`
 
@@ -310,7 +336,7 @@ func scanActivo(r pgx.Row, extra ...any) (Activo, error) {
 		&a.FechaAdquisicion, &a.FechaInicioUso, &a.Costo, &a.ValorResidual, &a.VidaIndefinida, &a.VidaUtilMeses,
 		&a.TasaTributaria, &a.ClaseTributaria, &a.OpcionTributaria, &a.DepInicialNIIF, &a.DepInicialTrib, &a.ComprobanteID,
 		&a.Comprobante, &fechaBaja, &b.Tipo, &b.PrecioVenta, &b.Costo, &b.DepNIIF, &b.DepTrib, &b.Glosa, &b.ComprobanteID,
-		&b.VentaID, &b.ReclasID, &a.UnidadID, &a.Componente, &a.Transferido, &a.Unidad, &a.Calculado}
+		&b.VentaID, &b.ReclasID, &a.UnidadID, &a.Componente, &a.Transferido, &a.Unidad, &a.CtaBajaVenta, &a.CtaBajaCastigo, &a.Calculado}
 	err := r.Scan(append(dest, extra...)...)
 	if a.Transferido.Year() == 1 {
 		a.Transferido = time.Time{}
@@ -374,6 +400,11 @@ func (s *Service) Activo(ctx context.Context, empresa int, id int64) (Activo, er
 		&a.Retirado.Costo, &a.Retirado.Residual, &a.Retirado.DepNIIF, &a.Retirado.DepTrib)
 	a.AcumNIIF -= a.Retirado.DepNIIF
 	a.AcumTrib -= a.Retirado.DepTrib
+	if err != nil {
+		return a, err
+	}
+	repartos, err := s.repartos(ctx, empresa, id)
+	a.Centros = repartos[id]
 	return a, err
 }
 
@@ -462,6 +493,9 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 		return 0, errs
 	}
 
+	if errs := s.validarReparto(ctx, empresa, &a); len(errs) > 0 {
+		return 0, errs
+	}
 	if a.ID != 0 {
 		prev, err := s.Activo(ctx, empresa, a.ID)
 		if err != nil {
@@ -482,7 +516,10 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 			a.Serie, a.Ubicacion, a.CentroCosto, a.Estado, a.Catalogo, a.CodigoExistencia, a.CtaActivo, a.CtaDepreciacion, a.CtaGasto,
 			a.FechaAdquisicion, a.FechaInicioUso, a.Costo, a.ValorResidual, a.VidaIndefinida, a.VidaUtilMeses, a.TasaTributaria,
 			a.OpcionTributaria, a.DepInicialNIIF, a.DepInicialTrib, nullID(a.ComprobanteID), nullID(a.UnidadID), a.Componente)
-		return a.ID, duplicado(err, a.Codigo)
+		if err != nil {
+			return a.ID, duplicado(err, a.Codigo)
+		}
+		return a.ID, s.guardarReparto(ctx, empresa, a)
 	}
 	err = s.pool.QueryRow(ctx, `INSERT INTO activos (empresa_id, categoria_id, codigo, descripcion, naturaleza, marca, modelo, serie,
 			ubicacion, centro_costo, estado, catalogo, codigo_existencia, cta_activo, cta_depreciacion, cta_gasto, fecha_adquisicion,
@@ -493,7 +530,10 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 		a.Estado, a.Catalogo, a.CodigoExistencia, a.CtaActivo, a.CtaDepreciacion, a.CtaGasto, a.FechaAdquisicion, a.FechaInicioUso,
 		a.Costo, a.ValorResidual, a.VidaIndefinida, a.VidaUtilMeses, a.TasaTributaria, a.OpcionTributaria, a.DepInicialNIIF,
 		a.DepInicialTrib, nullID(a.ComprobanteID), nullID(a.UnidadID), a.Componente).Scan(&a.ID)
-	return a.ID, duplicado(err, a.Codigo)
+	if err != nil {
+		return a.ID, duplicado(err, a.Codigo)
+	}
+	return a.ID, s.guardarReparto(ctx, empresa, a)
 }
 
 // validarValores checks dates, amounts and both books, and applies the
@@ -559,7 +599,7 @@ func cambiaValores(prev, a Activo) bool {
 		prev.CtaGasto != a.CtaGasto || !prev.FechaAdquisicion.Equal(a.FechaAdquisicion) || !prev.FechaInicioUso.Equal(a.FechaInicioUso) ||
 		prev.Costo != a.Costo || prev.ValorResidual != a.ValorResidual || prev.VidaIndefinida != a.VidaIndefinida ||
 		prev.VidaUtilMeses != a.VidaUtilMeses || prev.TasaTributaria != a.TasaTributaria || prev.OpcionTributaria != a.OpcionTributaria ||
-		prev.DepInicialNIIF != a.DepInicialNIIF || prev.DepInicialTrib != a.DepInicialTrib || prev.CentroCosto != a.CentroCosto
+		prev.DepInicialNIIF != a.DepInicialNIIF || prev.DepInicialTrib != a.DepInicialTrib
 }
 
 func duplicado(err error, codigo string) error {

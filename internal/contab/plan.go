@@ -345,14 +345,14 @@ func importarPlan(ctx context.Context, tx pgx.Tx, empresa int, plan []CuentaPlan
 	}
 	for _, c := range plan {
 		if _, err := tx.Exec(ctx, `INSERT INTO cuentas (empresa_id, codigo, descripcion, imputable, tipo_cuenta, nivel_saldo, tipo_anexo,
-				requiere_cc, requiere_venc, moneda_ref, cta_cargo, cta_abono, activo)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+				requiere_cc, requiere_venc, moneda_ref, cta_cargo, cta_abono, activo, destino_cc)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 			ON CONFLICT (empresa_id, codigo) DO UPDATE SET descripcion=EXCLUDED.descripcion, imputable=EXCLUDED.imputable,
 				tipo_cuenta=EXCLUDED.tipo_cuenta, nivel_saldo=EXCLUDED.nivel_saldo, tipo_anexo=EXCLUDED.tipo_anexo,
 				requiere_cc=EXCLUDED.requiere_cc, requiere_venc=EXCLUDED.requiere_venc, moneda_ref=EXCLUDED.moneda_ref,
 				cta_cargo=EXCLUDED.cta_cargo, cta_abono=EXCLUDED.cta_abono, activo=EXCLUDED.activo`,
 			empresa, c.Codigo, c.Descripcion, c.Imputable, c.TipoCuenta, c.NivelSaldo, c.TipoAnexo, c.RequiereCC, c.RequiereVenc,
-			c.MonedaRef, c.CtaCargo, c.CtaAbono, c.Activo); err != nil {
+			c.MonedaRef, c.CtaCargo, c.CtaAbono, c.Activo, DestinoPorCentro(c.Codigo)); err != nil {
 			return 0, 0, err
 		}
 		if existentes[c.Codigo] {

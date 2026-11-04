@@ -469,3 +469,87 @@ func TestIntangibles(t *testing.T) {
 		t.Error("se eliminó un activo con amortización calculada")
 	}
 }
+
+// TestRepartoCentrosYGastos: an asset's expense splits among cost centers,
+// each line takes the class 9 destination of its center (here inherited
+// from the parent), the expense statement reads what each month posted,
+// and the category's own disposal account takes the net cost.
+func TestRepartoCentrosYGastos(t *testing.T) {
+	s, cs, ctx, emp := setup(t)
+	for _, sql := range []string{
+		`INSERT INTO tablas_generales (empresa_id, tabla, clave, descripcion) VALUES ($1,'centros_costo','1','INMOBILIARIA'),
+			($1,'centros_costo','101','GALERIA'),($1,'centros_costo','102','HOTEL')`,
+		`INSERT INTO cuentas (empresa_id, codigo, descripcion, imputable) VALUES ($1,'911101','COSTO INMOBILIARIO',true),
+			($1,'791101','CARGAS IMPUTABLES',true),($1,'65514','COSTO NETO INMUEBLES',true) ON CONFLICT DO NOTHING`,
+		`UPDATE cuentas SET destino_cc = true, imputable = true WHERE empresa_id=$1 AND codigo = '68143'`,
+	} {
+		if _, err := s.pool.Exec(ctx, sql, emp); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	if err := cs.GuardarDestino(ctx, emp, "1", "911101", "791101"); err != nil {
+		t.Fatal(err)
+	}
+	cat, err := s.GuardarCategoria(ctx, emp, Categoria{Codigo: "EQ", Descripcion: "EQUIPOS", Naturaleza: pe.Tangible, CtaActivo: "33611",
+		CtaDepreciacion: "39136", CtaGasto: "68143", VidaUtilMeses: 12, TasaTributaria: 1000, ClaseTributaria: "maquinaria",
+		CtaBajaVenta: "65514", Activo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.Nuevo(ctx, emp, cat)
+	a.Codigo, a.Descripcion, a.Costo = "EQ-1", "ASCENSOR", p4("1200")
+	a.FechaAdquisicion, a.FechaInicioUso = day("2026-01-01"), day("2026-01-01")
+	a.Centros = []Reparto{{"101", rate("60")}, {"102", rate("30")}}
+	if _, err := s.Guardar(ctx, emp, a); err == nil || !strings.Contains(err.Error(), "suma 90") {
+		t.Errorf("reparto que no suma 100: %v", err)
+	}
+	a.Centros[1].Porcentaje = rate("40")
+	id, err := s.Guardar(ctx, emp, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := s.Activo(ctx, emp, id); len(x.Centros) != 2 || x.CentroCosto != "101" {
+		t.Errorf("reparto guardado: %+v %s", x.Centros, x.CentroCosto)
+	}
+	ene, err := s.Calcular(ctx, emp, 0, 2026, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := cs.Get(ctx, emp, ene.ComprobanteID)
+	por := map[string]money.Amount{}
+	for _, l := range v.Lines {
+		por[l.DH+l.Cuenta+"/"+l.CentroCosto] += l.Importe
+	}
+	if por["D68143/101"] != 6000 || por["D68143/102"] != 4000 || por["D911101/101"] != 6000 || por["D911101/102"] != 4000 ||
+		por["H791101/101"]+por["H791101/102"] != 10000 {
+		t.Errorf("asiento de enero por centro: %v", por)
+	}
+
+	// the split can change after a month is computed: January keeps its own
+	x, _ := s.Activo(ctx, emp, id)
+	x.Centros, x.CentroCosto = nil, "102"
+	if _, err := s.Guardar(ctx, emp, x); err != nil {
+		t.Fatalf("cambio de centro tras el cálculo: %v", err)
+	}
+	g, err := s.GastosDepreciacion(ctx, emp, 2026, 1, 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filas := map[string]FilaGasto{}
+	for _, f := range g.Centros {
+		filas[f.Centro] = f
+	}
+	if g.Total != 10000 || filas["1"].Total != 10000 || filas["1"].Propio != 0 || filas["101"].Total != 6000 || filas["102"].Total != 4000 ||
+		len(g.Cuentas) != 1 || g.Cuentas[0].Cuenta != "68143" || len(g.Categorias) != 1 {
+		t.Errorf("estado de gastos: %+v", g)
+	}
+
+	// the category's disposal account, at the asset's (new) cost center
+	b, err := s.DarDeBaja(ctx, emp, 0, id, Baja{Fecha: day("2026-02-15"), Tipo: Venta, PrecioVenta: 100000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineas(t, cs, ctx, emp, b.ComprobanteID); l["D65514"] != 110000 || l["D65513"] != 0 {
+		t.Errorf("costo neto en la cuenta de la categoría: %v", l)
+	}
+}

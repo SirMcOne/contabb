@@ -214,8 +214,8 @@ func (s *Service) VenderUnidad(ctx context.Context, empresa, usuario int, unidad
 	if err != nil {
 		return PlanVenta{}, 0, err
 	}
-	if cfg.Subdiario == "" || cfg.CtaBajaVenta == "" {
-		return PlanVenta{}, 0, contab.ValidationError{"configure el subdiario y la cuenta de costo neto de enajenación (655)"}
+	if cfg.Subdiario == "" {
+		return PlanVenta{}, 0, contab.ValidationError{"configure el subdiario de los asientos de activos fijos"}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -238,6 +238,9 @@ func (s *Service) VenderUnidad(ctx context.Context, empresa, usuario int, unidad
 		if err := fechaDeRetiro(ctx, tx, empresa, l.Activo, fecha, "la venta"); err != nil {
 			return p, 0, err
 		}
+		if cfg.contraBaja(l.Activo, Venta) == "" {
+			return p, 0, contab.ValidationError{"configure la cuenta de costo neto de enajenación (655) de la categoría o de la empresa"}
+		}
 	}
 	glosa = strings.ToUpper(strings.TrimSpace(glosa))
 	if glosa == "" {
@@ -257,13 +260,13 @@ func (s *Service) VenderUnidad(ctx context.Context, empresa, usuario int, unidad
 	}
 	var op operacion
 	for _, l := range p.Componentes {
-		op.baja(l.Activo, Baja{Fecha: fecha, Tipo: Venta, PrecioVenta: l.Precio}, cfg.CtaBajaVenta)
+		op.baja(l.Activo, Baja{Fecha: fecha, Tipo: Venta, PrecioVenta: l.Precio}, cfg.contraBaja(l.Activo, Venta))
 	}
 	for _, l := range p.Comunes {
 		if l.Total {
-			op.baja(l.Activo, Baja{Fecha: fecha, Tipo: Venta, Glosa: recortar("BIEN COMUN "+glosa, 60)}, cfg.CtaBajaVenta)
+			op.baja(l.Activo, Baja{Fecha: fecha, Tipo: Venta, Glosa: recortar("BIEN COMUN "+glosa, 60)}, cfg.contraBaja(l.Activo, Venta))
 		} else {
-			op.parcial(l.Activo, Retiro{Fecha: fecha, Tipo: Venta, Porcentaje: l.Porcentaje, Glosa: recortar("ALICUOTA "+glosa, 60)}, cfg.CtaBajaVenta)
+			op.parcial(l.Activo, Retiro{Fecha: fecha, Tipo: Venta, Porcentaje: l.Porcentaje, Glosa: recortar("ALICUOTA "+glosa, 60)}, cfg.contraBaja(l.Activo, Venta))
 		}
 	}
 	vid, err := s.asentar(ctx, tx, empresa, usuario, cfg.Subdiario, fecha, glosa, op, ventaID, 0)

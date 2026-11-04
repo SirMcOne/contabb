@@ -110,6 +110,13 @@ func (s *Service) Previsualizar(ctx context.Context, empresa, anio, mes int) ([]
 	if err != nil {
 		return nil, err
 	}
+	repartos, err := s.repartos(ctx, empresa, 0)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Centros = repartos[list[i].ID]
+	}
 	// partial retirements of the month: the month's charge falls on the
 	// part still held, like a disposal stops the charge in its month
 	delMes, err := s.retirosDelMes(ctx, empresa, anio, mes)
@@ -246,7 +253,15 @@ func (s *Service) Calcular(ctx context.Context, empresa, usuario, anio, mes int)
 		res.NIIF += l.CargoNIIF
 		res.Trib += l.CargoTrib
 		if p := l.Posteo(); p != 0 {
-			importes[clave{a.CtaGasto, a.CentroCosto, "D", ""}] += p
+			// the expense splits among the asset's cost centers; each month
+			// keeps its own split for the expense report
+			for _, x := range a.Repartir(p) {
+				importes[clave{a.CtaGasto, x.Centro, "D", ""}] += x.Importe
+				if _, err := tx.Exec(ctx, `INSERT INTO activos_depreciacion_cc (empresa_id, activo_id, anio, mes, centro, cuenta, importe)
+					VALUES ($1,$2,$3,$4,$5,$6,$7)`, empresa, a.ID, anio, mes, x.Centro, a.CtaGasto, x.Importe); err != nil {
+					return Calculo{}, err
+				}
+			}
 			importes[clave{a.CtaDepreciacion, "", "H", a.Codigo}] += p
 		}
 	}

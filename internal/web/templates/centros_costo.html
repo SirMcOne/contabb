@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "plan"}}
+<div class="titlebar">
+  <h1>Centros de costo</h1>
+</div>
+<p class="muted">La jerarquía sale del código: un centro depende del código más largo con el que empieza (1 Inmobiliaria → 101 Galería → 10101 Áreas
+  comunes). El destino lleva el gasto a la clase 9 (90 costo hotelero, 91 costo inmobiliario, 94 administración, 95 ventas) contra la 79 en las cuentas
+  marcadas con amarre por centro de costo; un centro sin destino propio usa el de su padre, y sin ninguno, el de la cuenta en el plan.</p>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Destino (clase 9)</th><th>Contrapartida (79)</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if eq .Nivel 1}}class="title"{{end}}>
+    <td class="code nivel-{{.Nivel}}">{{.Clave}}</td><td>{{.Descripcion}}</td>
+    <td class="code">{{if .CtaCargo}}{{.CtaCargo}}{{else if .Heredado}}<span class="muted">{{.HCargo}} (de {{.Heredado}})</span>{{else}}<span class="muted">la de la cuenta</span>{{end}}</td>
+    <td class="code">{{if .CtaAbono}}{{.CtaAbono}}{{else if .Heredado}}<span class="muted">{{.HAbono}}</span>{{end}}</td>
+    <td>{{if $puede}}<a href="?clave={{.Clave}}#editar">Editar</a>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">No hay centros de costo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $puede}}
+<h2 id="editar">Crear o modificar un centro de costo</h2>
+<form method="post" action="/centros-costo" class="form-grid" id="centro-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Código <input name="clave" value="{{$d.N.Clave}}" maxlength="10" inputmode="numeric" required></label>
+  <label class="wide">Descripción <input name="descripcion" value="{{$d.N.Descripcion}}" maxlength="60" required></label>
+  <label>Destino (clase 9) <input name="cta_cargo" value="{{$d.N.CtaCargo}}" inputmode="numeric" placeholder="911101"></label>
+  <label>Contrapartida (79) <input name="cta_abono" value="{{$d.N.CtaAbono}}" inputmode="numeric" placeholder="791101"></label>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+<p class="muted">Deje el destino vacío para que el centro use el de su padre o el de la cuenta. Para eliminar un centro use Tablas generales.</p>
+{{end}}
+{{end}}

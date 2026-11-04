@@ -26,6 +26,8 @@
   <div><dt>Depreciación acumulada tributaria</dt><dd class="num">{{prec0 $a.AcumTrib}}</dd></div>
   {{if $a.Comprobante}}<div><dt>Asiento de adquisición</dt><dd><a href="/comprobantes/{{$a.ComprobanteID}}">{{$a.Comprobante}}</a></dd></div>{{end}}
 </dl>
+{{if and (.S.Puede "letras") (not $a.Baja) .S.EsPeru}}<p><a class="button" href="/letras/canje?tipo=pagar&activo={{$a.ID}}"
+  title="La factura del proveedor se cambia por letras; los intereses van a la 37, no al costo del activo">Canjear la compra por letras</a></p>{{end}}
 {{end}}
 {{if $a.CategoriaID}}
 <form method="post" action="/activos" class="stack">
@@ -42,6 +44,18 @@
     <label>Ubicación <input name="ubicacion" value="{{$a.Ubicacion}}" maxlength="80"></label>
     <label>Centro de costo <select name="centro_costo"><option value="">—</option>
       {{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $a.CentroCosto}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <details class="wide" {{if $a.Centros}}open{{end}}>
+      <summary>Repartir el gasto entre varios centros de costo</summary>
+      <div class="table-wrap"><table class="grid narrow">
+        <thead><tr><th>Centro de costo</th><th class="num">Porcentaje</th></tr></thead>
+        <tbody>{{range $d.Reparto}}<tr>
+          <td><select name="rep_cc_{{.N}}" aria-label="Centro de costo {{add .N 1}}"><option value="">—</option>
+            {{$cc := .Centro}}{{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $cc}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></td>
+          <td><input name="rep_pct_{{.N}}" value="{{if .Porcentaje}}{{.Porcentaje}}{{end}}" inputmode="decimal" class="num" aria-label="Porcentaje {{add .N 1}}"></td></tr>{{end}}</tbody>
+      </table></div>
+      <p class="muted">Los porcentajes deben sumar 100 %. El gasto mensual (68) y su destino (clase 9) se parten por centro; se puede cambiar
+        en cualquier momento y cada mes ya calculado conserva su reparto.</p>
+    </details>
     <label>Estado <select name="estado">{{range $d.Estados}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $a.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
     <label>Catálogo de existencias <select name="catalogo">
       <option value="">Sin código (código propio)</option>

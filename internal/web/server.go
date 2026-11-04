@@ -25,6 +25,7 @@ import (
 	"contabb/internal/decolecta"
 	"contabb/internal/facturacion"
 	"contabb/internal/ia"
+	"contabb/internal/letras"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
 )
@@ -43,6 +44,7 @@ type Server struct {
 	dec   *decolecta.Client // optional: RUC/DNI lookups and SUNAT rates
 	fac   *facturacion.Service
 	act   *activos.Service
+	let   *letras.Service
 	ia    *ia.Service // optional: questions in natural language
 	// cajaLista tells whether credentials can be stored (master key set).
 	cajaLista bool
@@ -147,6 +149,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s := &Server{pool: pool, svc: contab.New(pool), pages: map[string]*template.Template{}, mux: http.NewServeMux()}
 	s.fac = facturacion.New(pool, s.svc, nil)
 	s.act = activos.New(pool, s.svc)
+	s.let = letras.New(pool, s.svc)
 	s.prepararFacturacion()
 	names, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
@@ -191,6 +194,8 @@ func (s *Server) routes() {
 	s.handle("POST /anexos", s.anexoGuardar, "anexos")
 
 	s.handle("GET /tablas", s.tablas, accesoLibre)
+	s.handle("GET /centros-costo", s.centrosCosto, accesoLibre)
+	s.handle("POST /centros-costo", s.centroGuardar, "plan")
 	s.handle("POST /tablas", s.tablaGuardar, "plan")
 	s.handle("GET /tipos-cambio", s.tiposCambio, accesoLibre)
 	s.handle("POST /tipos-cambio", s.tipoCambioGuardar, "tipo_cambio")
@@ -273,6 +278,18 @@ func (s *Server) routes() {
 	s.handle("GET /activos/unidades/{id}", s.unidadForm, accesoLibre)
 	s.handle("POST /activos/unidades", s.unidadGuardar, "activos")
 	s.handle("POST /activos/unidades/{id}/{accion}", s.unidadOperacion, "activos")
+	s.handle("GET /letras", s.letrasLista, accesoLibre)
+	s.handle("GET /letras/canje", s.letraCanjeForm, "letras")
+	s.handle("POST /letras/canje", s.letraCanjeGuardar, "letras")
+	s.handle("GET /letras/canjes/{id}", s.letraCanjeVer, accesoLibre)
+	s.handle("POST /letras/canjes/{id}/anular", s.letraCanjeAnular, "letras")
+	s.handle("GET /letras/devengo", s.letrasDevengo, accesoLibre)
+	s.handle("POST /letras/devengo", s.letrasDevengar, "letras")
+	s.handle("GET /letras/reportes/{cual}", s.letrasReporte, accesoLibre)
+	s.handle("GET /letras/config", s.letrasConfig, accesoLibre)
+	s.handle("POST /letras/config", s.letrasConfigGuardar, "letras")
+	s.handle("GET /letras/{id}", s.letraVer, accesoLibre)
+	s.handle("POST /letras/{id}/{accion}", s.letraOperacion, "letras")
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

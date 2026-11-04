@@ -525,3 +525,65 @@ func TestImportarPlan(t *testing.T) {
 		t.Error("a valid row was imported although the file had errors")
 	}
 }
+
+// TestDestinoPorCentro: the class 9 destination comes from the line's cost
+// center (or its nearest parent) for accounts that follow it, and from the
+// account itself otherwise.
+func TestDestinoPorCentro(t *testing.T) {
+	s, emp := setup(t)
+	ctx := testCtx
+	for _, sql := range []string{
+		`INSERT INTO tablas_generales (empresa_id, tabla, clave, descripcion) VALUES ($1,'centros_costo','1','INMOBILIARIA'),
+			($1,'centros_costo','101','GALERIA'),($1,'centros_costo','2','CORPORATIVO'),($1,'centros_costo','300','VENTAS')`,
+		`INSERT INTO cuentas (empresa_id, codigo, descripcion, imputable, tipo_cuenta, nivel_saldo, cta_cargo, cta_abono, destino_cc) VALUES
+			($1,'911101','COSTO INMOBILIARIO',true,'G','1','','',false),($1,'971101','GASTOS FINANCIEROS',true,'G','1','','',false),
+			($1,'673101','INTERESES',true,'G','1','971101','791101',false)`,
+		`UPDATE cuentas SET destino_cc = true WHERE empresa_id=$1 AND codigo = '636101'`,
+	} {
+		if _, err := s.pool.Exec(ctx, sql, emp); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	if err := s.GuardarDestino(ctx, emp, "2", "701101", "791101"); err == nil {
+		t.Error("destino fuera de la clase 9 aceptado")
+	}
+	for _, x := range [][3]string{{"1", "911101", "791101"}, {"2", "941101", "791101"}} {
+		if err := s.GuardarDestino(ctx, emp, x[0], x[1], x[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := s.Save(ctx, emp, 0, VoucherInput{Subdiario: "11", Fecha: d("2026-03-05"), Moneda: "MN", Conversion: ConvVenta, Glosa: "GASTOS",
+		Lines: []LineInput{
+			{Cuenta: "636101", DH: "D", Importe: a("60"), CentroCosto: "101"}, // inherits the destination of 1
+			{Cuenta: "636101", DH: "D", Importe: a("40"), CentroCosto: "300"}, // no destination: the account's own
+			{Cuenta: "673101", DH: "D", Importe: a("10"), CentroCosto: "2"},   // financial: keeps 97
+			{Cuenta: "101101", DH: "H", Importe: a("110")},
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := s.Get(ctx, emp, id)
+	auto := map[string]money.Amount{}
+	for _, l := range v.Lines {
+		if l.Automatica {
+			auto[l.DH+l.Cuenta+"/"+l.CentroCosto] += l.Importe
+		}
+	}
+	if auto["D911101/101"] != a("60") || auto["D941101/300"] != a("40") || auto["D971101/2"] != a("10") ||
+		auto["H791101/101"]+auto["H791101/300"]+auto["H791101/2"] != a("110") || len(auto) != 6 {
+		t.Errorf("líneas de destino: %v", auto)
+	}
+
+	cs, err := s.CentrosCosto(ctx, emp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]CentroCosto{}
+	for _, c := range cs {
+		got[c.Clave] = c
+	}
+	if got["101"].Padre != "1" || got["101"].Nivel != 2 || got["101"].Heredado != "1" || got["101"].HCargo != "911101" ||
+		got["100"].Padre != "1" || got["2"].Nivel != 1 || got["300"].Heredado != "" || cs[0].Clave != "1" {
+		t.Errorf("jerarquía: %+v", cs)
+	}
+}

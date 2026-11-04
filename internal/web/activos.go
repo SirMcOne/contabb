@@ -94,7 +94,28 @@ func (s *Server) renderActivoForm(w http.ResponseWriter, r *http.Request, a acti
 	}
 	s.render(w, r, "activo_form", page{Title: title, S: se, Active: "activos", Errors: errs, Data: map[string]any{
 		"A": a, "Categorias": cats, "Historial": hist, "Retiros": retiros, "Estados": estadosActivo, "Centros": s.tabla(r, contab.TablaCentrosCosto),
-		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad}})
+		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad, "Reparto": filasDeReparto(a)}})
+}
+
+// filasReparto is how many cost centers the asset form offers for a split.
+var filasReparto = make([]struct{}, 6)
+
+// filaReparto is one row of the split in the asset form.
+type filaReparto struct {
+	N          int
+	Centro     string
+	Porcentaje money.Rate
+}
+
+func filasDeReparto(a activos.Activo) []filaReparto {
+	out := make([]filaReparto, len(filasReparto))
+	for i := range out {
+		out[i].N = i
+		if i < len(a.Centros) {
+			out[i].Centro, out[i].Porcentaje = a.Centros[i].Centro, a.Centros[i].Porcentaje
+		}
+	}
+	return out
 }
 
 func leerPrecise(errs *[]string, campo, v string) money.Precise {
@@ -128,6 +149,13 @@ func (s *Server) activoGuardar(w http.ResponseWriter, r *http.Request) {
 		VidaIndefinida: f("vida_indefinida") == "on", VidaUtilMeses: atoi(f("vida_util_meses"), 0),
 		OpcionTributaria: f("opcion_tributaria"), Comprobante: f("comprobante"), Componente: f("componente")}
 	a.UnidadID, _ = strconv.ParseInt(f("unidad"), 10, 64)
+	for i := range filasReparto {
+		k := strconv.Itoa(i)
+		if f("rep_cc_"+k) == "" && f("rep_pct_"+k) == "" {
+			continue
+		}
+		a.Centros = append(a.Centros, activos.Reparto{Centro: f("rep_cc_" + k), Porcentaje: leerRate(&errs, "porcentaje del reparto", f("rep_pct_"+k))})
+	}
 	a.Costo = leerPrecise(&errs, "costo", f("costo"))
 	a.ValorResidual = leerPrecise(&errs, "valor residual", f("valor_residual"))
 	a.DepInicialNIIF = leerPrecise(&errs, "depreciación inicial NIIF", f("dep_inicial_niif"))
@@ -256,7 +284,8 @@ func (s *Server) activosCategoriaGuardar(w http.ResponseWriter, r *http.Request)
 	var errs []string
 	c := activos.Categoria{ID: atoi(f("id"), 0), Codigo: f("codigo"), Descripcion: f("descripcion"), Naturaleza: f("naturaleza"),
 		CtaActivo: f("cta_activo"), CtaDepreciacion: f("cta_depreciacion"), CtaGasto: f("cta_gasto"),
-		VidaUtilMeses: atoi(f("vida_util_meses"), 0), ClaseTributaria: f("clase_tributaria"), Activo: f("activo") == "on"}
+		VidaUtilMeses: atoi(f("vida_util_meses"), 0), ClaseTributaria: f("clase_tributaria"), Activo: f("activo") == "on",
+		CtaBajaVenta: f("cta_baja_venta"), CtaBajaCastigo: f("cta_baja_castigo")}
 	c.TasaTributaria = leerTasa(&errs, f("tasa_tributaria"))
 	if len(errs) == 0 {
 		_, err := s.act.GuardarCategoria(r.Context(), se.EmpresaID, c)
@@ -391,12 +420,25 @@ func (s *Server) activosReporte(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
 	cual := r.PathValue("cual")
 	titulos := map[string]string{"movimiento": "Registro de activos fijos", "rollforward": "Cuadro de movimiento (roll-forward)",
-		"nic12": "Diferencias NIIF y tributarias (NIC 12)"}
+		"nic12": "Diferencias NIIF y tributarias (NIC 12)", "gastos": "Estado de gastos de depreciación"}
 	if titulos[cual] == "" {
 		http.NotFound(w, r)
 		return
 	}
 	desde, hasta := activosRango(r)
+	if cual == "gastos" {
+		g, err := s.act.GastosDepreciacion(r.Context(), se.EmpresaID, se.Anio, desde, hasta)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if r.URL.Query().Get("formato") == "csv" {
+			gastosCSV(w, g)
+			return
+		}
+		s.render(w, r, "activos_gastos", page{Title: titulos[cual], S: se, Active: "activos-gastos", Data: g})
+		return
+	}
 	movs, err := s.act.Movimientos(r.Context(), se.EmpresaID, se.Anio, desde, hasta)
 	if err != nil {
 		s.serverError(w, err)
@@ -502,4 +544,28 @@ func (s *Server) activosPLE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	io.WriteString(w, content)
+}
+
+// gastosCSV exports the expense statement: cost centers with their direct
+// amounts by account, then the totals by account.
+func gastosCSV(w http.ResponseWriter, g activos.EstadoGastos) {
+	var buf bytes.Buffer
+	buf.WriteString("\ufeff")
+	cw := csv.NewWriter(&buf)
+	cw.Comma = ';'
+	cw.Write([]string{"Centro de costo", "Descripción", "Nivel", "Cuenta", "Descripción de la cuenta", "Importe", "Total del centro"})
+	for _, f := range g.Centros {
+		cw.Write([]string{f.Centro, f.Descripcion, strconv.Itoa(f.Nivel), "", "", "", f.Total.String()})
+		for _, c := range f.Cuentas {
+			cw.Write([]string{f.Centro, f.Descripcion, strconv.Itoa(f.Nivel), c.Cuenta, c.Descripcion, c.Importe.String(), ""})
+		}
+	}
+	for _, c := range g.Cuentas {
+		cw.Write([]string{"TOTAL", "", "", c.Cuenta, c.Descripcion, c.Importe.String(), ""})
+	}
+	cw.Write([]string{"TOTAL", "", "", "", "", g.Total.String(), ""})
+	cw.Flush()
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gastos-depreciacion-%d-%02d-%02d.csv"`, g.Anio, g.Desde, g.Hasta))
+	w.Write(buf.Bytes())
 }

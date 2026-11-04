@@ -76,9 +76,12 @@ type bajaPendiente struct {
 // salida adds the lines that take cost and accumulated depreciation out of
 // the books against contra (the net cost account, or where a transfer goes).
 func (op *operacion) salida(a Activo, costo, dep money.Amount, contra, glosa string) {
-	for _, l := range []contab.LineInput{{Cuenta: a.CtaDepreciacion, DH: "D", Importe: dep, Glosa: glosa},
-		{Cuenta: contra, CentroCosto: a.CentroCosto, DH: "D", Importe: costo - dep, Glosa: glosa},
-		{Cuenta: a.CtaActivo, DH: "H", Importe: costo, Glosa: glosa}} {
+	lines := []contab.LineInput{{Cuenta: a.CtaDepreciacion, DH: "D", Importe: dep, Glosa: glosa}}
+	for _, p := range a.Repartir(costo - dep) {
+		lines = append(lines, contab.LineInput{Cuenta: contra, CentroCosto: p.Centro, DH: "D", Importe: p.Importe, Glosa: glosa})
+	}
+	lines = append(lines, contab.LineInput{Cuenta: a.CtaActivo, DH: "H", Importe: costo, Glosa: glosa})
+	for _, l := range lines {
 		if l.Importe > 0 {
 			op.lines = append(op.lines, l)
 		}
@@ -216,10 +219,7 @@ func validarRetiro(a Activo, r *Retiro, cfg Config) (string, contab.ValidationEr
 	} else if r.Fecha.Before(a.FechaAdquisicion) {
 		errs = append(errs, "el retiro no puede ser anterior a la adquisición")
 	}
-	cuenta := cfg.CtaBajaVenta
-	if r.Tipo == Castigo {
-		cuenta = cfg.CtaBajaCastigo
-	}
+	cuenta := cfg.contraBaja(a, r.Tipo)
 	if cfg.Subdiario == "" || cuenta == "" {
 		errs = append(errs, "configure el subdiario y las cuentas de bajas de activos fijos")
 	}

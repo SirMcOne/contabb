@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"contabb/internal/activos"
+	"contabb/internal/contab"
 	"contabb/internal/facturacion"
+	"contabb/internal/letras"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
@@ -127,5 +129,76 @@ func TestInmueblesRender(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), "T101") || !strings.Contains(b.String(), "Total nivel 1") {
 		t.Error("activos_matriz: missing rows")
+	}
+}
+
+func TestLetrasRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := letras.Letra{ID: 4, CanjeID: 1, Tipo: letras.Cobrar, Numero: "L-000001", AnexoCodigo: "CLI1", AnexoNombre: "CLIENTE UNO",
+		Importe: 300000, Principal: 300000, Estado: letras.Cartera}
+	c := letras.Canje{ID: 1, Tipo: letras.Cobrar, AnexoCodigo: "CLI1", AnexoNombre: "CLIENTE UNO", DocTipo: "FT", DocNumero: "F001-1",
+		Principal: 300000, Cantidad: 1, Cuotas: []letras.Cuota{{Numero: "L-000001", Principal: 300000, Importe: 300000}}}
+	fila := letras.FilaAntiguedad{AnexoCodigo: "CLI1", AnexoNombre: "CLIENTE UNO", Total: 300000, Letras: 1}
+	paginas := map[string]map[string]any{
+		"letras":            {"Lista": []letras.Letra{l}, "F": letras.Filtro{Tipo: letras.Cobrar}, "Estado": "", "Total": fila, "Hoy": l.Vencimiento},
+		"letras_canje_form": {"C": c, "Cfg": letras.Config{}, "Revisado": true, "Numeros": ""},
+		"letras_canje":      {"C": c, "Lista": []letras.Letra{l}, "Total": money.Amount(300000), "Interes": money.Amount(0)},
+		"letra": {"L": l, "Eventos": []letras.Evento{{Tipo: letras.EvProtesto}}, "Fecha": l.Vencimiento, "Mora": money.Amount(0),
+			"Cfg": letras.Config{}, "NuevoVencimiento": l.Vencimiento, "InteresRenovacion": money.Amount(0), "Anterior": "", "Dias": 3,
+			"PlazoProtesto": l.Vencimiento},
+		"letras_devengo": {"Devengos": []letras.Devengo{{Mes: 3}}, "Pendientes": []letras.Letra{l}, "Pagar": money.Amount(0),
+			"Cobrar": money.Amount(0), "Hecho": false},
+		"letras_config": {"Cfg": letras.Config{}, "Subdiarios": []opcion{}, "Documentos": []opcion{}},
+	}
+	for _, cual := range []string{"antiguedad", "protesto", "devengo"} {
+		paginas["letras_reportes_"+cual] = map[string]any{"Cual": cual, "Tipo": letras.Cobrar, "Corte": l.Vencimiento, "Tramos": letras.Tramos,
+			"Filas": []letras.FilaAntiguedad{fila}, "Total": fila, "Vencidas": []letras.Alerta{{Letra: l, Dias: 3}}, "Proximas": []letras.Alerta{}}
+		if cual == "devengo" {
+			paginas["letras_reportes_"+cual]["Filas"] = []letras.FilaDevengo{{Letra: l}}
+			paginas["letras_reportes_"+cual]["Total"] = letras.FilaDevengo{}
+		}
+	}
+	for nombre, data := range paginas {
+		tpl := nombre
+		if strings.HasPrefix(nombre, "letras_reportes") {
+			tpl = "letras_reportes"
+		}
+		var b strings.Builder
+		if err := s.pages[tpl].Execute(&b, page{S: &session{Mes: 3}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		if nombre != "letras_config" && nombre != "letras_reportes_protesto" && !strings.Contains(b.String(), "L-000001") && !strings.Contains(b.String(), "CLIENTE UNO") {
+			t.Errorf("%s: missing the bill", nombre)
+		}
+	}
+}
+
+func TestCentrosYGastosRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	centros := contab.Jerarquia([]contab.CentroCosto{{Clave: "1", Descripcion: "INMOBILIARIA", CtaCargo: "911101", CtaAbono: "791101"},
+		{Clave: "101", Descripcion: "GALERIA"}})
+	if err := s.pages["centros_costo"].Execute(&b, page{S: &session{}, Data: map[string]any{"Lista": centros, "N": contab.CentroCosto{}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "911101 (de 1)") {
+		t.Error("centros_costo: missing the inherited destination")
+	}
+	b.Reset()
+	g := activos.EstadoGastos{Anio: 2026, Desde: 1, Hasta: 3, Total: 10000,
+		Centros: []activos.FilaGasto{{Centro: "1", Descripcion: "INMOBILIARIA", Nivel: 1, Total: 10000},
+			{Centro: "101", Descripcion: "GALERIA", Nivel: 2, Total: 10000, Cuentas: []activos.ImporteCuenta{{Cuenta: "68143", Importe: 10000}}}},
+		Cuentas: []activos.ImporteCuenta{{Cuenta: "68143", Importe: 10000}}}
+	if err := s.pages["activos_gastos"].Execute(&b, page{S: &session{}, Data: g}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "GALERIA") || !strings.Contains(b.String(), "68143") {
+		t.Error("activos_gastos: missing rows")
 	}
 }

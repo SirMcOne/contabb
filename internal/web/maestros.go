@@ -52,6 +52,7 @@ func (s *Server) inicio(w http.ResponseWriter, r *http.Request) {
 type cuentaRow struct {
 	Codigo, Descripcion, TipoCuenta, NivelSaldo, TipoAnexo, MonedaRef, CtaCargo, CtaAbono string
 	Imputable, RequiereCC, RequiereVenc, Activo                                           bool
+	DestinoCC                                                                             bool
 	Nivel                                                                                 int
 }
 
@@ -106,9 +107,9 @@ func (s *Server) cuentaForm(w http.ResponseWriter, r *http.Request) {
 	nueva := true
 	if code := r.PathValue("codigo"); code != "" {
 		err := s.pool.QueryRow(r.Context(), `SELECT codigo, descripcion, tipo_cuenta, nivel_saldo, tipo_anexo, moneda_ref, cta_cargo,
-				cta_abono, imputable, requiere_cc, requiere_venc, activo FROM cuentas WHERE empresa_id=$1 AND codigo=$2`, se.EmpresaID, code).
+				cta_abono, imputable, requiere_cc, requiere_venc, activo, destino_cc FROM cuentas WHERE empresa_id=$1 AND codigo=$2`, se.EmpresaID, code).
 			Scan(&c.Codigo, &c.Descripcion, &c.TipoCuenta, &c.NivelSaldo, &c.TipoAnexo, &c.MonedaRef, &c.CtaCargo, &c.CtaAbono,
-				&c.Imputable, &c.RequiereCC, &c.RequiereVenc, &c.Activo)
+				&c.Imputable, &c.RequiereCC, &c.RequiereVenc, &c.Activo, &c.DestinoCC)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -138,6 +139,7 @@ func (s *Server) cuentaGuardar(w http.ResponseWriter, r *http.Request) {
 		RequiereCC:   r.FormValue("requiere_cc") == "on",
 		RequiereVenc: r.FormValue("requiere_venc") == "on",
 		Activo:       r.FormValue("activo") == "on",
+		DestinoCC:    r.FormValue("destino_cc") == "on",
 	}
 	nueva := r.FormValue("nueva") == "1"
 	c.Imputable = c.TipoCuenta != "X"
@@ -164,13 +166,13 @@ func (s *Server) cuentaGuardar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sql := `UPDATE cuentas SET descripcion=$3, tipo_cuenta=$4, nivel_saldo=$5, tipo_anexo=$6, moneda_ref=$7, cta_cargo=$8, cta_abono=$9,
-		imputable=$10, requiere_cc=$11, requiere_venc=$12, activo=$13 WHERE empresa_id=$1 AND codigo=$2`
+		imputable=$10, requiere_cc=$11, requiere_venc=$12, activo=$13, destino_cc=$14 WHERE empresa_id=$1 AND codigo=$2`
 	if nueva {
 		sql = `INSERT INTO cuentas (empresa_id, codigo, descripcion, tipo_cuenta, nivel_saldo, tipo_anexo, moneda_ref, cta_cargo, cta_abono,
-			imputable, requiere_cc, requiere_venc, activo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`
+			imputable, requiere_cc, requiere_venc, activo, destino_cc) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`
 	}
 	if _, err := s.pool.Exec(r.Context(), sql, se.EmpresaID, c.Codigo, c.Descripcion, c.TipoCuenta, c.NivelSaldo, c.TipoAnexo, c.MonedaRef,
-		c.CtaCargo, c.CtaAbono, c.Imputable, c.RequiereCC, c.RequiereVenc, c.Activo); err != nil {
+		c.CtaCargo, c.CtaAbono, c.Imputable, c.RequiereCC, c.RequiereVenc, c.Activo, c.DestinoCC); err != nil {
 		if strings.Contains(err.Error(), "duplicate key") {
 			s.renderCuentaForm(w, r, c, nueva, []string{"la cuenta " + c.Codigo + " ya existe"})
 			return

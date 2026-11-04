@@ -29,6 +29,9 @@
   <label>Tasa tributaria anual (%) <input name="tasa_tributaria" value="{{$c.TasaTributaria}}" inputmode="decimal" class="num"></label>
   <label class="wide">Clase tributaria (art. 22 RLIR) <select name="clase_tributaria"><option value="">— (intangibles o sin tope)</option>
     {{range $d.Clases}}<option value="{{.Codigo}}" {{if eq .Codigo $c.ClaseTributaria}}selected{{end}}>{{.Descripcion}} · hasta {{amt0 .TasaMaxima}} %</option>{{end}}</select></label>
+  <label>Costo neto de bajas por venta (65) <input name="cta_baja_venta" value="{{$c.CtaBajaVenta}}" inputmode="numeric"
+    placeholder="la de la empresa" title="Vacía: la de Configuración"></label>
+  <label>Bajas por castigo <input name="cta_baja_castigo" value="{{$c.CtaBajaCastigo}}" inputmode="numeric" placeholder="la de la empresa"></label>
   <label class="check"><input type="checkbox" name="activo" {{if $c.Activo}}checked{{end}}> Activa</label>
   <div class="actions wide"><button class="primary">Guardar</button>{{if $c.ID}} <a href="/activos/categorias">Nueva</a>{{end}}</div>
 </form>

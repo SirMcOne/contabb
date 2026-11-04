@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$g := .Data}}
+<div class="titlebar">
+  <h1>Estado de gastos de depreciación · {{mes $g.Desde}} a {{mes $g.Hasta}} {{$g.Anio}}</h1>
+  <div class="actions-inline no-print">
+    <a class="button" href="/activos/reportes/gastos?desde={{$g.Desde}}&hasta={{$g.Hasta}}&formato=csv">Excel (CSV)</a>
+    <button type="button" data-print>Imprimir</button>
+  </div>
+</div>
+<form class="filters no-print" method="get">
+  <label>Desde <select name="desde">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $g.Desde}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <label>Hasta <select name="hasta">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $g.Hasta}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <button>Ver</button>
+</form>
+<p class="muted">Gasto de depreciación y amortización contabilizado (libro NIIF), según el reparto entre centros de costo de cada mes calculado. Cada
+  centro suma lo propio y lo de sus centros hijos.</p>
+
+<h2>Por centro de costo</h2>
+<div class="table-wrap">
+<table class="grid report">
+  <thead><tr><th>Centro de costo</th><th>Cuenta</th><th class="num">Importe</th><th class="num">Total del centro</th></tr></thead>
+  <tbody>
+  {{range $g.Centros}}<tr class="{{if eq .Nivel 1}}title{{else}}subtotal{{end}}">
+    <td class="nivel-{{.Nivel}}">{{if .Centro}}<span class="code">{{.Centro}}</span> · {{end}}{{.Descripcion}}</td>
+    <td></td><td></td><td class="num">{{amt0 .Total}}</td></tr>
+    {{$n := .Nivel}}{{range .Cuentas}}<tr><td></td><td><span class="code">{{.Cuenta}}</span> {{.Descripcion}}</td><td class="num">{{amt .Importe}}</td><td></td></tr>{{end}}
+  {{else}}<tr><td colspan="4" class="empty">No hay depreciación calculada en el rango.</td></tr>{{end}}
+  </tbody>
+  {{if $g.Centros}}<tfoot><tr class="title"><td colspan="3">Total</td><td class="num">{{amt0 $g.Total}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+
+<div class="cols">
+<section>
+<h2>Por cuenta</h2>
+<table class="grid narrow">
+  <tbody>{{range $g.Cuentas}}<tr><td class="code">{{.Cuenta}}</td><td>{{.Descripcion}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}</tbody>
+  {{if $g.Cuentas}}<tfoot><tr class="title"><td colspan="2">Total</td><td class="num">{{amt0 $g.Total}}</td></tr></tfoot>{{end}}
+</table>
+</section>
+<section>
+<h2>Por categoría</h2>
+<table class="grid narrow">
+  <tbody>{{range $g.Categorias}}<tr><td>{{.Descripcion}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}</tbody>
+  {{if $g.Categorias}}<tfoot><tr class="title"><td>Total</td><td class="num">{{amt0 $g.Total}}</td></tr></tfoot>{{end}}
+</table>
+</section>
+</div>
+{{end}}

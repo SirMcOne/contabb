@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$c := .Data.Cfg}}
+<div class="titlebar">
+  <h1>Configuración de letras de cambio</h1>
+</div>
+<form method="post" action="/letras/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Subdiario de los asientos <select name="subdiario"><option value="">—</option>
+    {{range .Data.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Tipo de documento de la letra <select name="tipo_documento">
+    {{range .Data.Documentos}}<option value="{{.Clave}}" {{if eq .Clave $c.TipoDocumento}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Tasa moratoria anual (%) <input name="tasa_moratoria" value="{{if $c.TasaMoratoria}}{{$c.TasaMoratoria}}{{end}}" inputmode="decimal" class="num"
+    title="Tasa efectiva anual para sugerir el interés moratorio al cobrar o pagar una letra vencida"></label>
+  <h2 class="wide">Letras por cobrar</h2>
+  <label>En cartera (123) <input name="cta_cartera" value="{{$c.CtaCartera}}" inputmode="numeric" placeholder="123101"></label>
+  <label>En cobranza (opcional) <input name="cta_cobranza" value="{{$c.CtaCobranza}}" inputmode="numeric" placeholder="123211"></label>
+  <label>En descuento (opcional) <input name="cta_descuento" value="{{$c.CtaDescuento}}" inputmode="numeric" placeholder="123311"></label>
+  <label>Obligación con el banco por letras descontadas <input name="cta_financiamiento" value="{{$c.CtaFinanciamiento}}" inputmode="numeric" placeholder="451101"></label>
+  <label>Intereses diferidos (49) <input name="cta_int_dif_cobrar" value="{{$c.CtaIntDifCobrar}}" inputmode="numeric" placeholder="493101"></label>
+  <label>Ingreso por intereses (77) <input name="cta_ingreso_interes" value="{{$c.CtaIngresoInteres}}" inputmode="numeric" placeholder="772201"></label>
+  <h2 class="wide">Letras por pagar</h2>
+  <label>Letras por pagar (423) <input name="cta_pagar" value="{{$c.CtaPagar}}" inputmode="numeric" placeholder="423101"></label>
+  <label>Intereses diferidos (37) <input name="cta_int_dif_pagar" value="{{$c.CtaIntDifPagar}}" inputmode="numeric" placeholder="373101"></label>
+  <label>Gasto por intereses (67) <input name="cta_gasto_interes" value="{{$c.CtaGastoInteres}}" inputmode="numeric" placeholder="673111"
+    title="También para el interés de los descuentos bancarios"></label>
+  {{if .S.Puede "letras"}}<div class="actions wide"><button class="primary">Guardar configuración</button></div>{{end}}
+</form>
+<p class="muted">Si no se indica la cuenta de cobranza o de descuento, la letra sigue en la cuenta anterior y solo cambia su estado. Las letras se
+  registran en soles; las cuentas que se controlan por documento reciben el tipo de documento de la letra, su número y su vencimiento.</p>
+{{end}}

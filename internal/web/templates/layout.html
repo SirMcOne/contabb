@@ -48,7 +48,7 @@
     <a href="/productos" {{if eq $a "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
     {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq $a "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>
-  <details class="grupo" data-grupo="activos" {{if or (eq $a "activos") (eq $a "activos-inm") (eq $a "activos-dep") (eq $a "activos-movimiento") (eq $a "activos-rollforward") (eq $a "activos-nic12") (eq $a "activos-cat")}}open{{end}}>
+  <details class="grupo" data-grupo="activos" {{if or (eq $a "activos") (eq $a "activos-inm") (eq $a "activos-dep") (eq $a "activos-movimiento") (eq $a "activos-rollforward") (eq $a "activos-nic12") (eq $a "activos-gastos") (eq $a "activos-cat")}}open{{end}}>
     <summary>Activos fijos</summary>
     <a href="/activos" {{if eq $a "activos"}}aria-current="page"{{end}}>Registro de activos</a>
     <a href="/activos/inmuebles" {{if eq $a "activos-inm"}}aria-current="page"{{end}}>Inmuebles y unidades</a>
@@ -56,7 +56,16 @@
     <a href="/activos/reportes/movimiento" {{if eq $a "activos-movimiento"}}aria-current="page"{{end}}>Movimiento y PLE 7.1</a>
     <a href="/activos/reportes/rollforward" {{if eq $a "activos-rollforward"}}aria-current="page"{{end}}>Cuadro de movimiento</a>
     <a href="/activos/reportes/nic12" {{if eq $a "activos-nic12"}}aria-current="page"{{end}}>Diferencias NIC 12</a>
+    <a href="/activos/reportes/gastos" {{if eq $a "activos-gastos"}}aria-current="page"{{end}}>Gastos de depreciación</a>
     <a href="/activos/categorias" {{if eq $a "activos-cat"}}aria-current="page"{{end}}>Categorías</a>
+  </details>
+  <details class="grupo" data-grupo="letras" {{if or (eq $a "letras-cobrar") (eq $a "letras-pagar") (eq $a "letras-devengo") (eq $a "letras-reportes") (eq $a "letras-config")}}open{{end}}>
+    <summary>Letras de cambio</summary>
+    <a href="/letras?tipo=cobrar" {{if eq $a "letras-cobrar"}}aria-current="page"{{end}}>Letras por cobrar</a>
+    <a href="/letras?tipo=pagar" {{if eq $a "letras-pagar"}}aria-current="page"{{end}}>Letras por pagar</a>
+    <a href="/letras/devengo" {{if eq $a "letras-devengo"}}aria-current="page"{{end}}>Devengo de intereses</a>
+    <a href="/letras/reportes/antiguedad" {{if eq $a "letras-reportes"}}aria-current="page"{{end}}>Reportes</a>
+    <a href="/letras/config" {{if eq $a "letras-config"}}aria-current="page"{{end}}>Configuración</a>
   </details>{{end}}
   <details class="grupo" data-grupo="reportes" {{if or (eq $a "diario") (eq $a "mayor") (eq $a "balance") (eq $a "ia")}}open{{end}}>
     <summary>Libros y reportes</summary>
@@ -65,11 +74,12 @@
     <a href="/reportes/balance" {{if eq $a "balance"}}aria-current="page"{{end}}>Balance de comprobación</a>
     {{if and .IA (.S.Puede "ia")}}<a href="/ia" {{if eq $a "ia"}}aria-current="page"{{end}}>Consultar con IA</a>{{end}}
   </details>
-  <details class="grupo" data-grupo="maestros" {{if or (eq $a "cuentas") (eq $a "anexos") (eq $a "tablas") (eq $a "empresa")}}open{{end}}>
+  <details class="grupo" data-grupo="maestros" {{if or (eq $a "cuentas") (eq $a "anexos") (eq $a "tablas") (eq $a "centros") (eq $a "empresa")}}open{{end}}>
     <summary>Base de datos</summary>
     <a href="/cuentas" {{if eq $a "cuentas"}}aria-current="page"{{end}}>Plan de cuentas</a>
     <a href="/anexos" {{if eq $a "anexos"}}aria-current="page"{{end}}>Anexos</a>
     <a href="/tablas" {{if eq $a "tablas"}}aria-current="page"{{end}}>Tablas generales</a>
+    <a href="/centros-costo" {{if eq $a "centros"}}aria-current="page"{{end}}>Centros de costo</a>
     {{if .S.Puede "empresa"}}<a href="/empresa" {{if eq $a "empresa"}}aria-current="page"{{end}}>Empresa</a>{{end}}
   </details>
   {{if .S.IsAdmin}}<details class="grupo" data-grupo="licencia" {{if or (eq $a "empresas") (eq $a "usuarios")}}open{{end}}>

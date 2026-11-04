@@ -111,6 +111,7 @@ type Voucher struct {
 type account struct {
 	codigo, descripcion, tipoAnexo, nivelSaldo, ctaCargo, ctaAbono string
 	imputable, requiereCC, requiereVenc, activo                    bool
+	destinoCC                                                      bool // its class 9 destination follows the line's cost center
 }
 
 // RateFor returns the rate for a date: the exact day or the latest earlier
@@ -288,6 +289,10 @@ func (s *Service) buildLines(ctx context.Context, tx pgx.Tx, empresa int, in Vou
 	if err != nil {
 		return nil, nil, err
 	}
+	destinos, err := loadDestinos(ctx, tx, empresa)
+	if err != nil {
+		return nil, nil, err
+	}
 	// automatic accounts may not be referenced directly; load them too
 	auto := map[string]bool{}
 	for _, a := range accounts {
@@ -297,6 +302,9 @@ func (s *Service) buildLines(ctx context.Context, tx pgx.Tx, empresa int, in Vou
 		if a.ctaAbono != "" {
 			auto[a.ctaAbono] = true
 		}
+	}
+	for _, d := range destinos {
+		auto[d.cargo], auto[d.abono] = true, true
 	}
 	if len(auto) > 0 {
 		more, err := loadAccounts(ctx, tx, empresa, auto)
@@ -379,18 +387,26 @@ func (s *Service) buildLines(ctx context.Context, tx pgx.Tx, empresa int, in Vou
 		convert(&l, in.Moneda, in.TipoCambio)
 		out = append(out, l)
 
-		if a.ctaCargo != "" && a.ctaAbono != "" {
-			_, okC := accounts[a.ctaCargo]
-			_, okA := accounts[a.ctaAbono]
+		// class 9 destination, in cascade: the line's cost center (or its
+		// nearest parent) when the account follows it, else the account's own
+		cargo, abono := a.ctaCargo, a.ctaAbono
+		if a.destinoCC && li.CentroCosto != "" {
+			if d, ok := destinoDe(destinos, li.CentroCosto); ok {
+				cargo, abono = d.cargo, d.abono
+			}
+		}
+		if cargo != "" && abono != "" {
+			_, okC := accounts[cargo]
+			_, okA := accounts[abono]
 			if !okC || !okA {
-				errs = append(errs, fmt.Sprintf("línea %d: las cuentas automáticas %s/%s de %s no existen", n, a.ctaCargo, a.ctaAbono, li.Cuenta))
+				errs = append(errs, fmt.Sprintf("línea %d: las cuentas automáticas %s/%s de %s no existen", n, cargo, abono, li.Cuenta))
 				continue
 			}
 			first, second := "D", "H"
 			if li.DH == "H" {
 				first, second = "H", "D"
 			}
-			for _, pair := range [][2]string{{a.ctaCargo, first}, {a.ctaAbono, second}} {
+			for _, pair := range [][2]string{{cargo, first}, {abono, second}} {
 				al := l
 				al.Cuenta, al.DH, al.Automatica = pair[0], pair[1], true
 				al.AnexoCodigo, al.AnexoTipo, al.TipoDoc, al.NumDoc = "", "", "", ""
@@ -489,7 +505,7 @@ func loadAccounts(ctx context.Context, tx pgx.Tx, empresa int, codes map[string]
 		list = append(list, c)
 	}
 	rows, err := tx.Query(ctx, `SELECT codigo, descripcion, tipo_anexo, nivel_saldo, cta_cargo, cta_abono, imputable, requiere_cc,
-		requiere_venc, activo FROM cuentas WHERE empresa_id=$1 AND codigo = ANY($2)`, empresa, list)
+		requiere_venc, activo, destino_cc FROM cuentas WHERE empresa_id=$1 AND codigo = ANY($2)`, empresa, list)
 	if err != nil {
 		return nil, err
 	}
@@ -498,7 +514,7 @@ func loadAccounts(ctx context.Context, tx pgx.Tx, empresa int, codes map[string]
 	for rows.Next() {
 		var a account
 		if err := rows.Scan(&a.codigo, &a.descripcion, &a.tipoAnexo, &a.nivelSaldo, &a.ctaCargo, &a.ctaAbono, &a.imputable,
-			&a.requiereCC, &a.requiereVenc, &a.activo); err != nil {
+			&a.requiereCC, &a.requiereVenc, &a.activo, &a.destinoCC); err != nil {
 			return nil, err
 		}
 		out[a.codigo] = a

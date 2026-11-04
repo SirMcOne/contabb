@@ -23,6 +23,9 @@
   <label class="check"><input type="checkbox" name="requiere_cc" {{if $c.RequiereCC}}checked{{end}}> Exige centro de costo</label>
   <label class="check"><input type="checkbox" name="requiere_venc" {{if $c.RequiereVenc}}checked{{end}}> Exige fecha de vencimiento</label>
   <label class="check"><input type="checkbox" name="activo" {{if $c.Activo}}checked{{end}}> Vigente</label>
+  <label class="check wide"><input type="checkbox" name="destino_cc" {{if $c.DestinoCC}}checked{{end}}> Amarre por centro de costo:
+    el destino (clase 9) sale del centro de costo de la línea cuando este tiene uno; si no, de las cuentas automáticas de arriba.
+    Corresponde a los gastos por naturaleza que se trasladan a destino (62 a 66, 68), no a los financieros (67).</label>
   <p class="muted wide">El tipo «X · Títulos» marca la cuenta como no imputable.</p>
   <div class="actions wide"><button class="primary">Guardar</button> <a href="/cuentas">Cancelar</a></div>
 </form>
