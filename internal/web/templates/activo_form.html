@@ -1,0 +1,129 @@
+{{define "content"}}
+{{$d := .Data}}{{$a := $d.A}}{{$puede := .S.Puede "activos"}}
+<div class="titlebar">
+  <h1>{{if $a.ID}}{{$a.Codigo}} · {{$a.Descripcion}}{{else}}Nuevo activo fijo{{end}}
+    {{if $a.Baja}}<span class="estado estado-anulado">{{$a.Baja.Tipo}} {{fecha $a.Baja.Fecha}}</span>{{end}}</h1>
+  <a class="button" href="/activos">Volver al registro</a>
+</div>
+{{if not $a.ID}}
+<form class="filters" method="get" action="/activos/nuevo">
+  <label>Categoría <select name="categoria" data-autosubmit required>
+    <option value="">Elija la categoría</option>
+    {{range $d.Categorias}}{{if .Activo}}<option value="{{.ID}}" {{if eq .ID $a.CategoriaID}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}{{end}}
+  </select></label>
+  <noscript><button>Elegir</button></noscript>
+  {{if not $d.Categorias}}<a href="/activos/categorias">Cree primero una categoría</a>{{end}}
+</form>
+{{end}}
+{{if $a.ID}}
+<dl class="facts">
+  <div><dt>Costo histórico</dt><dd class="num">{{prec0 $a.Costo}}</dd></div>
+  <div><dt>Depreciación acumulada NIIF</dt><dd class="num">{{prec0 $a.AcumNIIF}}</dd></div>
+  <div><dt>Valor neto en libros</dt><dd class="num">{{prec0 $a.Neto}}</dd></div>
+  <div><dt>Depreciación acumulada tributaria</dt><dd class="num">{{prec0 $a.AcumTrib}}</dd></div>
+  {{if $a.Comprobante}}<div><dt>Asiento de adquisición</dt><dd><a href="/comprobantes/{{$a.ComprobanteID}}">{{$a.Comprobante}}</a></dd></div>{{end}}
+</dl>
+{{end}}
+{{if $a.CategoriaID}}
+<form method="post" action="/activos" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$a.ID}}">
+  {{if or $a.Calculado $a.Baja}}<p class="muted">El activo ya tiene depreciación calculada{{if $a.Baja}} o fue dado de baja{{end}}: solo se pueden cambiar los datos descriptivos (descripción, marca, modelo, serie, ubicación, estado, catálogo).</p>{{end}}
+  <div class="form-grid">
+    <label>Categoría <select name="categoria">{{range $d.Categorias}}<option value="{{.ID}}" {{if eq .ID $a.CategoriaID}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Código <input name="codigo" value="{{$a.Codigo}}" maxlength="24" required></label>
+    <label class="wide">Descripción <input name="descripcion" value="{{$a.Descripcion}}" maxlength="200" required></label>
+    <label>Marca <input name="marca" value="{{$a.Marca}}" maxlength="20"></label>
+    <label>Modelo <input name="modelo" value="{{$a.Modelo}}" maxlength="20"></label>
+    <label>Serie o placa <input name="serie" value="{{$a.Serie}}" maxlength="30"></label>
+    <label>Ubicación <input name="ubicacion" value="{{$a.Ubicacion}}" maxlength="80"></label>
+    <label>Centro de costo <select name="centro_costo"><option value="">—</option>
+      {{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $a.CentroCosto}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Estado <select name="estado">{{range $d.Estados}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $a.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
+    <label>Catálogo de existencias <select name="catalogo">
+      <option value="">Sin código (código propio)</option>
+      <option value="1" {{if eq $a.Catalogo "1"}}selected{{end}}>UNSPSC</option>
+      <option value="3" {{if eq $a.Catalogo "3"}}selected{{end}}>GTIN</option></select></label>
+    <label>Código UNSPSC o GTIN <input name="codigo_existencia" value="{{$a.CodigoExistencia}}" maxlength="128" inputmode="numeric"
+      title="Obligatorio en el PLE 7.1 si el comprobante de compra lo consignó"></label>
+  </div>
+  <h2>Contabilidad</h2>
+  <div class="form-grid">
+    <label>Cuenta del activo <input name="cta_activo" value="{{$a.CtaActivo}}" inputmode="numeric" placeholder="la de la categoría"></label>
+    <label>Depreciación acumulada (39) <input name="cta_depreciacion" value="{{$a.CtaDepreciacion}}" inputmode="numeric" placeholder="la de la categoría"></label>
+    <label>Gasto (68) <input name="cta_gasto" value="{{$a.CtaGasto}}" inputmode="numeric" placeholder="la de la categoría"></label>
+    <label>Fecha de adquisición <input type="date" name="fecha_adquisicion" value="{{iso $a.FechaAdquisicion}}" required></label>
+    <label>Inicio de uso <input type="date" name="fecha_inicio_uso" value="{{iso $a.FechaInicioUso}}" required
+      title="La depreciación empieza el mes en que el bien se usa"></label>
+    <label>Asiento de adquisición <input name="comprobante" value="{{$a.Comprobante}}" placeholder="subdiario-número"
+      title="Se usa como CUO en el PLE 7.1; es del año de adquisición"></label>
+    <label>Costo histórico <input name="costo" value="{{if $a.Costo}}{{$a.Costo}}{{end}}" inputmode="decimal" class="num" required></label>
+    <label>Valor residual (NIIF) <input name="valor_residual" value="{{if $a.ValorResidual}}{{$a.ValorResidual}}{{end}}" inputmode="decimal" class="num"></label>
+  </div>
+  <h2>Libros</h2>
+  <div class="form-grid">
+    {{if eq $a.Naturaleza "intangible"}}
+    <label class="check wide"><input type="checkbox" name="vida_indefinida" {{if $a.VidaIndefinida}}checked{{end}}>
+      Vida útil indefinida (NIC 38: no se amortiza, solo prueba de deterioro; tampoco se amortiza tributariamente)</label>
+    {{end}}
+    <label>Vida útil NIIF (meses) <input type="number" name="vida_util_meses" value="{{$a.VidaUtilMeses}}" min="0" max="1200"
+      title="0: no se deprecia (por ejemplo, terrenos)"></label>
+    {{if eq $a.Naturaleza "intangible"}}
+    <label class="wide">Tratamiento tributario (art. 44 g LIR) <select name="opcion_tributaria">
+      <option value="lineal" {{if eq $a.OpcionTributaria "lineal"}}selected{{end}}>Amortización lineal hasta en 10 años (tasa de 10 % a 100 %)</option>
+      <option value="unico" {{if eq $a.OpcionTributaria "unico"}}selected{{end}}>Deducción del 100 % en un solo ejercicio</option></select></label>
+    {{end}}
+    <label>Tasa tributaria anual (%) <input name="tasa_tributaria" value="{{$a.TasaTributaria}}" inputmode="decimal" class="num"
+      {{if $a.ClaseTributaria}}title="Clase de la categoría: {{$a.ClaseTributaria}}"{{end}}></label>
+    <label>Dep. acumulada inicial NIIF <input name="dep_inicial_niif" value="{{if $a.DepInicialNIIF}}{{$a.DepInicialNIIF}}{{end}}" inputmode="decimal" class="num"
+      title="Depreciación anterior al primer mes calculado en contabb"></label>
+    <label>Dep. acumulada inicial tributaria <input name="dep_inicial_trib" value="{{if $a.DepInicialTrib}}{{$a.DepInicialTrib}}{{end}}" inputmode="decimal" class="num"></label>
+  </div>
+  {{if $puede}}<div class="actions"><button class="primary">Guardar</button></div>{{end}}
+</form>
+{{end}}
+
+{{if $a.ID}}
+<h2>Depreciación por mes</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Periodo</th><th class="num">Cargo NIIF</th><th class="num">Acumulada NIIF</th><th class="num">Cargo tributario</th><th class="num">Acumulada tributaria</th></tr></thead>
+  <tbody>
+  {{if or $a.DepInicialNIIF $a.DepInicialTrib}}<tr><td>Saldo inicial</td><td></td><td class="num">{{prec0 $a.DepInicialNIIF}}</td><td></td><td class="num">{{prec0 $a.DepInicialTrib}}</td></tr>{{end}}
+  {{range $d.Historial}}<tr><td>{{mes .Mes}} {{.Anio}}</td><td class="num">{{prec .CargoNIIF}}</td><td class="num">{{prec0 .AcumNIIF}}</td>
+    <td class="num">{{prec .CargoTrib}}</td><td class="num">{{prec0 .AcumTrib}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Aún no se calculó la depreciación de este activo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Baja</h2>
+{{if $a.Baja}}{{$b := $a.Baja}}
+<dl class="facts">
+  <div><dt>Fecha y motivo</dt><dd>{{fecha $b.Fecha}} · {{if eq $b.Tipo "venta"}}venta{{else}}castigo{{end}}</dd></div>
+  <div><dt>Costo retirado</dt><dd class="num">{{prec0 $b.Costo}}</dd></div>
+  <div><dt>Depreciación retirada</dt><dd class="num">{{prec0 $b.DepNIIF}}</dd></div>
+  <div><dt>Costo neto (65)</dt><dd class="num">{{prec0 $b.CostoNeto}}</dd></div>
+  {{if eq $b.Tipo "venta"}}<div><dt>Precio de venta (75)</dt><dd class="num">{{amt0 $b.PrecioVenta}}</dd></div>{{end}}
+  <div><dt>Resultado</dt><dd class="num">{{prec0 $b.Resultado}}</dd></div>
+  <div><dt>Costo computable tributario</dt><dd class="num">{{prec0 $b.CostoNetoTributario}}</dd></div>
+  {{if $b.ComprobanteID}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{$b.ComprobanteID}}">Ver asiento</a></dd></div>{{end}}
+</dl>
+{{if $puede}}<form method="post" action="/activos/{{$a.ID}}/anular-baja" class="inline" data-confirm="¿Anular la baja? Se anula su asiento y el activo vuelve a depreciarse.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular la baja</button></form>{{end}}
+{{else if $puede}}
+<form method="post" action="/activos/{{$a.ID}}/baja" class="inline-form" data-confirm="¿Dar de baja el activo? Se genera el asiento que retira su costo y su depreciación.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" required></label>
+  <label>Motivo <select name="tipo"><option value="venta">Venta</option><option value="castigo">Castigo o retiro sin venta</option></select></label>
+  <label>Precio de venta sin IGV <input name="precio_venta" inputmode="decimal" class="num"></label>
+  <label>Glosa <input name="glosa" maxlength="60"></label>
+  <button>Dar de baja</button>
+</form>
+<p class="muted">El activo deja de depreciarse el mes de la baja; calcule antes la depreciación del mes anterior. El asiento abona la cuenta del activo,
+  carga la depreciación acumulada y el costo neto (cuentas en Categorías → Configuración). La venta se factura aparte (ingreso en la 75).</p>
+{{if not $a.Calculado}}<form method="post" action="/activos/{{$a.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el activo {{$a.Codigo}}?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar el activo</button></form>{{end}}
+{{else}}<p class="muted">Activo en uso.</p>{{end}}
+{{end}}
+{{end}}

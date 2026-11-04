@@ -35,6 +35,14 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   secundario SOL; en pruebas usan el servidor de pruebas de NUBEFACT. La anulación se hace en SUNAT Operaciones en
   Línea y se registra en contabb. Las rutas de la API de guías siguen el manual de SUNAT y aún no se probaron con
   credenciales reales.
+- Activos fijos (Perú): registro de tangibles (33), propiedades de inversión (31) e intangibles (34) por categoría con sus
+  cuentas (activo, 39x, 68x), serie, marca, modelo, ubicación y centro de costo. Cada activo lleva dos libros: NIIF (vida
+  útil en meses, valor residual) y tributario (tasa anual con el tope del art. 22 RLIR / art. 39 LIR; intangibles al 100 %
+  en un ejercicio o lineal hasta en 10 años, sin amortización si su vida es indefinida). La depreciación se calcula mes a
+  mes con 4 decimales, nunca supera el costo menos el residual (el último cargo toma el remanente) y genera el asiento
+  68 contra 39; un mes se puede recalcular mientras sea el último. Bajas por venta o castigo con su asiento (39 y 655
+  contra la cuenta del activo). Reportes de movimiento por periodo, cuadro de movimiento (roll-forward) y diferencias
+  NIIF-tributarias (NIC 12), exportables a Excel (CSV), y el PLE 7.1 anual.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -112,6 +120,7 @@ internal/localization/pe/gre/        guías de remisión remitente: modelo y val
 internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
 internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
+internal/activos/            activos fijos: registro, depreciación en dos libros, bajas, reportes y PLE 7.1
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

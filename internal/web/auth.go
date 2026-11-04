@@ -46,6 +46,7 @@ var Permisos = []struct{ Clave, Descripcion string }{
 	{"empresa", "Datos de la empresa"},
 	{"facturar", "Emitir comprobantes electrónicos"},
 	{"facturacion", "Configurar facturación, series y productos"},
+	{"activos", "Activos fijos: registrar, calcular la depreciación y dar de baja"},
 	{"ia", "Consultar con IA (las respuestas se envían a Gemini)"},
 }
 

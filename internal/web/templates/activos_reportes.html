@@ -1,0 +1,86 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.Total}}
+<div class="titlebar">
+  <h1>{{.Title}} · {{mes $d.Desde}} a {{mes $d.Hasta}} {{.S.Anio}}</h1>
+  <div class="actions-inline no-print">
+    <a class="button" href="/activos/reportes/{{$d.Cual}}?desde={{$d.Desde}}&hasta={{$d.Hasta}}&formato=csv">Excel (CSV)</a>
+    {{if eq $d.Cual "movimiento"}}<a class="button" href="/activos/ple" title="Formato 7.1 del ejercicio {{.S.Anio}}, libro tributario">PLE 7.1</a>{{end}}
+    <button type="button" data-print>Imprimir</button>
+  </div>
+</div>
+<form class="filters no-print" method="get">
+  <label>Desde <select name="desde">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Desde}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <label>Hasta <select name="hasta">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Hasta}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <button>Ver</button>
+</form>
+
+{{if eq $d.Cual "movimiento"}}
+<div class="table-wrap">
+<table class="grid report">
+  <thead>
+    <tr><th rowspan="2">Código</th><th rowspan="2">Descripción</th><th rowspan="2">Cuenta</th><th rowspan="2">Inicio de uso</th>
+      <th class="c" colspan="4">Costo histórico</th><th class="c" colspan="4">Depreciación acumulada NIIF</th><th rowspan="2" class="num">Valor neto</th></tr>
+    <tr><th class="num">Inicial</th><th class="num">Adquisiciones</th><th class="num">Retiros</th><th class="num">Final</th>
+      <th class="num">Inicial</th><th class="num">Del periodo</th><th class="num">Retiros</th><th class="num">Final</th></tr>
+  </thead>
+  <tbody>
+  {{range $d.Movs}}{{$a := .Activo}}<tr>
+    <td class="code"><a href="/activos/{{$a.ID}}">{{$a.Codigo}}</a></td>
+    <td>{{$a.Descripcion}}{{if $a.Baja}} <span class="badge void">{{$a.Baja.Tipo}} {{fecha $a.Baja.Fecha}}</span>{{end}}</td>
+    <td class="code">{{$a.CtaActivo}}</td><td>{{fecha $a.FechaInicioUso}}</td>
+    <td class="num">{{prec .Costo.Inicial}}</td><td class="num">{{prec .Costo.Cargos}}</td><td class="num">{{prec .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Final}}</td>
+    <td class="num">{{prec .NIIF.Inicial}}</td><td class="num">{{prec .NIIF.Cargos}}</td><td class="num">{{prec .NIIF.Retiros}}</td><td class="num">{{prec0 .NIIF.Final}}</td>
+    <td class="num">{{prec0 .Neto}}</td></tr>
+  {{else}}<tr><td colspan="13" class="empty">Sin activos en el periodo.</td></tr>{{end}}
+  </tbody>
+  {{if $d.Movs}}<tfoot><tr class="title"><td colspan="4">Total</td>
+    <td class="num">{{prec0 $t.Costo.Inicial}}</td><td class="num">{{prec0 $t.Costo.Cargos}}</td><td class="num">{{prec0 $t.Costo.Retiros}}</td><td class="num">{{prec0 $t.Costo.Final}}</td>
+    <td class="num">{{prec0 $t.NIIF.Inicial}}</td><td class="num">{{prec0 $t.NIIF.Cargos}}</td><td class="num">{{prec0 $t.NIIF.Retiros}}</td><td class="num">{{prec0 $t.NIIF.Final}}</td>
+    <td class="num">{{prec0 $t.Neto}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+<p class="muted">El PLE 7.1 es anual y usa el libro tributario (depreciación según la tasa de cada activo).</p>
+{{end}}
+
+{{if eq $d.Cual "rollforward"}}
+<div class="table-wrap">
+<table class="grid report">
+  <thead>
+    <tr><th rowspan="2">Categoría</th><th rowspan="2" class="num">Activos</th><th class="c" colspan="4">Costo</th>
+      <th class="c" colspan="4">Depreciación y amortización acumulada</th><th rowspan="2" class="num">Valor neto</th></tr>
+    <tr><th class="num">Saldo inicial</th><th class="num">Adiciones</th><th class="num">Retiros</th><th class="num">Saldo final</th>
+      <th class="num">Saldo inicial</th><th class="num">Cargo del periodo</th><th class="num">Retiros</th><th class="num">Saldo final</th></tr>
+  </thead>
+  <tbody>
+  {{range $d.Filas}}<tr {{if eq .Descripcion "TOTAL"}}class="title"{{end}}><td>{{.Descripcion}}</td><td class="num">{{.Activos}}</td>
+    <td class="num">{{prec0 .Costo.Inicial}}</td><td class="num">{{prec0 .Costo.Cargos}}</td><td class="num">{{prec0 .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Final}}</td>
+    <td class="num">{{prec0 .NIIF.Inicial}}</td><td class="num">{{prec0 .NIIF.Cargos}}</td><td class="num">{{prec0 .NIIF.Retiros}}</td><td class="num">{{prec0 .NIIF.Final}}</td>
+    <td class="num">{{prec0 .Neto}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{if eq $d.Cual "nic12"}}{{$x := $d.TotalDif}}
+<div class="table-wrap">
+<table class="grid report">
+  <thead><tr><th>Código</th><th>Descripción</th><th class="num">Dep. NIIF del periodo</th><th class="num">Dep. tributaria del periodo</th>
+    <th class="num">Valor en libros</th><th class="num">Base tributaria</th><th class="num">Diferencia temporaria</th>
+    <th class="num">Adición</th><th class="num">Deducción</th><th class="num">Impuesto diferido</th></tr></thead>
+  <tbody>
+  {{range $d.Difs}}<tr><td class="code"><a href="/activos/{{.Activo.ID}}">{{.Activo.Codigo}}</a></td><td>{{.Activo.Descripcion}}</td>
+    <td class="num">{{prec .NIIF.Cargos}}</td><td class="num">{{prec .Trib.Cargos}}</td>
+    <td class="num">{{prec0 .LibrosNIIF}}</td><td class="num">{{prec0 .BaseTributaria}}</td>
+    <td class="num {{if neg .Temporaria.Cents}}credit{{end}}">{{prec .Temporaria}}</td>
+    <td class="num">{{prec .Adicion}}</td><td class="num">{{prec .Deduccion}}</td><td class="num {{if neg .ImpuestoDiferido.Cents}}credit{{end}}">{{prec .ImpuestoDiferido}}</td></tr>
+  {{else}}<tr><td colspan="10" class="empty">Sin activos en el periodo.</td></tr>{{end}}
+  </tbody>
+  {{if $d.Difs}}<tfoot><tr class="title"><td colspan="4">Total</td><td class="num">{{prec0 $x.LibrosNIIF}}</td><td class="num">{{prec0 $x.BaseTributaria}}</td>
+    <td class="num">{{prec0 $x.Temporaria}}</td><td class="num">{{prec0 $x.Adicion}}</td><td class="num">{{prec0 $x.Deduccion}}</td><td class="num">{{prec0 $x.ImpuestoDiferido}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+<p class="muted">Diferencia temporaria = valor en libros − base tributaria. Positiva: diferencia imponible (pasivo por impuesto diferido); negativa:
+  diferencia deducible (activo por impuesto diferido), a la tasa del 29.5 %. La adición o deducción del periodo es la depreciación NIIF menos la
+  tributaria, más la reversión de la diferencia en el costo neto de los activos dados de baja.</p>
+{{end}}
+{{end}}

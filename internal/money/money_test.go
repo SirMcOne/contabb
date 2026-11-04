@@ -66,3 +66,27 @@ func TestScan(t *testing.T) {
 		t.Fatalf("scan bytes: %v %d", err, r)
 	}
 }
+
+func TestPrecise(t *testing.T) {
+	p, err := ParsePrecise("1,234.56785")
+	if err == nil {
+		t.Errorf("cinco decimales aceptados: %v", p)
+	}
+	p, _ = ParsePrecise("1234.5678")
+	if p.String() != "1234.5678" || p.Cents().String() != "1234.57" || p.Display() != "1,234.57" {
+		t.Errorf("Precise = %s %s %s", p, p.Cents(), p.Display())
+	}
+	if n := Precise(-12345).Cents(); n != -123 {
+		t.Errorf("Cents negativo = %d", n)
+	}
+	if PreciseFrom(Amount(150)) != 15000 {
+		t.Error("PreciseFrom")
+	}
+	// 10,000.0000 * 20% / 12 = 166.6667
+	if got := Precise(100_000_000).MulDiv(2000, 120_000); got != 1_666_667 {
+		t.Errorf("MulDiv = %s", got)
+	}
+	if got := Precise(9_000_000_000_000_000).MulDiv(1000, 1000); got != 9_000_000_000_000_000 {
+		t.Errorf("MulDiv sin desborde = %s", got)
+	}
+}
