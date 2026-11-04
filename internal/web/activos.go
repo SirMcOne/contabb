@@ -42,7 +42,7 @@ func (s *Server) activosLista(w http.ResponseWriter, r *http.Request) {
 	var costo, acum money.Precise
 	for _, a := range list {
 		if a.Baja == nil {
-			costo += a.Costo
+			costo += a.CostoVigente()
 			acum += a.AcumNIIF
 		}
 	}
@@ -68,7 +68,13 @@ func (s *Server) activoForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		a = s.act.Nuevo(r.Context(), se.EmpresaID, atoi(r.URL.Query().Get("categoria"), 0))
+		q := r.URL.Query()
+		a = s.act.Nuevo(r.Context(), se.EmpresaID, atoi(q.Get("categoria"), 0))
+		a.UnidadID, _ = strconv.ParseInt(q.Get("unidad"), 10, 64)
+		a.Componente = q.Get("componente")
+		if a.Componente == activos.Terreno {
+			a.VidaUtilMeses, a.TasaTributaria = 0, 0
+		}
 	}
 	s.renderActivoForm(w, r, a, nil)
 }
@@ -77,15 +83,18 @@ func (s *Server) renderActivoForm(w http.ResponseWriter, r *http.Request, a acti
 	se := sess(r)
 	cats, _ := s.act.Categorias(r.Context(), se.EmpresaID)
 	var hist []activos.Mes
+	var retiros []activos.Retiro
 	if a.ID != 0 {
 		hist, _ = s.act.Historial(r.Context(), se.EmpresaID, a.ID)
+		retiros, _ = s.act.Retiros(r.Context(), se.EmpresaID, a.ID)
 	}
 	title := "Nuevo activo fijo"
 	if a.ID != 0 {
 		title = a.Codigo + " · " + a.Descripcion
 	}
 	s.render(w, r, "activo_form", page{Title: title, S: se, Active: "activos", Errors: errs, Data: map[string]any{
-		"A": a, "Categorias": cats, "Historial": hist, "Estados": estadosActivo, "Centros": s.tabla(r, contab.TablaCentrosCosto), "Clases": pe.ClasesTributarias}})
+		"A": a, "Categorias": cats, "Historial": hist, "Retiros": retiros, "Estados": estadosActivo, "Centros": s.tabla(r, contab.TablaCentrosCosto),
+		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad}})
 }
 
 func leerPrecise(errs *[]string, campo, v string) money.Precise {
@@ -117,7 +126,8 @@ func (s *Server) activoGuardar(w http.ResponseWriter, r *http.Request) {
 		CtaActivo: f("cta_activo"), CtaDepreciacion: f("cta_depreciacion"), CtaGasto: f("cta_gasto"),
 		FechaAdquisicion: parseDate(f("fecha_adquisicion")), FechaInicioUso: parseDate(f("fecha_inicio_uso")),
 		VidaIndefinida: f("vida_indefinida") == "on", VidaUtilMeses: atoi(f("vida_util_meses"), 0),
-		OpcionTributaria: f("opcion_tributaria"), Comprobante: f("comprobante")}
+		OpcionTributaria: f("opcion_tributaria"), Comprobante: f("comprobante"), Componente: f("componente")}
+	a.UnidadID, _ = strconv.ParseInt(f("unidad"), 10, 64)
 	a.Costo = leerPrecise(&errs, "costo", f("costo"))
 	a.ValorResidual = leerPrecise(&errs, "valor residual", f("valor_residual"))
 	a.DepInicialNIIF = leerPrecise(&errs, "depreciación inicial NIIF", f("dep_inicial_niif"))
@@ -146,7 +156,7 @@ func (s *Server) activoGuardar(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.ID != 0 { // keep what the form cannot send back
 		if prev, err := s.act.Activo(r.Context(), se.EmpresaID, a.ID); err == nil {
-			a.Baja, a.Calculado, a.AcumNIIF, a.AcumTrib = prev.Baja, prev.Calculado, prev.AcumNIIF, prev.AcumTrib
+			a.Baja, a.Calculado, a.AcumNIIF, a.AcumTrib, a.Retirado = prev.Baja, prev.Calculado, prev.AcumNIIF, prev.AcumTrib, prev.Retirado
 		}
 	}
 	s.renderActivoForm(w, r, a, errs)
@@ -176,6 +186,20 @@ func (s *Server) activoOperacion(w http.ResponseWriter, r *http.Request) {
 		msg = fmt.Sprintf("Baja registrada: costo neto %s, resultado %s.", b.CostoNeto().Display(), b.Resultado().Display())
 	case "anular-baja":
 		err, msg = s.act.AnularBaja(r.Context(), se.EmpresaID, id), "Baja anulada y su asiento anulado."
+	case "retiro":
+		var errs []string
+		pct := leerRate(&errs, "porcentaje", r.FormValue("porcentaje"))
+		if len(errs) > 0 {
+			err = errorsDe(errs)
+			break
+		}
+		var rt activos.Retiro
+		rt, err = s.act.RetirarParcial(r.Context(), se.EmpresaID, se.UsuarioID, id, activos.Retiro{Fecha: parseDate(r.FormValue("fecha")),
+			Tipo: r.FormValue("tipo"), Porcentaje: pct, Glosa: r.FormValue("glosa")})
+		msg = fmt.Sprintf("Retiro parcial registrado: costo %s, depreciación %s.", rt.Parte.Costo.Display(), rt.Parte.DepNIIF.Display())
+	case "anular-retiro":
+		n, _ := strconv.ParseInt(r.FormValue("retiro_id"), 10, 64)
+		err, msg = s.act.AnularRetiro(r.Context(), se.EmpresaID, n), "Retiro anulado y su asiento anulado."
 	case "eliminar":
 		err, msg, volver = s.act.Eliminar(r.Context(), se.EmpresaID, id), "Activo eliminado.", "/activos"
 	default:
@@ -259,7 +283,7 @@ func (s *Server) activosConfigGuardar(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	cfg := activos.Config{Subdiario: r.FormValue("subdiario"), CtaBajaVenta: r.FormValue("cta_baja_venta"),
-		CtaBajaCastigo: r.FormValue("cta_baja_castigo")}
+		CtaBajaCastigo: r.FormValue("cta_baja_castigo"), CtaExistencias: r.FormValue("cta_existencias")}
 	if err := s.act.GuardarConfig(r.Context(), se.EmpresaID, cfg); err != nil {
 		msg, ok := msgError(err)
 		if !ok {
@@ -304,7 +328,7 @@ func (s *Server) activosDepreciacion(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, _ := s.act.Config(r.Context(), se.EmpresaID)
 	s.render(w, r, "activos_depreciacion", page{Title: "Depreciación mensual", S: se, Active: "activos-dep", Data: map[string]any{
-		"Calculos": calcs, "Lineas": lineas, "NIIF": niif, "Trib": trib, "Posteo": posteo, "Calculado": calculado, "Cfg": cfg}})
+		"Calculos": calcs, "Lineas": lineas, "SinPrevios": activos.SinMesesPrevios(lineas, se.Anio, se.Mes), "NIIF": niif, "Trib": trib, "Posteo": posteo, "Calculado": calculado, "Cfg": cfg}})
 }
 
 func (s *Server) activosCalcular(w http.ResponseWriter, r *http.Request) {
@@ -401,6 +425,9 @@ func totalMovs(movs []activos.Movimiento) activos.Movimiento {
 		t.Trib.Inicial += m.Trib.Inicial
 		t.Trib.Cargos += m.Trib.Cargos
 		t.Trib.Retiros += m.Trib.Retiros
+		t.Costo.Transferencias += m.Costo.Transferencias
+		t.NIIF.Transferencias += m.NIIF.Transferencias
+		t.Trib.Transferencias += m.Trib.Transferencias
 	}
 	return t
 }
@@ -416,9 +443,9 @@ func (s *Server) activosCSV(w http.ResponseWriter, cual string, anio, desde, has
 	switch cual {
 	case "movimiento":
 		cw.Write([]string{"Código", "Descripción", "Categoría", "Cuenta", "Serie", "Ubicación", "Centro de costo", "Adquisición",
-			"Inicio de uso", "Costo inicial", "Adquisiciones", "Retiros", "Costo final", "Dep. inicial", "Dep. del periodo",
-			"Retiro dep.", "Dep. final", "Valor neto", "Dep. trib. inicial", "Dep. trib. del periodo", "Retiro dep. trib.",
-			"Dep. trib. final", "Baja"})
+			"Inicio de uso", "Costo inicial", "Adquisiciones", "Retiros", "Transferencias", "Costo final", "Dep. inicial", "Dep. del periodo",
+			"Retiro dep.", "Transferencias dep.", "Dep. final", "Valor neto", "Dep. trib. inicial", "Dep. trib. del periodo",
+			"Retiro dep. trib.", "Transferencias dep. trib.", "Dep. trib. final", "Baja", "Unidad"})
 		for _, m := range movs {
 			a := m.Activo
 			baja := ""
@@ -427,15 +454,17 @@ func (s *Server) activosCSV(w http.ResponseWriter, cual string, anio, desde, has
 			}
 			cw.Write([]string{a.Codigo, a.Descripcion, a.Categoria, a.CtaActivo, a.Serie, a.Ubicacion, a.CentroCosto,
 				fmtDate(a.FechaAdquisicion), fmtDate(a.FechaInicioUso), c(m.Costo.Inicial), c(m.Costo.Cargos), c(m.Costo.Retiros),
-				c(m.Costo.Final()), c(m.NIIF.Inicial), c(m.NIIF.Cargos), c(m.NIIF.Retiros), c(m.NIIF.Final()), c(m.Neto()),
-				c(m.Trib.Inicial), c(m.Trib.Cargos), c(m.Trib.Retiros), c(m.Trib.Final()), baja})
+				c(m.Costo.Transferencias), c(m.Costo.Final()), c(m.NIIF.Inicial), c(m.NIIF.Cargos), c(m.NIIF.Retiros),
+				c(m.NIIF.Transferencias), c(m.NIIF.Final()), c(m.Neto()), c(m.Trib.Inicial), c(m.Trib.Cargos), c(m.Trib.Retiros),
+				c(m.Trib.Transferencias), c(m.Trib.Final()), baja, a.Unidad})
 		}
 	case "rollforward":
-		cw.Write([]string{"Categoría", "Activos", "Costo inicial", "Adiciones", "Retiros", "Costo final", "Dep. inicial",
-			"Dep. del periodo", "Retiros dep.", "Dep. final", "Valor neto"})
+		cw.Write([]string{"Categoría", "Activos", "Costo inicial", "Adiciones", "Retiros", "Transferencias", "Costo final", "Dep. inicial",
+			"Dep. del periodo", "Retiros dep.", "Transferencias dep.", "Dep. final", "Valor neto"})
 		for _, f := range activos.RollForward(movs) {
 			cw.Write([]string{f.Descripcion, strconv.Itoa(f.Activos), c(f.Costo.Inicial), c(f.Costo.Cargos), c(f.Costo.Retiros),
-				c(f.Costo.Final()), c(f.NIIF.Inicial), c(f.NIIF.Cargos), c(f.NIIF.Retiros), c(f.NIIF.Final()), c(f.Neto())})
+				c(f.Costo.Transferencias), c(f.Costo.Final()), c(f.NIIF.Inicial), c(f.NIIF.Cargos), c(f.NIIF.Retiros),
+				c(f.NIIF.Transferencias), c(f.NIIF.Final()), c(f.Neto())})
 		}
 	case "nic12":
 		cw.Write([]string{"Código", "Descripción", "Dep. NIIF del periodo", "Dep. tributaria del periodo", "Valor en libros",

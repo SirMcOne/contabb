@@ -23,9 +23,9 @@
   <tbody>
   {{range $d.Lista}}<tr {{if .Baja}}class="void"{{end}}>
     <td class="code"><a href="/activos/{{.ID}}">{{.Codigo}}</a></td>
-    <td>{{.Descripcion}}{{if .Serie}} <small class="muted">{{.Serie}}</small>{{end}}{{if .Baja}} <span class="badge void">{{.Baja.Tipo}} {{fecha .Baja.Fecha}}</span>{{end}}</td>
+    <td>{{.Descripcion}}{{if .Serie}} <small class="muted">{{.Serie}}</small>{{end}}{{if .Unidad}} <a class="muted" href="/activos/unidades/{{.UnidadID}}">unidad {{.Unidad}}</a>{{end}}{{if .Baja}} <span class="badge void">{{.Baja.Tipo}} {{fecha .Baja.Fecha}}</span>{{end}}</td>
     <td>{{.Categoria}}</td><td class="code">{{.CtaActivo}}</td><td>{{.Ubicacion}}</td><td>{{fecha .FechaInicioUso}}</td>
-    <td class="num">{{prec0 .Costo}}</td><td class="num">{{prec .AcumNIIF}}</td><td class="num">{{prec0 .Neto}}</td><td class="num">{{prec .AcumTrib}}</td>
+    <td class="num">{{prec0 .CostoVigente}}</td><td class="num">{{prec .AcumNIIF}}</td><td class="num">{{prec0 .Neto}}</td><td class="num">{{prec .AcumTrib}}</td>
   </tr>
   {{else}}<tr><td colspan="10" class="empty">No hay activos registrados.{{if not $d.Categorias}} Cree primero una categoría.{{end}}</td></tr>{{end}}
   </tbody>

@@ -205,6 +205,10 @@ func TestDepreciacionYBaja(t *testing.T) {
 		t.Error("código duplicado aceptado")
 	}
 
+	// starting in February would lose January for good
+	if _, err := s.Calcular(ctx, emp, 0, 2026, 2); err == nil || !strings.Contains(err.Error(), "AF-001 se usa desde 01/2026") {
+		t.Errorf("primer cálculo después del inicio de uso: %v", err)
+	}
 	var calcs []Calculo
 	for mes := 1; mes <= 3; mes++ {
 		c, err := s.Calcular(ctx, emp, 0, 2026, mes)
@@ -215,6 +219,18 @@ func TestDepreciacionYBaja(t *testing.T) {
 	}
 	if l := lineas(t, cs, ctx, emp, calcs[0].ComprobanteID); l["D68143"] != 43333 || l["H39136"] != 43333 {
 		t.Errorf("asiento de enero: %v", l)
+	}
+	// one credit line per asset, with its code as the document
+	if v, err := cs.Get(ctx, emp, calcs[0].ComprobanteID); err == nil {
+		var docs []string
+		for _, l := range v.Lines {
+			if l.DH == "H" && !l.Automatica {
+				docs = append(docs, l.NumDoc)
+			}
+		}
+		if strings.Join(docs, " ") != "AF-001 AF-002" {
+			t.Errorf("abonos de enero por activo: %q", docs)
+		}
 	}
 	// the voucher posts the change of the accumulated amount in cents:
 	// 333.3333 -> 666.6666 is 333.34, and the last charge (the remainder,
@@ -239,6 +255,22 @@ func TestDepreciacionYBaja(t *testing.T) {
 	lap.Costo, lap.Ubicacion = p4("1000"), "OFICINA 2"
 	if _, err := s.Guardar(ctx, emp, lap); err != nil {
 		t.Errorf("cambio descriptivo rechazado: %v", err)
+	}
+
+	// an asset registered late, used since February: April needs its
+	// earlier depreciation entered first
+	tarde := s.Nuevo(ctx, emp, cat)
+	tarde.Codigo, tarde.Descripcion = "AF-009", "IMPRESORA"
+	tarde.FechaAdquisicion, tarde.FechaInicioUso, tarde.Costo = day("2026-02-01"), day("2026-02-01"), p4("300")
+	idTarde, err := s.Guardar(ctx, emp, tarde)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Calcular(ctx, emp, 0, 2026, 4); err == nil || !strings.Contains(err.Error(), "AF-009") {
+		t.Errorf("activo registrado tarde: %v", err)
+	}
+	if err := s.Eliminar(ctx, emp, idTarde); err != nil {
+		t.Fatal(err)
 	}
 
 	// running March again rebuilds the same voucher
@@ -347,7 +379,7 @@ func TestDepreciacionYBaja(t *testing.T) {
 		t.Errorf("PLE servidor: %q", f)
 	}
 	l := strings.Split(filas[0], "|")
-	if l[15] != "1000.00" || l[29] != "83.33" || l[12] != "-" {
+	if l[15] != "1000.00" || l[29] != "83.33" || l[12] != "-" || l[1] != "04-030001" || l[2] != "M0002" {
 		t.Errorf("PLE laptop: %q", l)
 	}
 

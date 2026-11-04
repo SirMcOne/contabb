@@ -4,6 +4,8 @@
   <h1>Depreciación mensual · {{.S.Anio}}</h1>
 </div>
 {{if not $d.Cfg.Subdiario}}<p class="flash">Configure el subdiario de los asientos en <a href="/activos/categorias">Categorías → Configuración</a>.</p>{{end}}
+{{if $d.SinPrevios}}<div class="errors" role="alert"><strong>Este mes no se puede calcular todavía:</strong><ul>{{range $d.SinPrevios}}<li>{{.}}</li>{{end}}
+  <li>Calcule desde el mes en que empezaron a usarse o registre en cada activo su depreciación acumulada inicial.</li></ul></div>{{end}}
 <div class="table-wrap">
 <table class="grid narrow">
   <thead><tr><th>Mes</th><th class="num">Activos</th><th class="num">Depreciación NIIF</th><th class="num">Depreciación tributaria</th><th>Asiento</th><th>Calculado</th></tr></thead>

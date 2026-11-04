@@ -18,6 +18,9 @@
 {{if $a.ID}}
 <dl class="facts">
   <div><dt>Costo histórico</dt><dd class="num">{{prec0 $a.Costo}}</dd></div>
+  {{if $a.Retirado.Costo}}<div><dt>Costo vigente (tras retiros parciales)</dt><dd class="num">{{prec0 $a.CostoVigente}}</dd></div>{{end}}
+  {{if $a.Unidad}}<div><dt>Unidad inmobiliaria</dt><dd><a href="/activos/unidades/{{$a.UnidadID}}">{{$a.Unidad}}</a> · {{$a.Componente}}</dd></div>{{end}}
+  {{if not $a.Transferido.IsZero}}<div><dt>Alta por reclasificación</dt><dd>{{fecha $a.Transferido}}</dd></div>{{end}}
   <div><dt>Depreciación acumulada NIIF</dt><dd class="num">{{prec0 $a.AcumNIIF}}</dd></div>
   <div><dt>Valor neto en libros</dt><dd class="num">{{prec0 $a.Neto}}</dd></div>
   <div><dt>Depreciación acumulada tributaria</dt><dd class="num">{{prec0 $a.AcumTrib}}</dd></div>
@@ -46,6 +49,12 @@
       <option value="3" {{if eq $a.Catalogo "3"}}selected{{end}}>GTIN</option></select></label>
     <label>Código UNSPSC o GTIN <input name="codigo_existencia" value="{{$a.CodigoExistencia}}" maxlength="128" inputmode="numeric"
       title="Obligatorio en el PLE 7.1 si el comprobante de compra lo consignó"></label>
+    {{if $d.Unidades}}
+    <label>Unidad inmobiliaria <select name="unidad"><option value="0">— (no es parte de una unidad)</option>
+      {{range $d.Unidades}}<option value="{{.ID}}" {{if eq .ID $a.UnidadID}}selected{{end}}>{{.Inmueble}} · {{.Numero}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Componente de la unidad <select name="componente"><option value="">—</option>
+      {{range $d.Componentes}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $a.Componente}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
+    {{end}}
   </div>
   <h2>Contabilidad</h2>
   <div class="form-grid">
@@ -97,10 +106,38 @@
 </table>
 </div>
 
+<h2>Retiros parciales</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Fecha</th><th>Motivo</th><th class="num">Porcentaje</th><th class="num">Costo</th><th class="num">Dep. NIIF</th>
+    <th class="num">Costo neto</th><th class="num">Dep. tributaria</th><th>Asiento</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Retiros}}<tr><td>{{fecha .Fecha}}</td><td>{{.Tipo}}{{if .VentaID}} · venta de unidad{{end}}{{if .AreaID}} · retiro de área{{end}}</td>
+    <td class="num">{{rate .Porcentaje}} %</td><td class="num">{{prec0 .Parte.Costo}}</td><td class="num">{{prec0 .Parte.DepNIIF}}</td>
+    <td class="num">{{prec0 .CostoNeto}}</td><td class="num">{{prec0 .Parte.DepTrib}}</td>
+    <td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{end}}</td>
+    <td>{{if and $puede (not .VentaID) (not .AreaID)}}<form method="post" action="/activos/{{$a.ID}}/anular-retiro" class="inline" data-confirm="¿Anular el retiro parcial?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="retiro_id" value="{{.ID}}"><button class="link">Anular</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="9" class="empty">Sin retiros parciales.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if and $puede (not $a.Baja)}}
+<form method="post" action="/activos/{{$a.ID}}/retiro" class="inline-form" data-confirm="¿Retirar ese porcentaje del activo? Se genera su asiento.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" required></label>
+  <label>Motivo <select name="tipo"><option value="venta">Venta</option><option value="castigo">Castigo o retiro sin venta</option></select></label>
+  <label>Porcentaje del saldo <input name="porcentaje" inputmode="decimal" class="num" required placeholder="25"></label>
+  <label>Glosa <input name="glosa" maxlength="60"></label>
+  <button>Retirar una parte</button>
+</form>
+<p class="muted">Retira esa fracción del costo, del valor residual y de la depreciación acumulada en ambos libros; el resto sigue depreciándose.</p>
+{{end}}
+
 <h2>Baja</h2>
 {{if $a.Baja}}{{$b := $a.Baja}}
 <dl class="facts">
-  <div><dt>Fecha y motivo</dt><dd>{{fecha $b.Fecha}} · {{if eq $b.Tipo "venta"}}venta{{else}}castigo{{end}}</dd></div>
+  <div><dt>Fecha y motivo</dt><dd>{{fecha $b.Fecha}} · {{if eq $b.Tipo "venta"}}venta{{else if eq $b.Tipo "transferencia"}}transferencia por reclasificación{{else}}castigo{{end}}{{if $b.VentaID}} · venta de la unidad {{$a.Unidad}}{{end}}</dd></div>
   <div><dt>Costo retirado</dt><dd class="num">{{prec0 $b.Costo}}</dd></div>
   <div><dt>Depreciación retirada</dt><dd class="num">{{prec0 $b.DepNIIF}}</dd></div>
   <div><dt>Costo neto (65)</dt><dd class="num">{{prec0 $b.CostoNeto}}</dd></div>
@@ -109,8 +146,9 @@
   <div><dt>Costo computable tributario</dt><dd class="num">{{prec0 $b.CostoNetoTributario}}</dd></div>
   {{if $b.ComprobanteID}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{$b.ComprobanteID}}">Ver asiento</a></dd></div>{{end}}
 </dl>
-{{if $puede}}<form method="post" action="/activos/{{$a.ID}}/anular-baja" class="inline" data-confirm="¿Anular la baja? Se anula su asiento y el activo vuelve a depreciarse.">
-  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular la baja</button></form>{{end}}
+{{if and $puede (not $b.VentaID) (ne $b.Tipo "transferencia")}}<form method="post" action="/activos/{{$a.ID}}/anular-baja" class="inline" data-confirm="¿Anular la baja? Se anula su asiento y el activo vuelve a depreciarse.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular la baja</button></form>
+{{else if $a.Unidad}}<p class="muted">Esta baja se anula desde la <a href="/activos/unidades/{{$a.UnidadID}}">unidad {{$a.Unidad}}</a>.</p>{{end}}
 {{else if $puede}}
 <form method="post" action="/activos/{{$a.ID}}/baja" class="inline-form" data-confirm="¿Dar de baja el activo? Se genera el asiento que retira su costo y su depreciación.">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">

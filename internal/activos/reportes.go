@@ -13,17 +13,19 @@ import (
 )
 
 // Libro is the movement of one book (cost or accumulated depreciation)
-// over a range of months.
+// over a range of months. Transferencias are reclassifications between
+// accounts: positive what enters, negative what leaves.
 type Libro struct {
-	Inicial, Cargos, Retiros money.Precise
+	Inicial, Cargos, Retiros, Transferencias money.Precise
 }
 
-func (l Libro) Final() money.Precise { return l.Inicial + l.Cargos - l.Retiros }
+func (l Libro) Final() money.Precise { return l.Inicial + l.Cargos - l.Retiros + l.Transferencias }
 
 func (l *Libro) sumar(o Libro) {
 	l.Inicial += o.Inicial
 	l.Cargos += o.Cargos
 	l.Retiros += o.Retiros
+	l.Transferencias += o.Transferencias
 }
 
 // Movimiento is an asset's movement from the first day of month desde to
@@ -42,6 +44,12 @@ func (m Movimiento) Neto() money.Precise { return m.Costo.Final() - m.NIIF.Final
 // Movimientos lists the assets held at some point of anio from month desde
 // to hasta, with their movement.
 func (s *Service) Movimientos(ctx context.Context, empresa, anio, desde, hasta int) ([]Movimiento, error) {
+	return s.movimientos(ctx, empresa, anio, desde, hasta, 0)
+}
+
+// movimientos narrows Movimientos to the components of a property's units
+// when inmueble is not zero.
+func (s *Service) movimientos(ctx context.Context, empresa, anio, desde, hasta, inmueble int) ([]Movimiento, error) {
 	if desde < 1 || hasta > 12 || desde > hasta {
 		return nil, contab.ValidationError{"rango de meses inválido"}
 	}
@@ -51,28 +59,60 @@ func (s *Service) Movimientos(ctx context.Context, empresa, anio, desde, hasta i
 			COALESCE((SELECT sum(d.cargo_niif) FROM activos_depreciacion d WHERE d.activo_id = a.id AND (d.anio, d.mes) < ($2, $3)), 0),
 			COALESCE((SELECT sum(d.cargo_trib) FROM activos_depreciacion d WHERE d.activo_id = a.id AND (d.anio, d.mes) < ($2, $3)), 0),
 			COALESCE((SELECT sum(d.cargo_niif) FROM activos_depreciacion d WHERE d.activo_id = a.id AND d.anio = $2 AND d.mes BETWEEN $3 AND $4), 0),
-			COALESCE((SELECT sum(d.cargo_trib) FROM activos_depreciacion d WHERE d.activo_id = a.id AND d.anio = $2 AND d.mes BETWEEN $3 AND $4), 0)`+
-		activoFrom+` WHERE a.empresa_id = $1 AND a.fecha_adquisicion <= $6 AND (b.fecha IS NULL OR b.fecha >= $5)
-		ORDER BY c.codigo, a.codigo`, empresa, anio, desde, hasta, inicio, fin)
+			COALESCE((SELECT sum(d.cargo_trib) FROM activos_depreciacion d WHERE d.activo_id = a.id AND d.anio = $2 AND d.mes BETWEEN $3 AND $4), 0),
+			`+retiradoHasta(7)+`, `+retiradoHasta(6)+
+		activoFrom+` WHERE a.empresa_id = $1 AND (b.fecha IS NULL OR b.fecha >= $5)
+			AND COALESCE((SELECT r.fecha FROM unidad_reclasificaciones r WHERE r.id = a.reclasificacion_id), a.fecha_adquisicion) <= $6
+			AND ($8 = 0 OR a.unidad_id IN (SELECT u.id FROM unidades u WHERE u.inmueble_id = $8))
+		ORDER BY c.codigo, a.codigo`, empresa, anio, desde, hasta, inicio, fin, inicio.AddDate(0, 0, -1), inmueble)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Movimiento, error) {
 		var antesN, antesT, periodoN, periodoT money.Precise
-		a, err := scanActivo(r, &antesN, &antesT, &periodoN, &periodoT)
+		var retAntes, retHasta Parcial
+		a, err := scanActivo(r, &antesN, &antesT, &periodoN, &periodoT, &retAntes.Costo, &retAntes.Residual, &retAntes.DepNIIF,
+			&retAntes.DepTrib, &retHasta.Costo, &retHasta.Residual, &retHasta.DepNIIF, &retHasta.DepTrib)
 		if err != nil {
 			return Movimiento{}, err
 		}
+		a.Retirado = retHasta
 		m := Movimiento{Activo: a}
-		if a.FechaAdquisicion.Before(inicio) {
-			m.Costo.Inicial = a.Costo
-		} else {
+		// partial retirements before the range lower the opening balance;
+		// those inside it are retirements of the period. An asset that came
+		// from a reclassification inside the range enters by transfer, with
+		// the depreciation it carried.
+		alta := a.FechaAdquisicion
+		if !a.Transferido.IsZero() {
+			alta = a.Transferido
+		}
+		m.NIIF = Libro{Inicial: a.DepInicialNIIF + antesN - retAntes.DepNIIF, Cargos: periodoN}
+		m.Trib = Libro{Inicial: a.DepInicialTrib + antesT - retAntes.DepTrib, Cargos: periodoT}
+		switch {
+		case alta.Before(inicio):
+			m.Costo.Inicial = a.Costo - retAntes.Costo
+		case !a.Transferido.IsZero():
+			m.Costo.Transferencias = a.Costo
+			m.NIIF.Inicial -= a.DepInicialNIIF
+			m.NIIF.Transferencias = a.DepInicialNIIF
+			m.Trib.Inicial -= a.DepInicialTrib
+			m.Trib.Transferencias = a.DepInicialTrib
+		default:
 			m.Costo.Cargos = a.Costo
 		}
-		m.NIIF = Libro{Inicial: a.DepInicialNIIF + antesN, Cargos: periodoN}
-		m.Trib = Libro{Inicial: a.DepInicialTrib + antesT, Cargos: periodoT}
+		m.Costo.Retiros = retHasta.Costo - retAntes.Costo
+		m.NIIF.Retiros = retHasta.DepNIIF - retAntes.DepNIIF
+		m.Trib.Retiros = retHasta.DepTrib - retAntes.DepTrib
 		if b := a.Baja; b != nil && !b.Fecha.After(fin) {
-			m.Costo.Retiros, m.NIIF.Retiros, m.Trib.Retiros = b.Costo, b.DepNIIF, b.DepTrib
+			if b.Tipo == Transferencia {
+				m.Costo.Transferencias -= b.Costo
+				m.NIIF.Transferencias -= b.DepNIIF
+				m.Trib.Transferencias -= b.DepTrib
+			} else {
+				m.Costo.Retiros += b.Costo
+				m.NIIF.Retiros += b.DepNIIF
+				m.Trib.Retiros += b.DepTrib
+			}
 		}
 		return m, nil
 	})
@@ -153,7 +193,7 @@ func Diferencias(movs []Movimiento) ([]Diferencia, Diferencia) {
 
 // PLE builds format 7.1 for the year from the tax book. The CUO is the
 // asset's acquisition voucher, or else the year's last depreciation
-// voucher that charged it.
+// voucher that charged it, at the asset's own credit line.
 func (s *Service) PLE(ctx context.Context, empresa, anio int) (string, error) {
 	movs, err := s.Movimientos(ctx, empresa, anio, 1, 12)
 	if err != nil {
@@ -172,7 +212,9 @@ func (s *Service) PLE(ctx context.Context, empresa, anio int) (string, error) {
 		FROM activos a JOIN comprobantes k ON k.id = a.comprobante_id WHERE a.empresa_id = $1
 		UNION ALL
 		(SELECT DISTINCT ON (d.activo_id) d.activo_id, k.subdiario || '-' || k.numero,
-			COALESCE((SELECT min(l.secuencia) FROM comprobante_lineas l WHERE l.comprobante_id = k.id AND l.cuenta = a.cta_depreciacion), 1)
+			COALESCE((SELECT min(l.secuencia) FROM comprobante_lineas l WHERE l.comprobante_id = k.id AND l.cuenta = a.cta_depreciacion
+					AND l.num_doc = a.codigo),
+				(SELECT min(l.secuencia) FROM comprobante_lineas l WHERE l.comprobante_id = k.id AND l.cuenta = a.cta_depreciacion), 1)
 		FROM activos_depreciacion d JOIN activos a ON a.id = d.activo_id
 		JOIN activos_calculos c ON c.empresa_id = d.empresa_id AND c.anio = d.anio AND c.mes = d.mes
 		JOIN comprobantes k ON k.id = c.comprobante_id AND k.estado = 'V'
@@ -202,9 +244,9 @@ func (s *Service) PLE(ctx context.Context, empresa, anio int) (string, error) {
 		out = append(out, pe.ActivoPLE{CUO: c.cuo, Correlativo: fmt.Sprintf("M%04d", c.line), Codigo: a.Codigo, Catalogo: a.Catalogo,
 			CodigoExistencia: a.CodigoExistencia, Cuenta: a.CtaActivo, Estado: a.Estado, Descripcion: a.Descripcion, Marca: a.Marca,
 			Modelo: a.Modelo, Serie: a.Serie, SaldoInicial: m.Costo.Inicial.Cents(), Adquisiciones: m.Costo.Cargos.Cents(),
-			Retiros: m.Costo.Retiros.Cents(), FechaAdquisicion: a.FechaAdquisicion, FechaInicioUso: a.FechaInicioUso,
-			Porcentaje: a.TasaTributaria, DepAnterior: m.Trib.Inicial.Cents(), DepEjercicio: m.Trib.Cargos.Cents(),
-			DepRetiros: m.Trib.Retiros.Cents()})
+			Retiros: m.Costo.Retiros.Cents(), OtrosAjustes: m.Costo.Transferencias.Cents(), FechaAdquisicion: a.FechaAdquisicion,
+			FechaInicioUso: a.FechaInicioUso, Porcentaje: a.TasaTributaria, DepAnterior: m.Trib.Inicial.Cents(),
+			DepEjercicio: m.Trib.Cargos.Cents(), DepRetiros: m.Trib.Retiros.Cents(), DepOtrosAjustes: m.Trib.Transferencias.Cents()})
 	}
 	return pe.ActivosFijos(anio, out), nil
 }

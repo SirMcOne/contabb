@@ -96,12 +96,14 @@ type ActivoPLE struct {
 	SaldoInicial     money.Amount
 	Adquisiciones    money.Amount
 	Retiros          money.Amount // positive; written negative
+	OtrosAjustes     money.Amount // transfers between accounts (reclassifications), signed
 	FechaAdquisicion time.Time
 	FechaInicioUso   time.Time
 	Porcentaje       money.Amount // annual tax rate, two decimals
 	DepAnterior      money.Amount // accumulated at the end of the previous year
 	DepEjercicio     money.Amount
 	DepRetiros       money.Amount // positive; written negative
+	DepOtrosAjustes  money.Amount // depreciation carried by transfers, signed
 }
 
 // orGuion returns "-" for an empty value, as 7.1 asks for brand, model
@@ -125,7 +127,9 @@ func recortar(s string, n int) string {
 // ActivosFijos writes format 7.1 for a year (fields 1 to 37 of SUNAT's
 // structure, R.S. 315-2018 with fields 6 and 7 as R.S. 278-2019). contabb
 // records no revaluations, improvements or inflation adjustments, so those
-// fields are zero, the asset type is 1 and the method straight line.
+// fields are zero, the asset type is 1 and the method straight line;
+// reclassifications between accounts go to the other adjustments (fields
+// 19 and 32).
 func ActivosFijos(anio int, activos []ActivoPLE) string {
 	var b strings.Builder
 	cero := importe(0)
@@ -149,20 +153,22 @@ func ActivosFijos(anio int, activos []ActivoPLE) string {
 			orGuion(a.Marca, 20),
 			orGuion(a.Modelo, 20),
 			orGuion(a.Serie, 30),
-			importe(a.SaldoInicial),      // 15
-			importe(a.Adquisiciones),     // 16
-			cero,                         // 17 improvements
-			importe(-a.Retiros),          // 18
-			cero, cero, cero, cero, cero, // 19 to 23
-			fecha(a.FechaAdquisicion),    // 24
-			fecha(a.FechaInicioUso),      // 25
-			"1",                          // 26 table 20: straight line
-			"-",                          // 27 no authorisation to change the method
-			a.Porcentaje.String(),        // 28
-			importe(a.DepAnterior),       // 29
-			importe(a.DepEjercicio),      // 30
-			importe(-a.DepRetiros),       // 31
-			cero, cero, cero, cero, cero, // 32 to 36
+			importe(a.SaldoInicial),  // 15
+			importe(a.Adquisiciones), // 16
+			cero,                     // 17 improvements
+			importe(-a.Retiros),      // 18
+			importe(a.OtrosAjustes),  // 19
+			cero, cero, cero, cero,   // 20 to 23
+			fecha(a.FechaAdquisicion),  // 24
+			fecha(a.FechaInicioUso),    // 25
+			"1",                        // 26 table 20: straight line
+			"-",                        // 27 no authorisation to change the method
+			a.Porcentaje.String(),      // 28
+			importe(a.DepAnterior),     // 29
+			importe(a.DepEjercicio),    // 30
+			importe(-a.DepRetiros),     // 31
+			importe(a.DepOtrosAjustes), // 32
+			cero, cero, cero, cero,     // 33 to 36
 			"1", // 37
 		}
 		if a.Catalogo != "" {

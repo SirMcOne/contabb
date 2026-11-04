@@ -38,6 +38,14 @@ func finDeMes(anio, mes int) time.Time {
 	return time.Date(anio, time.Month(mes)+1, 0, 0, 0, 0, 0, time.UTC)
 }
 
+// FinDeMes is the last day of anio/mes; mes 0 is the whole year.
+func FinDeMes(anio, mes int) time.Time {
+	if mes < 1 {
+		mes = 12
+	}
+	return finDeMes(anio, mes)
+}
+
 // Depreciable tells whether the asset takes a charge in anio/mes: from the
 // month it is first used (art. 22 RLIR) until the month before its
 // disposal.
@@ -50,13 +58,14 @@ func Depreciable(a Activo, anio, mes int) bool {
 }
 
 // CargoNIIF is the month's charge in the financial book: straight line
-// over the useful life on cost less residual value. Indefinite-life
-// intangibles (NIC 38) and assets without a life (land) take none.
+// over the useful life on cost less residual value, of the part still held
+// after partial retirements. Indefinite-life intangibles (NIC 38) and
+// assets without a life (land) take none.
 func CargoNIIF(a Activo, acum money.Precise) money.Precise {
 	if a.VidaIndefinida || a.VidaUtilMeses <= 0 {
 		return 0
 	}
-	base := a.Costo - a.ValorResidual
+	base := a.CostoVigente() - a.ResidualVigente()
 	return cargo(base, acum, base.MulDiv(1, int64(a.VidaUtilMeses)))
 }
 
@@ -65,16 +74,17 @@ func CargoNIIF(a Activo, acum money.Precise) money.Precise {
 // option deducts its cost in the first month of use; one of unlimited
 // duration is never amortised (art. 44 g LIR).
 func CargoTributario(a Activo, acum money.Precise) money.Precise {
+	costo := a.CostoVigente()
 	if a.Naturaleza == pe.Intangible {
 		switch {
 		case a.VidaIndefinida:
 			return 0
 		case a.OpcionTributaria == pe.IntangibleUnico:
-			return cargo(a.Costo, acum, a.Costo)
+			return cargo(costo, acum, costo)
 		}
 	}
 	// TasaTributaria is a percent in hundredths: 10% = 1000
-	return cargo(a.Costo, acum, a.Costo.MulDiv(int64(a.TasaTributaria), 100*100*12))
+	return cargo(costo, acum, costo.MulDiv(int64(a.TasaTributaria), 100*100*12))
 }
 
 // Linea is one asset's charge in a month.
@@ -100,10 +110,21 @@ func (s *Service) Previsualizar(ctx context.Context, empresa, anio, mes int) ([]
 	if err != nil {
 		return nil, err
 	}
+	// partial retirements of the month: the month's charge falls on the
+	// part still held, like a disposal stops the charge in its month
+	delMes, err := s.retirosDelMes(ctx, empresa, anio, mes)
+	if err != nil {
+		return nil, err
+	}
 	var out []Linea
 	for _, a := range list {
 		if !Depreciable(a, anio, mes) {
 			continue
+		}
+		if r, ok := delMes[a.ID]; ok {
+			a.Retirado.sumar(r)
+			a.AcumNIIF -= r.DepNIIF
+			a.AcumTrib -= r.DepTrib
 		}
 		l := Linea{Activo: a, AntesNIIF: a.AcumNIIF, AntesTrib: a.AcumTrib}
 		l.CargoNIIF, l.CargoTrib = CargoNIIF(a, a.AcumNIIF), CargoTributario(a, a.AcumTrib)
@@ -112,6 +133,23 @@ func (s *Service) Previsualizar(ctx context.Context, empresa, anio, mes int) ([]
 		}
 	}
 	return out, nil
+}
+
+// SinMesesPrevios lists the assets of a month's lines that were in use
+// before it yet carry nothing accumulated in either book: computing the
+// month would lose their earlier months for good, so their depreciation up
+// to the previous month must be computed or entered as the initial one.
+func SinMesesPrevios(lineas []Linea, anio, mes int) []string {
+	var out []string
+	for _, l := range lineas {
+		a := l.Activo
+		inicio := indice(a.FechaInicioUso.Year(), int(a.FechaInicioUso.Month()))
+		if inicio < indice(anio, mes) && l.AntesNIIF == 0 && l.AntesTrib == 0 {
+			out = append(out, fmt.Sprintf("%s se usa desde %s y no tiene depreciación anterior a %s",
+				a.Codigo, periodo(a.FechaInicioUso.Year(), int(a.FechaInicioUso.Month())), periodo(anio, mes)))
+		}
+	}
+	return out
 }
 
 // Calculo is a computed month.
@@ -188,8 +226,15 @@ func (s *Service) Calcular(ctx context.Context, empresa, usuario, anio, mes int)
 	if err != nil {
 		return Calculo{}, err
 	}
+	if faltan := SinMesesPrevios(lineas, anio, mes); len(faltan) > 0 {
+		return Calculo{}, contab.ValidationError(append(faltan,
+			"calcule desde el mes en que empezaron a usarse o registre en cada activo su depreciación acumulada inicial"))
+	}
 	res := Calculo{Anio: anio, Mes: mes, Activos: len(lineas)}
-	type clave struct{ cuenta, cc, dh string }
+	// expenses are summed by account and cost centre; each asset credits
+	// its own accumulated-depreciation line (its code as the document), so
+	// format 7.1 points every asset at a line of its own
+	type clave struct{ cuenta, cc, dh, activo string }
 	importes := map[clave]money.Amount{}
 	for _, l := range lineas {
 		a := l.Activo
@@ -201,8 +246,8 @@ func (s *Service) Calcular(ctx context.Context, empresa, usuario, anio, mes int)
 		res.NIIF += l.CargoNIIF
 		res.Trib += l.CargoTrib
 		if p := l.Posteo(); p != 0 {
-			importes[clave{a.CtaGasto, a.CentroCosto, "D"}] += p
-			importes[clave{a.CtaDepreciacion, "", "H"}] += p
+			importes[clave{a.CtaGasto, a.CentroCosto, "D", ""}] += p
+			importes[clave{a.CtaDepreciacion, "", "H", a.Codigo}] += p
 		}
 	}
 	claves := make([]clave, 0, len(importes))
@@ -217,13 +262,20 @@ func (s *Service) Calcular(ctx context.Context, empresa, usuario, anio, mes int)
 		if a.cuenta != b.cuenta {
 			return a.cuenta < b.cuenta
 		}
-		return a.cc < b.cc
+		if a.cc != b.cc {
+			return a.cc < b.cc
+		}
+		return a.activo < b.activo
 	})
 	var lines []contab.LineInput
 	for _, k := range claves {
 		if importes[k] > 0 {
+			glosa := "DEPRECIACION " + periodo(anio, mes)
+			if k.activo != "" {
+				glosa += " " + k.activo
+			}
 			lines = append(lines, contab.LineInput{Cuenta: k.cuenta, CentroCosto: k.cc, DH: k.dh, Importe: importes[k],
-				Glosa: "DEPRECIACION " + periodo(anio, mes)})
+				NumDoc: k.activo, Glosa: glosa})
 		}
 	}
 

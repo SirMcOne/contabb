@@ -5,9 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"contabb/internal/activos"
 	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/gre"
+	"contabb/internal/money"
 )
 
 // New registers every route and parses every template; conflicting
@@ -81,5 +83,49 @@ func TestGuiaRender(t *testing.T) {
 		if nombre == "guia_form" && !strings.Contains(b.String(), `value="F001-9"`) {
 			t.Error("guia_form: related document missing")
 		}
+	}
+}
+
+func TestInmueblesRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := func(v string) money.Rate { x, _ := money.ParseRate(v); return x }
+	inm := activos.Inmueble{ID: 1, Codigo: "GAL", Nombre: "GALERIA CENTRO", Activo: true}
+	u := activos.Unidad{ID: 7, InmuebleID: 1, Inmueble: "GAL", NivelID: 2, Nivel: "1", Numero: "T101", Descripcion: "TIENDA",
+		Seccion: activos.Exclusiva, Clasificacion: activos.Existencia, AreaInicial: r("50"), Alicuota: r("40")}
+	comp := activos.Activo{ID: 3, Codigo: "T101-EDI", Componente: activos.Edificacion, UnidadID: 7, Unidad: "T101", CategoriaID: 1}
+	plan := activos.PlanVenta{Unidad: u, Precio: 6000000, Absorbe: true, Alicuota: r("40"), Restante: r("100"),
+		Componentes: []activos.LineaVenta{{Activo: comp, Unidad: "T101", Total: true}},
+		Comunes:     []activos.LineaVenta{{Activo: activos.Activo{Codigo: "PAS1-EDI"}, Unidad: "PAS1", Porcentaje: r("40")}}}
+	fila := activos.FilaMatriz{Unidad: u, SaldoArea: r("50")}
+	paginas := map[string]map[string]any{
+		"activos_inmuebles": {"Lista": []activos.Inmueble{inm}, "I": activos.Inmueble{}},
+		"activos_inmueble": {"I": inm, "Niveles": []activos.Nivel{{ID: 2, Codigo: "1", Nombre: "PISO 1"}}, "Unidades": []activos.Unidad{u},
+			"Alicuotas": r("40"), "Area": r("50"), "SinCien": true},
+		"activos_unidad": {"U": u, "Inmueble": inm, "Niveles": []activos.Nivel{{ID: 2, Codigo: "1", Nombre: "PISO 1"}},
+			"Secciones": seccionesUnidad, "Clasificaciones": clasificacionesUnidad, "Componentes": componentesUnidad, "Usos": usosUnidad,
+			"Comps": []activos.Activo{comp}, "Areas": []activos.Area{{ID: 1, Tipo: activos.Ampliacion, Area: r("5")}},
+			"Categorias": []activos.Categoria{{ID: 1, Codigo: "EDII", Naturaleza: "inversion"}}, "Plan": plan,
+			"Costo": money.Precise(0), "Acum": money.Precise(0), "Neto": money.Precise(0)},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		if !strings.Contains(b.String(), "GALERIA CENTRO") {
+			t.Errorf("%s: missing the property", nombre)
+		}
+	}
+	var b strings.Builder
+	m := activos.Matriz{Inmueble: inm, Anio: 2026, Desde: 1, Hasta: 3, Libro: "niif", Cuadra: true,
+		Filas: []activos.FilaMatriz{fila, {Titulo: "Total nivel 1", Nivel: 2}}, Total: activos.FilaMatriz{Titulo: "Total GALERIA CENTRO", Nivel: 3}}
+	if err := s.pages["activos_matriz"].Execute(&b, page{S: &session{}, Data: m}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "T101") || !strings.Contains(b.String(), "Total nivel 1") {
+		t.Error("activos_matriz: missing rows")
 	}
 }

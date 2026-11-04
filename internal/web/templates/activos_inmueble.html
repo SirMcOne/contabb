@@ -1,0 +1,70 @@
+{{define "content"}}
+{{$d := .Data}}{{$i := $d.I}}{{$puede := .S.Puede "activos"}}
+<div class="titlebar">
+  <h1>{{$i.Codigo}} · {{$i.Nombre}}</h1>
+  <div class="actions-inline">
+    <a class="button" href="/activos/inmuebles/{{$i.ID}}/matriz">Matriz inmobiliaria</a>
+    <a class="button" href="/activos/inmuebles">Volver</a>
+  </div>
+</div>
+<dl class="facts">
+  <div><dt>Unidades</dt><dd class="num">{{len $d.Unidades}}</dd></div>
+  <div><dt>Saldo de área</dt><dd class="num">{{rate $d.Area}} m²</dd></div>
+  <div><dt>Alícuotas de las secciones exclusivas</dt><dd class="num">{{rate $d.Alicuotas}} %</dd></div>
+</dl>
+{{if $d.SinCien}}<p class="flash">Las alícuotas de las secciones exclusivas no suman 100 %: al vender una unidad, la parte de los bienes comunes que
+  absorbe se calcula sobre las alícuotas registradas.</p>{{end}}
+
+<h2>Unidades por nivel</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Nivel</th><th>Numeración</th><th>Anterior</th><th>Unidad</th><th>Sección</th><th>Uso</th><th>Clasificación</th>
+    <th class="num">Área inicial</th><th class="num">Saldo área</th><th class="num">Alícuota</th><th class="num">Componentes</th></tr></thead>
+  <tbody>
+  {{range $d.Unidades}}<tr {{if .Vendida}}class="void"{{end}}><td>{{.Nivel}}</td>
+    <td class="code"><a href="/activos/unidades/{{.ID}}">{{.Numero}}</a></td><td class="code">{{.NumeroAnterior}}</td>
+    <td>{{.Descripcion}}{{if .Vendida}} <span class="badge void">vendida</span>{{end}}</td>
+    <td>{{if eq .Seccion "exclusiva"}}Exclusiva{{else if eq .Seccion "comun"}}Común{{else}}Reservada{{end}}</td><td>{{.Uso}}</td>
+    <td>{{if eq .Clasificacion "inversion"}}Inversión (31){{else if eq .Clasificacion "uso_propio"}}Uso propio (33){{else}}Existencia (20/21){{end}}</td>
+    <td class="num">{{rate .AreaInicial}}</td><td class="num">{{rate .SaldoArea}}</td>
+    <td class="num">{{if eq .Seccion "exclusiva"}}{{rate .Alicuota}} %{{end}}</td><td class="num">{{.Componentes}}</td></tr>
+  {{else}}<tr><td colspan="11" class="empty">El inmueble no tiene unidades.{{if not $d.Niveles}} Registre primero sus niveles.{{end}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if and $puede $d.Niveles}}<p><a class="button primary" href="/activos/unidades/nueva?inmueble={{$i.ID}}">Nueva unidad</a></p>{{end}}
+
+<h2>Niveles</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th class="num">Orden</th><th>Código</th><th>Nombre</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Niveles}}<tr><td class="num">{{.Orden}}</td><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td>
+    <td>{{if $puede}}<form method="post" action="/activos/inmuebles/{{$i.ID}}/niveles/{{.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el nivel {{.Codigo}}?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><button class="link">Eliminar</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">Sin niveles.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $puede}}
+<form method="post" action="/activos/inmuebles/{{$i.ID}}/niveles" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Orden <input type="number" name="orden" value="{{len $d.Niveles}}" class="num" title="Posición en la matriz: sótanos primero, azotea al final"></label>
+  <label>Código <input name="codigo" maxlength="6" required placeholder="S1, 1, AZ"></label>
+  <label>Nombre <input name="nombre" maxlength="40" required placeholder="Sótano 1, Piso 1, Azotea"></label>
+  <button>Agregar nivel</button>
+</form>
+
+<h2>Datos del inmueble</h2>
+<form method="post" action="/activos/inmuebles" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="id" value="{{$i.ID}}">
+  <label>Código <input name="codigo" value="{{$i.Codigo}}" maxlength="12" required></label>
+  <label class="wide">Nombre <input name="nombre" value="{{$i.Nombre}}" maxlength="120" required></label>
+  <label class="wide">Dirección <input name="direccion" value="{{$i.Direccion}}" maxlength="200"></label>
+  <label>Ubigeo <input name="ubigeo" value="{{$i.Ubigeo}}" maxlength="6" inputmode="numeric"></label>
+  <label>Partida registral (SUNARP) <input name="partida_registral" value="{{$i.PartidaRegistral}}" maxlength="40"></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $i.Activo}}checked{{end}}> Activo</label>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{end}}
+{{end}}

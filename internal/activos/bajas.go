@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"contabb/internal/contab"
 	"contabb/internal/money"
 )
@@ -20,6 +22,8 @@ type Baja struct {
 	DepTrib       money.Precise
 	Glosa         string
 	ComprobanteID int64
+	VentaID       int64 // part of the sale of a real-estate unit
+	ReclasID      int64 // a transfer: part of the reclassification of a unit
 }
 
 // CostoNeto is the carrying amount charged to 655 (or the write-off
@@ -88,30 +92,10 @@ func (s *Service) DarDeBaja(ctx context.Context, empresa, usuario int, id int64,
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7101, $1)`, empresa); err != nil {
 		return b, err
 	}
-	anio, mes := b.Fecha.Year(), int(b.Fecha.Month())
-	var calculado bool
-	tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM activos_depreciacion WHERE activo_id=$1 AND (anio, mes) >= ($2, $3))`,
-		id, anio, mes).Scan(&calculado)
-	if calculado {
-		return b, contab.ValidationError{fmt.Sprintf("la depreciación de %s o posterior ya incluye este activo; "+
-			"elimine esos cálculos antes de registrar la baja", periodo(anio, mes))}
+	if err := fechaDeRetiro(ctx, tx, empresa, a, b.Fecha, "la baja"); err != nil {
+		return b, err
 	}
-	// the accumulated depreciation must be up to date: the month before the
-	// disposal computed, when the asset was in use and months are computed
-	pa, pm := anio, mes-1
-	if pm == 0 {
-		pa, pm = anio-1, 12
-	}
-	if Depreciable(Activo{FechaInicioUso: a.FechaInicioUso}, pa, pm) {
-		var primero, previo bool
-		tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM activos_calculos WHERE empresa_id=$1 AND (anio, mes) <= ($2, $3)),
-				EXISTS (SELECT 1 FROM activos_calculos WHERE empresa_id=$1 AND anio=$2 AND mes=$3)`,
-			empresa, pa, pm).Scan(&primero, &previo)
-		if primero && !previo {
-			return b, contab.ValidationError{fmt.Sprintf("calcule la depreciación de %s antes de registrar la baja", periodo(pa, pm))}
-		}
-	}
-	b.Costo, b.DepNIIF, b.DepTrib = a.Costo, a.AcumNIIF, a.AcumTrib
+	b.Costo, b.DepNIIF, b.DepTrib = a.CostoVigente(), a.AcumNIIF, a.AcumTrib
 	b.Glosa = strings.TrimSpace(b.Glosa)
 	if b.Glosa == "" {
 		b.Glosa = strings.ToUpper(map[string]string{Venta: "VENTA ", Castigo: "BAJA "}[b.Tipo] + a.Codigo + " " + a.Descripcion)
@@ -145,8 +129,42 @@ func (s *Service) DarDeBaja(ctx context.Context, empresa, usuario int, id int64,
 	return b, tx.Commit(ctx)
 }
 
+// fechaDeRetiro checks that an asset can leave the register, wholly or in
+// part, at fecha: no month from fecha's on computed with it, no later
+// partial retirement, and its accumulated depreciation up to date (the
+// month before computed, when the asset was in use and months are
+// computed). que names the operation in the messages.
+func fechaDeRetiro(ctx context.Context, tx pgx.Tx, empresa int, a Activo, fecha time.Time, que string) error {
+	anio, mes := fecha.Year(), int(fecha.Month())
+	var calculado, posterior bool
+	tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM activos_depreciacion WHERE activo_id=$1 AND (anio, mes) >= ($2, $3)),
+			EXISTS (SELECT 1 FROM activos_retiros WHERE activo_id=$1 AND fecha > $4)`, a.ID, anio, mes, fecha).Scan(&calculado, &posterior)
+	if calculado {
+		return contab.ValidationError{fmt.Sprintf("la depreciación de %s o posterior ya incluye el activo %s; "+
+			"elimine esos cálculos antes de registrar %s", periodo(anio, mes), a.Codigo, que)}
+	}
+	if posterior {
+		return contab.ValidationError{fmt.Sprintf("el activo %s tiene un retiro parcial posterior a %s", a.Codigo, fecha.Format("02/01/2006"))}
+	}
+	pa, pm := anio, mes-1
+	if pm == 0 {
+		pa, pm = anio-1, 12
+	}
+	if Depreciable(Activo{FechaInicioUso: a.FechaInicioUso}, pa, pm) {
+		var primero, previo bool
+		tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM activos_calculos WHERE empresa_id=$1 AND (anio, mes) <= ($2, $3)),
+				EXISTS (SELECT 1 FROM activos_calculos WHERE empresa_id=$1 AND anio=$2 AND mes=$3)`,
+			empresa, pa, pm).Scan(&primero, &previo)
+		if primero && !previo {
+			return contab.ValidationError{fmt.Sprintf("calcule la depreciación de %s antes de registrar %s", periodo(pa, pm), que)}
+		}
+	}
+	return nil
+}
+
 // AnularBaja restores a disposed asset and annuls the disposal voucher,
-// as long as no later month has been computed without it.
+// as long as no later month has been computed without it. A disposal that
+// belongs to a unit sale or a reclassification is annulled with them.
 func (s *Service) AnularBaja(ctx context.Context, empresa int, id int64) error {
 	a, err := s.Activo(ctx, empresa, id)
 	if err != nil {
@@ -154,6 +172,12 @@ func (s *Service) AnularBaja(ctx context.Context, empresa int, id int64) error {
 	}
 	if a.Baja == nil {
 		return contab.ValidationError{"el activo no tiene baja"}
+	}
+	if a.Baja.VentaID != 0 {
+		return contab.ValidationError{"la baja es parte de la venta de la unidad " + a.Unidad + "; anule la venta"}
+	}
+	if a.Baja.ReclasID != 0 || a.Baja.Tipo == Transferencia {
+		return contab.ValidationError{"la baja es una reclasificación; anúlela desde la unidad"}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

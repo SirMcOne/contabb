@@ -42,6 +42,8 @@
     {{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $d.Cfg.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
   <label>Costo neto de bajas por venta <input name="cta_baja_venta" value="{{$d.Cfg.CtaBajaVenta}}" inputmode="numeric" placeholder="65513"></label>
   <label>Bajas por castigo <input name="cta_baja_castigo" value="{{$d.Cfg.CtaBajaCastigo}}" inputmode="numeric" placeholder="65513"></label>
+  <label>Existencias inmobiliarias (20/21) <input name="cta_existencias" value="{{$d.Cfg.CtaExistencias}}" inputmode="numeric" placeholder="21111"
+    title="Para reclasificar unidades inmobiliarias desde o hacia existencias"></label>
   <div class="actions wide"><button class="primary">Guardar configuración</button></div>
 </form>
 {{end}}

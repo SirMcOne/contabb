@@ -19,23 +19,23 @@
 <table class="grid report">
   <thead>
     <tr><th rowspan="2">Código</th><th rowspan="2">Descripción</th><th rowspan="2">Cuenta</th><th rowspan="2">Inicio de uso</th>
-      <th class="c" colspan="4">Costo histórico</th><th class="c" colspan="4">Depreciación acumulada NIIF</th><th rowspan="2" class="num">Valor neto</th></tr>
-    <tr><th class="num">Inicial</th><th class="num">Adquisiciones</th><th class="num">Retiros</th><th class="num">Final</th>
-      <th class="num">Inicial</th><th class="num">Del periodo</th><th class="num">Retiros</th><th class="num">Final</th></tr>
+      <th class="c" colspan="5">Costo histórico</th><th class="c" colspan="5">Depreciación acumulada NIIF</th><th rowspan="2" class="num">Valor neto</th></tr>
+    <tr><th class="num">Inicial</th><th class="num">Adquisiciones</th><th class="num">Retiros</th><th class="num">Transferencias</th><th class="num">Final</th>
+      <th class="num">Inicial</th><th class="num">Del periodo</th><th class="num">Retiros</th><th class="num">Transferencias</th><th class="num">Final</th></tr>
   </thead>
   <tbody>
   {{range $d.Movs}}{{$a := .Activo}}<tr>
     <td class="code"><a href="/activos/{{$a.ID}}">{{$a.Codigo}}</a></td>
     <td>{{$a.Descripcion}}{{if $a.Baja}} <span class="badge void">{{$a.Baja.Tipo}} {{fecha $a.Baja.Fecha}}</span>{{end}}</td>
     <td class="code">{{$a.CtaActivo}}</td><td>{{fecha $a.FechaInicioUso}}</td>
-    <td class="num">{{prec .Costo.Inicial}}</td><td class="num">{{prec .Costo.Cargos}}</td><td class="num">{{prec .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Final}}</td>
-    <td class="num">{{prec .NIIF.Inicial}}</td><td class="num">{{prec .NIIF.Cargos}}</td><td class="num">{{prec .NIIF.Retiros}}</td><td class="num">{{prec0 .NIIF.Final}}</td>
+    <td class="num">{{prec .Costo.Inicial}}</td><td class="num">{{prec .Costo.Cargos}}</td><td class="num">{{prec .Costo.Retiros}}</td><td class="num">{{prec .Costo.Transferencias}}</td><td class="num">{{prec0 .Costo.Final}}</td>
+    <td class="num">{{prec .NIIF.Inicial}}</td><td class="num">{{prec .NIIF.Cargos}}</td><td class="num">{{prec .NIIF.Retiros}}</td><td class="num">{{prec .NIIF.Transferencias}}</td><td class="num">{{prec0 .NIIF.Final}}</td>
     <td class="num">{{prec0 .Neto}}</td></tr>
-  {{else}}<tr><td colspan="13" class="empty">Sin activos en el periodo.</td></tr>{{end}}
+  {{else}}<tr><td colspan="15" class="empty">Sin activos en el periodo.</td></tr>{{end}}
   </tbody>
   {{if $d.Movs}}<tfoot><tr class="title"><td colspan="4">Total</td>
-    <td class="num">{{prec0 $t.Costo.Inicial}}</td><td class="num">{{prec0 $t.Costo.Cargos}}</td><td class="num">{{prec0 $t.Costo.Retiros}}</td><td class="num">{{prec0 $t.Costo.Final}}</td>
-    <td class="num">{{prec0 $t.NIIF.Inicial}}</td><td class="num">{{prec0 $t.NIIF.Cargos}}</td><td class="num">{{prec0 $t.NIIF.Retiros}}</td><td class="num">{{prec0 $t.NIIF.Final}}</td>
+    <td class="num">{{prec0 $t.Costo.Inicial}}</td><td class="num">{{prec0 $t.Costo.Cargos}}</td><td class="num">{{prec0 $t.Costo.Retiros}}</td><td class="num">{{prec0 $t.Costo.Transferencias}}</td><td class="num">{{prec0 $t.Costo.Final}}</td>
+    <td class="num">{{prec0 $t.NIIF.Inicial}}</td><td class="num">{{prec0 $t.NIIF.Cargos}}</td><td class="num">{{prec0 $t.NIIF.Retiros}}</td><td class="num">{{prec0 $t.NIIF.Transferencias}}</td><td class="num">{{prec0 $t.NIIF.Final}}</td>
     <td class="num">{{prec0 $t.Neto}}</td></tr></tfoot>{{end}}
 </table>
 </div>
@@ -46,15 +46,15 @@
 <div class="table-wrap">
 <table class="grid report">
   <thead>
-    <tr><th rowspan="2">Categoría</th><th rowspan="2" class="num">Activos</th><th class="c" colspan="4">Costo</th>
-      <th class="c" colspan="4">Depreciación y amortización acumulada</th><th rowspan="2" class="num">Valor neto</th></tr>
-    <tr><th class="num">Saldo inicial</th><th class="num">Adiciones</th><th class="num">Retiros</th><th class="num">Saldo final</th>
-      <th class="num">Saldo inicial</th><th class="num">Cargo del periodo</th><th class="num">Retiros</th><th class="num">Saldo final</th></tr>
+    <tr><th rowspan="2">Categoría</th><th rowspan="2" class="num">Activos</th><th class="c" colspan="5">Costo</th>
+      <th class="c" colspan="5">Depreciación y amortización acumulada</th><th rowspan="2" class="num">Valor neto</th></tr>
+    <tr><th class="num">Saldo inicial</th><th class="num">Adiciones</th><th class="num">Retiros</th><th class="num">Transferencias</th><th class="num">Saldo final</th>
+      <th class="num">Saldo inicial</th><th class="num">Cargo del periodo</th><th class="num">Retiros</th><th class="num">Transferencias</th><th class="num">Saldo final</th></tr>
   </thead>
   <tbody>
   {{range $d.Filas}}<tr {{if eq .Descripcion "TOTAL"}}class="title"{{end}}><td>{{.Descripcion}}</td><td class="num">{{.Activos}}</td>
-    <td class="num">{{prec0 .Costo.Inicial}}</td><td class="num">{{prec0 .Costo.Cargos}}</td><td class="num">{{prec0 .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Final}}</td>
-    <td class="num">{{prec0 .NIIF.Inicial}}</td><td class="num">{{prec0 .NIIF.Cargos}}</td><td class="num">{{prec0 .NIIF.Retiros}}</td><td class="num">{{prec0 .NIIF.Final}}</td>
+    <td class="num">{{prec0 .Costo.Inicial}}</td><td class="num">{{prec0 .Costo.Cargos}}</td><td class="num">{{prec0 .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Transferencias}}</td><td class="num">{{prec0 .Costo.Final}}</td>
+    <td class="num">{{prec0 .NIIF.Inicial}}</td><td class="num">{{prec0 .NIIF.Cargos}}</td><td class="num">{{prec0 .NIIF.Retiros}}</td><td class="num">{{prec0 .NIIF.Transferencias}}</td><td class="num">{{prec0 .NIIF.Final}}</td>
     <td class="num">{{prec0 .Neto}}</td></tr>{{end}}
   </tbody>
 </table>

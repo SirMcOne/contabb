@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}{{$i := $d.I}}
+<div class="titlebar">
+  <h1>Inmuebles y unidades inmobiliarias</h1>
+</div>
+<p class="muted">Cada inmueble (edificio, galería u hotel) se divide en niveles y unidades: secciones de propiedad exclusiva, bienes comunes y zonas
+  reservadas. El terreno, la edificación y los equipos de cada unidad se registran como activos de la unidad y se deprecian con el resto.</p>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Código</th><th>Nombre</th><th>Dirección</th><th>Partida registral</th><th class="num">Unidades</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Activo}}class="void"{{end}}><td class="code"><a href="/activos/inmuebles/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.Nombre}}</td><td>{{.Direccion}}</td><td>{{.PartidaRegistral}}</td><td class="num">{{.Unidades}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">No hay inmuebles registrados.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "activos"}}
+<h2>Nuevo inmueble</h2>
+<form method="post" action="/activos/inmuebles" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Código <input name="codigo" value="{{$i.Codigo}}" maxlength="12" required></label>
+  <label class="wide">Nombre <input name="nombre" value="{{$i.Nombre}}" maxlength="120" required placeholder="Galería, edificio u hotel"></label>
+  <label class="wide">Dirección <input name="direccion" value="{{$i.Direccion}}" maxlength="200"></label>
+  <label>Ubigeo <input name="ubigeo" value="{{$i.Ubigeo}}" maxlength="6" inputmode="numeric"></label>
+  <label>Partida registral (SUNARP) <input name="partida_registral" value="{{$i.PartidaRegistral}}" maxlength="40"></label>
+  <input type="hidden" name="activo" value="on">
+  <div class="actions wide"><button class="primary">Crear inmueble</button></div>
+</form>
+{{end}}
+{{end}}

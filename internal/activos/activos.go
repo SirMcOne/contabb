@@ -30,8 +30,9 @@ func New(pool *pgxpool.Pool, c *contab.Service) *Service { return &Service{pool:
 
 // Kinds of disposal.
 const (
-	Venta   = "venta"
-	Castigo = "castigo"
+	Venta         = "venta"
+	Castigo       = "castigo"
+	Transferencia = "transferencia" // reclassification to another account
 )
 
 // Config holds the subdiario and the accounts of disposals.
@@ -39,12 +40,13 @@ type Config struct {
 	Subdiario      string
 	CtaBajaVenta   string // net cost of assets sold (655)
 	CtaBajaCastigo string // assets written off
+	CtaExistencias string // real-estate inventory (20/21), for reclassified units
 }
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	var c Config
-	err := s.pool.QueryRow(ctx, `SELECT subdiario, cta_baja_venta, cta_baja_castigo FROM activos_config WHERE empresa_id=$1`,
-		empresa).Scan(&c.Subdiario, &c.CtaBajaVenta, &c.CtaBajaCastigo)
+	err := s.pool.QueryRow(ctx, `SELECT subdiario, cta_baja_venta, cta_baja_castigo, cta_existencias FROM activos_config WHERE empresa_id=$1`,
+		empresa).Scan(&c.Subdiario, &c.CtaBajaVenta, &c.CtaBajaCastigo, &c.CtaExistencias)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -53,6 +55,7 @@ func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 
 func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) error {
 	c.Subdiario, c.CtaBajaVenta, c.CtaBajaCastigo = strings.TrimSpace(c.Subdiario), strings.TrimSpace(c.CtaBajaVenta), strings.TrimSpace(c.CtaBajaCastigo)
+	c.CtaExistencias = strings.TrimSpace(c.CtaExistencias)
 	var errs contab.ValidationError
 	if c.Subdiario != "" {
 		var ok bool
@@ -62,17 +65,22 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 			errs = append(errs, fmt.Sprintf("el subdiario %s no existe", c.Subdiario))
 		}
 	}
-	for _, cta := range []string{c.CtaBajaVenta, c.CtaBajaCastigo} {
+	for _, cta := range []string{c.CtaBajaVenta, c.CtaBajaCastigo, c.CtaExistencias} {
 		if cta != "" {
 			errs = append(errs, s.cuentaImputable(ctx, empresa, cta)...)
 		}
 	}
+	if c.CtaExistencias != "" && !strings.HasPrefix(c.CtaExistencias, "20") && !strings.HasPrefix(c.CtaExistencias, "21") {
+		errs = append(errs, "la cuenta de existencias inmobiliarias debe ser de la 20 o la 21")
+	}
 	if len(errs) > 0 {
 		return errs
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO activos_config (empresa_id, subdiario, cta_baja_venta, cta_baja_castigo) VALUES ($1,$2,$3,$4)
+	_, err := s.pool.Exec(ctx, `INSERT INTO activos_config (empresa_id, subdiario, cta_baja_venta, cta_baja_castigo, cta_existencias)
+		VALUES ($1,$2,$3,$4,$5)
 		ON CONFLICT (empresa_id) DO UPDATE SET subdiario=EXCLUDED.subdiario, cta_baja_venta=EXCLUDED.cta_baja_venta,
-			cta_baja_castigo=EXCLUDED.cta_baja_castigo, modificado=now()`, empresa, c.Subdiario, c.CtaBajaVenta, c.CtaBajaCastigo)
+			cta_baja_castigo=EXCLUDED.cta_baja_castigo, cta_existencias=EXCLUDED.cta_existencias, modificado=now()`,
+		empresa, c.Subdiario, c.CtaBajaVenta, c.CtaBajaCastigo, c.CtaExistencias)
 	return err
 }
 
@@ -223,16 +231,49 @@ type Activo struct {
 	OpcionTributaria string       // intangibles: pe.IntangibleUnico or pe.IntangibleLineal
 	DepInicialNIIF   money.Precise
 	DepInicialTrib   money.Precise
-	ComprobanteID    int64  // acquisition voucher
-	Comprobante      string // its subdiario-number
+	ComprobanteID    int64     // acquisition voucher
+	Comprobante      string    // its subdiario-number
+	UnidadID         int64     // real-estate unit it is a component of
+	Unidad           string    // the unit's number
+	Componente       string    // Terreno, Edificacion, Equipos or Otros
+	Transferido      time.Time // entered by a reclassification on this date (zero otherwise)
 	Baja             *Baja
-	// filled by Activos for the session period
+	// filled for the period read: partial retirements so far, and the
+	// accumulated depreciation net of what they removed
+	Retirado           Parcial
 	AcumNIIF, AcumTrib money.Precise
-	Calculado          bool // has depreciation computed: costs and lives are fixed
+	Calculado          bool // has depreciation or retirements: costs and lives are fixed
 }
 
+// Parcial sums partial retirements.
+type Parcial struct {
+	Costo, Residual, DepNIIF, DepTrib money.Precise
+}
+
+func (p *Parcial) sumar(o Parcial) {
+	p.Costo += o.Costo
+	p.Residual += o.Residual
+	p.DepNIIF += o.DepNIIF
+	p.DepTrib += o.DepTrib
+}
+
+// CostoVigente is the cost still held: the historical cost less what
+// partial retirements removed.
+func (a Activo) CostoVigente() money.Precise { return a.Costo - a.Retirado.Costo }
+
+// ResidualVigente is the residual value of the part still held.
+func (a Activo) ResidualVigente() money.Precise { return a.ValorResidual - a.Retirado.Residual }
+
 // Neto is the carrying amount in the financial book.
-func (a Activo) Neto() money.Precise { return a.Costo - a.AcumNIIF }
+func (a Activo) Neto() money.Precise { return a.CostoVigente() - a.AcumNIIF }
+
+// Components of a real-estate unit.
+const (
+	Terreno     = "terreno"
+	Edificacion = "edificacion"
+	Equipos     = "equipos"
+	Otros       = "otros"
+)
 
 const activoCols = `a.id, a.categoria_id, c.descripcion, a.codigo, a.descripcion, a.naturaleza, a.marca, a.modelo, a.serie,
 	a.ubicacion, a.centro_costo, a.estado, a.catalogo, a.codigo_existencia, a.cta_activo, a.cta_depreciacion, a.cta_gasto,
@@ -240,8 +281,21 @@ const activoCols = `a.id, a.categoria_id, c.descripcion, a.codigo, a.descripcion
 	a.tasa_tributaria, c.clase_tributaria, a.opcion_tributaria, a.dep_inicial_niif, a.dep_inicial_trib, COALESCE(a.comprobante_id, 0),
 	COALESCE((SELECT k.subdiario || '-' || k.numero FROM comprobantes k WHERE k.id = a.comprobante_id), ''),
 	b.fecha, COALESCE(b.tipo, ''), COALESCE(b.precio_venta, 0), COALESCE(b.costo, 0), COALESCE(b.dep_niif, 0),
-	COALESCE(b.dep_trib, 0), COALESCE(b.glosa, ''), COALESCE(b.comprobante_id, 0),
-	EXISTS (SELECT 1 FROM activos_depreciacion d WHERE d.activo_id = a.id)`
+	COALESCE(b.dep_trib, 0), COALESCE(b.glosa, ''), COALESCE(b.comprobante_id, 0), COALESCE(b.venta_id, 0),
+	COALESCE(b.reclasificacion_id, 0), COALESCE(a.unidad_id, 0), a.componente,
+	COALESCE((SELECT r.fecha FROM unidad_reclasificaciones r WHERE r.id = a.reclasificacion_id), '0001-01-01'::date),
+	COALESCE((SELECT u.numero FROM unidades u WHERE u.id = a.unidad_id), ''),
+	EXISTS (SELECT 1 FROM activos_depreciacion d WHERE d.activo_id = a.id)
+		OR EXISTS (SELECT 1 FROM activos_retiros x WHERE x.activo_id = a.id)`
+
+// retiradoHasta sums an asset's partial retirements up to a date ($n).
+func retiradoHasta(n int) string {
+	p := fmt.Sprintf("$%d", n)
+	return `COALESCE((SELECT sum(x.costo) FROM activos_retiros x WHERE x.activo_id = a.id AND x.fecha <= ` + p + `), 0),
+		COALESCE((SELECT sum(x.residual) FROM activos_retiros x WHERE x.activo_id = a.id AND x.fecha <= ` + p + `), 0),
+		COALESCE((SELECT sum(x.dep_niif) FROM activos_retiros x WHERE x.activo_id = a.id AND x.fecha <= ` + p + `), 0),
+		COALESCE((SELECT sum(x.dep_trib) FROM activos_retiros x WHERE x.activo_id = a.id AND x.fecha <= ` + p + `), 0)`
+}
 
 const activoFrom = ` FROM activos a JOIN activo_categorias c ON c.id = a.categoria_id
 	LEFT JOIN activos_bajas b ON b.activo_id = a.id`
@@ -256,8 +310,11 @@ func scanActivo(r pgx.Row, extra ...any) (Activo, error) {
 		&a.FechaAdquisicion, &a.FechaInicioUso, &a.Costo, &a.ValorResidual, &a.VidaIndefinida, &a.VidaUtilMeses,
 		&a.TasaTributaria, &a.ClaseTributaria, &a.OpcionTributaria, &a.DepInicialNIIF, &a.DepInicialTrib, &a.ComprobanteID,
 		&a.Comprobante, &fechaBaja, &b.Tipo, &b.PrecioVenta, &b.Costo, &b.DepNIIF, &b.DepTrib, &b.Glosa, &b.ComprobanteID,
-		&a.Calculado}
+		&b.VentaID, &b.ReclasID, &a.UnidadID, &a.Componente, &a.Transferido, &a.Unidad, &a.Calculado}
 	err := r.Scan(append(dest, extra...)...)
+	if a.Transferido.Year() == 1 {
+		a.Transferido = time.Time{}
+	}
 	if fechaBaja != nil {
 		b.Fecha = *fechaBaja
 		a.Baja = &b
@@ -269,6 +326,7 @@ func scanActivo(r pgx.Row, extra ...any) (Activo, error) {
 type Filtro struct {
 	Texto       string
 	CategoriaID int
+	UnidadID    int64
 	ConBajas    bool
 }
 
@@ -282,18 +340,21 @@ func (s *Service) Activos(ctx context.Context, empresa, anio, mes int, f Filtro)
 			a.dep_inicial_niif + COALESCE((SELECT sum(d.cargo_niif) FROM activos_depreciacion d WHERE d.activo_id = a.id
 				AND (d.anio, d.mes) <= ($2, $3)), 0),
 			a.dep_inicial_trib + COALESCE((SELECT sum(d.cargo_trib) FROM activos_depreciacion d WHERE d.activo_id = a.id
-				AND (d.anio, d.mes) <= ($2, $3)), 0)` + activoFrom + `
+				AND (d.anio, d.mes) <= ($2, $3)), 0), ` + retiradoHasta(8) + activoFrom + `
 		WHERE a.empresa_id = $1 AND ($4 = '' OR a.codigo ILIKE '%' || $4 || '%' OR a.descripcion ILIKE '%' || $4 || '%'
 			OR a.serie ILIKE '%' || $4 || '%') AND ($5 = 0 OR a.categoria_id = $5) AND ($6 OR b.activo_id IS NULL)
+			AND ($7 = 0 OR a.unidad_id = $7)
 		ORDER BY a.codigo`
-	rows, err := s.pool.Query(ctx, q, empresa, anio, mes, strings.TrimSpace(f.Texto), f.CategoriaID, f.ConBajas)
+	rows, err := s.pool.Query(ctx, q, empresa, anio, mes, strings.TrimSpace(f.Texto), f.CategoriaID, f.ConBajas, f.UnidadID,
+		finDeMes(anio, mes))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Activo, error) {
 		var niif, trib money.Precise
-		a, err := scanActivo(r, &niif, &trib)
-		a.AcumNIIF, a.AcumTrib = niif, trib
+		var ret Parcial
+		a, err := scanActivo(r, &niif, &trib, &ret.Costo, &ret.Residual, &ret.DepNIIF, &ret.DepTrib)
+		a.Retirado, a.AcumNIIF, a.AcumTrib = ret, niif-ret.DepNIIF, trib-ret.DepTrib
 		return a, err
 	})
 }
@@ -306,8 +367,13 @@ func (s *Service) Activo(ctx context.Context, empresa int, id int64) (Activo, er
 	if err != nil {
 		return a, err
 	}
-	err = s.pool.QueryRow(ctx, `SELECT $2::numeric + COALESCE(sum(cargo_niif), 0), $3::numeric + COALESCE(sum(cargo_trib), 0)
-		FROM activos_depreciacion WHERE activo_id=$1`, id, a.DepInicialNIIF, a.DepInicialTrib).Scan(&a.AcumNIIF, &a.AcumTrib)
+	err = s.pool.QueryRow(ctx, `SELECT $2::numeric + COALESCE((SELECT sum(cargo_niif) FROM activos_depreciacion WHERE activo_id=$1), 0),
+			$3::numeric + COALESCE((SELECT sum(cargo_trib) FROM activos_depreciacion WHERE activo_id=$1), 0),
+			COALESCE(sum(costo), 0), COALESCE(sum(residual), 0), COALESCE(sum(dep_niif), 0), COALESCE(sum(dep_trib), 0)
+		FROM activos_retiros WHERE activo_id=$1`, id, a.DepInicialNIIF, a.DepInicialTrib).Scan(&a.AcumNIIF, &a.AcumTrib,
+		&a.Retirado.Costo, &a.Retirado.Residual, &a.Retirado.DepNIIF, &a.Retirado.DepTrib)
+	a.AcumNIIF -= a.Retirado.DepNIIF
+	a.AcumTrib -= a.Retirado.DepTrib
 	return a, err
 }
 
@@ -372,6 +438,26 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 		a.CodigoExistencia = ""
 	}
 	errs = append(errs, validarValores(&a)...)
+	switch a.Componente {
+	case "", Terreno, Edificacion, Equipos, Otros:
+	default:
+		errs = append(errs, "componente inválido")
+	}
+	if a.UnidadID == 0 {
+		a.Componente = ""
+	} else {
+		var ok bool
+		s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unidades WHERE id=$1 AND empresa_id=$2)`, a.UnidadID, empresa).Scan(&ok)
+		if !ok {
+			errs = append(errs, "la unidad inmobiliaria no existe")
+		}
+		if a.Componente == "" {
+			errs = append(errs, "indique qué componente de la unidad es el activo (terreno, edificación, equipos u otros)")
+		}
+		if a.Componente == Terreno && (a.VidaUtilMeses != 0 || a.TasaTributaria != 0) {
+			errs = append(errs, "el terreno no se deprecia: vida útil y tasa en cero")
+		}
+	}
 	if len(errs) > 0 {
 		return 0, errs
 	}
@@ -391,22 +477,22 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 				serie=$9, ubicacion=$10, centro_costo=$11, estado=$12, catalogo=$13, codigo_existencia=$14, cta_activo=$15,
 				cta_depreciacion=$16, cta_gasto=$17, fecha_adquisicion=$18, fecha_inicio_uso=$19, costo=$20, valor_residual=$21,
 				vida_indefinida=$22, vida_util_meses=$23, tasa_tributaria=$24, opcion_tributaria=$25, dep_inicial_niif=$26,
-				dep_inicial_trib=$27, comprobante_id=$28, modificado=now()
+				dep_inicial_trib=$27, comprobante_id=$28, unidad_id=$29, componente=$30, modificado=now()
 			WHERE id=$1 AND empresa_id=$2`, a.ID, empresa, a.CategoriaID, a.Codigo, a.Descripcion, a.Naturaleza, a.Marca, a.Modelo,
 			a.Serie, a.Ubicacion, a.CentroCosto, a.Estado, a.Catalogo, a.CodigoExistencia, a.CtaActivo, a.CtaDepreciacion, a.CtaGasto,
 			a.FechaAdquisicion, a.FechaInicioUso, a.Costo, a.ValorResidual, a.VidaIndefinida, a.VidaUtilMeses, a.TasaTributaria,
-			a.OpcionTributaria, a.DepInicialNIIF, a.DepInicialTrib, nullID(a.ComprobanteID))
+			a.OpcionTributaria, a.DepInicialNIIF, a.DepInicialTrib, nullID(a.ComprobanteID), nullID(a.UnidadID), a.Componente)
 		return a.ID, duplicado(err, a.Codigo)
 	}
 	err = s.pool.QueryRow(ctx, `INSERT INTO activos (empresa_id, categoria_id, codigo, descripcion, naturaleza, marca, modelo, serie,
 			ubicacion, centro_costo, estado, catalogo, codigo_existencia, cta_activo, cta_depreciacion, cta_gasto, fecha_adquisicion,
 			fecha_inicio_uso, costo, valor_residual, vida_indefinida, vida_util_meses, tasa_tributaria, opcion_tributaria,
-			dep_inicial_niif, dep_inicial_trib, comprobante_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING id`,
+			dep_inicial_niif, dep_inicial_trib, comprobante_id, unidad_id, componente)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29) RETURNING id`,
 		empresa, a.CategoriaID, a.Codigo, a.Descripcion, a.Naturaleza, a.Marca, a.Modelo, a.Serie, a.Ubicacion, a.CentroCosto,
 		a.Estado, a.Catalogo, a.CodigoExistencia, a.CtaActivo, a.CtaDepreciacion, a.CtaGasto, a.FechaAdquisicion, a.FechaInicioUso,
 		a.Costo, a.ValorResidual, a.VidaIndefinida, a.VidaUtilMeses, a.TasaTributaria, a.OpcionTributaria, a.DepInicialNIIF,
-		a.DepInicialTrib, nullID(a.ComprobanteID)).Scan(&a.ID)
+		a.DepInicialTrib, nullID(a.ComprobanteID), nullID(a.UnidadID), a.Componente).Scan(&a.ID)
 	return a.ID, duplicado(err, a.Codigo)
 }
 

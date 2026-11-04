@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$m := .Data}}{{$t := $m.Total}}
+<div class="titlebar">
+  <h1>Matriz inmobiliaria · {{$m.Inmueble.Nombre}} · {{mes $m.Desde}} a {{mes $m.Hasta}} {{$m.Anio}}</h1>
+  <div class="actions-inline no-print">
+    <a class="button" href="/activos/inmuebles/{{$m.Inmueble.ID}}/matriz?desde={{$m.Desde}}&hasta={{$m.Hasta}}&libro={{$m.Libro}}&formato=csv">Excel (CSV)</a>
+    <button type="button" data-print>Imprimir</button>
+    <a class="button" href="/activos/inmuebles/{{$m.Inmueble.ID}}">Volver al inmueble</a>
+  </div>
+</div>
+<form class="filters no-print" method="get">
+  <label>Desde <select name="desde">{{range $i, $x := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $m.Desde}}selected{{end}}>{{$x}}</option>{{end}}{{end}}</select></label>
+  <label>Hasta <select name="hasta">{{range $i, $x := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $m.Hasta}}selected{{end}}>{{$x}}</option>{{end}}{{end}}</select></label>
+  <label>Libro <select name="libro"><option value="niif" {{if eq $m.Libro "niif"}}selected{{end}}>Financiero (NIIF)</option>
+    <option value="tributario" {{if eq $m.Libro "tributario"}}selected{{end}}>Tributario</option></select></label>
+  <button>Ver</button>
+</form>
+{{if $m.Cuadra}}<p class="muted">Validado: las unidades suman los subtotales y el total, y cada fila cierra (inicial + adiciones − retiros = final).</p>
+{{else}}<div class="errors" role="alert"><strong>La matriz no cuadra:</strong><ul>{{range $m.Descuadres}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<div class="table-wrap">
+<table class="grid report matriz">
+  <thead>
+    <tr><th rowspan="2">Numeración</th><th rowspan="2">Anterior</th><th rowspan="2">Unidad inmobiliaria</th>
+      <th class="c" colspan="3">Área (m²)</th><th class="c" colspan="4">Valor histórico</th><th class="c" colspan="5">Depreciación acumulada</th>
+      <th rowspan="2" class="num">Valor neto</th></tr>
+    <tr><th class="num">Ampliación</th><th class="num">Ventas y retiros</th><th class="num">Saldo</th>
+      <th class="num">Inicial</th><th class="num">Adiciones y transf.</th><th class="num">Retiro por ventas</th><th class="num">Final</th>
+      <th class="num">Inicial</th><th class="num">Del ejercicio</th><th class="num">Ajustes por transf.</th><th class="num">Retiro por venta o castigo</th><th class="num">Final</th></tr>
+  </thead>
+  <tbody>
+  {{range $m.Filas}}{{if eq .Nivel 0}}{{$u := .Unidad}}<tr>
+    <td class="code"><a href="/activos/unidades/{{$u.ID}}">{{$u.Numero}}</a></td><td class="code">{{$u.NumeroAnterior}}</td>
+    <td>{{$u.Descripcion}}{{if $u.Uso}} <small class="muted">{{$u.Uso}}</small>{{end}}{{if $u.Vendida}} <span class="badge void">vendida</span>{{end}}</td>
+    <td class="num">{{rate .Ampliacion}}</td><td class="num">{{rate .AreaVentas}}</td><td class="num">{{rate .SaldoArea}}</td>
+    <td class="num">{{prec0 .Costo.Inicial}}</td><td class="num">{{prec0 .Adiciones}}</td><td class="num">{{prec0 .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Final}}</td>
+    <td class="num">{{prec0 .Dep.Inicial}}</td><td class="num">{{prec0 .Dep.Cargos}}</td><td class="num">{{prec0 .Dep.Transferencias}}</td>
+    <td class="num">{{prec0 .Dep.Retiros}}</td><td class="num">{{prec0 .Dep.Final}}</td><td class="num">{{prec0 .Neto}}</td></tr>
+  {{else}}<tr class="{{if eq .Nivel 2}}title{{else}}subtotal{{end}}"><td colspan="3">{{.Titulo}}</td>
+    <td class="num">{{rate .Ampliacion}}</td><td class="num">{{rate .AreaVentas}}</td><td class="num">{{rate .SaldoArea}}</td>
+    <td class="num">{{prec0 .Costo.Inicial}}</td><td class="num">{{prec0 .Adiciones}}</td><td class="num">{{prec0 .Costo.Retiros}}</td><td class="num">{{prec0 .Costo.Final}}</td>
+    <td class="num">{{prec0 .Dep.Inicial}}</td><td class="num">{{prec0 .Dep.Cargos}}</td><td class="num">{{prec0 .Dep.Transferencias}}</td>
+    <td class="num">{{prec0 .Dep.Retiros}}</td><td class="num">{{prec0 .Dep.Final}}</td><td class="num">{{prec0 .Neto}}</td></tr>{{end}}
+  {{else}}<tr><td colspan="16" class="empty">El inmueble no tiene unidades.</td></tr>{{end}}
+  </tbody>
+  {{if $m.Filas}}<tfoot><tr class="title"><td colspan="3">{{$t.Titulo}}</td>
+    <td class="num">{{rate $t.Ampliacion}}</td><td class="num">{{rate $t.AreaVentas}}</td><td class="num">{{rate $t.SaldoArea}}</td>
+    <td class="num">{{prec0 $t.Costo.Inicial}}</td><td class="num">{{prec0 $t.Adiciones}}</td><td class="num">{{prec0 $t.Costo.Retiros}}</td><td class="num">{{prec0 $t.Costo.Final}}</td>
+    <td class="num">{{prec0 $t.Dep.Inicial}}</td><td class="num">{{prec0 $t.Dep.Cargos}}</td><td class="num">{{prec0 $t.Dep.Transferencias}}</td>
+    <td class="num">{{prec0 $t.Dep.Retiros}}</td><td class="num">{{prec0 $t.Dep.Final}}</td><td class="num">{{prec0 $t.Neto}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+<p class="muted">Valores de los componentes de cada unidad (terreno, edificación, equipos). La depreciación del ejercicio y el retiro de depreciación por
+  venta o castigo van en columnas separadas. Las adiciones incluyen las transferencias por reclasificación (entradas y salidas).</p>
+{{end}}

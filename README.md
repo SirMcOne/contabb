@@ -42,7 +42,16 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   mes con 4 decimales, nunca supera el costo menos el residual (el último cargo toma el remanente) y genera el asiento
   68 contra 39; un mes se puede recalcular mientras sea el último. Bajas por venta o castigo con su asiento (39 y 655
   contra la cuenta del activo). Reportes de movimiento por periodo, cuadro de movimiento (roll-forward) y diferencias
-  NIIF-tributarias (NIC 12), exportables a Excel (CSV), y el PLE 7.1 anual.
+  NIIF-tributarias (NIC 12), exportables a Excel (CSV), y el PLE 7.1 anual. Retiros parciales: una fracción del costo y de
+  la depreciación sale y el resto sigue depreciándose.
+- Activos inmobiliarios por unidad: inmueble → nivel → unidad (sección exclusiva, bien común o zona reservada) con
+  numeración actual y anterior, partida registral, áreas en m² (inicial, ampliaciones, retiros y ventas) y alícuota. El
+  terreno, la edificación y los equipos de cada unidad son activos del registro enlazados a ella. La venta de una unidad se
+  revisa antes de registrarse y genera un asiento que retira sus componentes y, si se elige, la parte de cada bien común
+  según su alícuota sobre las de las unidades aún en propiedad (la última unidad se lleva el saldo). Reclasificación entre
+  existencias (20/21), inversión (31) y uso propio (33) por transferencia, sin cortar la depreciación. Matriz por nivel y
+  sección (áreas, valor histórico y depreciación con columnas separadas para el cargo del ejercicio y el retiro por venta),
+  validada en vertical y horizontal y exportable a CSV.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -120,7 +129,7 @@ internal/localization/pe/gre/        guías de remisión remitente: modelo y val
 internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
 internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
-internal/activos/            activos fijos: registro, depreciación en dos libros, bajas, reportes y PLE 7.1
+internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

@@ -1,0 +1,207 @@
+{{define "content"}}
+{{$d := .Data}}{{$u := $d.U}}{{$puede := .S.Puede "activos"}}
+<div class="titlebar">
+  <h1>{{if $u.ID}}Unidad {{$u.Numero}}{{else}}Nueva unidad{{end}} · {{$d.Inmueble.Nombre}}
+    {{if $u.Vendida}}<span class="estado estado-anulado">vendida</span>{{end}}</h1>
+  <a class="button" href="/activos/inmuebles/{{$u.InmuebleID}}">Volver al inmueble</a>
+</div>
+
+{{with $d.Plan}}{{$p := .}}
+<section class="card-block">
+<h2>Revise la venta antes de registrarla</h2>
+{{range .Avisos}}<p class="flash">{{.}}</p>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Activo</th><th>Unidad</th><th>Qué sale</th><th class="num">Costo</th><th class="num">Dep. NIIF</th><th class="num">Costo neto</th>
+    <th class="num">Dep. tributaria</th><th class="num">Precio asignado</th></tr></thead>
+  <tbody>
+  {{range .Componentes}}<tr><td class="code">{{.Activo.Codigo}}</td><td>{{.Unidad}}</td><td>Componente completo</td>
+    <td class="num">{{prec0 .Parte.Costo}}</td><td class="num">{{prec0 .Parte.DepNIIF}}</td><td class="num">{{prec0 .Neto}}</td>
+    <td class="num">{{prec0 .Parte.DepTrib}}</td><td class="num">{{amt0 .Precio}}</td></tr>{{end}}
+  {{range .Comunes}}<tr><td class="code">{{.Activo.Codigo}}</td><td>{{.Unidad}} (común)</td>
+    <td>{{if .Total}}Saldo completo (última unidad){{else}}{{rate .Porcentaje}} % del saldo{{end}}</td>
+    <td class="num">{{prec0 .Parte.Costo}}</td><td class="num">{{prec0 .Parte.DepNIIF}}</td><td class="num">{{prec0 .Neto}}</td>
+    <td class="num">{{prec0 .Parte.DepTrib}}</td><td class="num"></td></tr>{{end}}
+  </tbody>
+  <tfoot><tr class="title"><td colspan="3">Total</td><td class="num">{{prec0 .Total.Costo}}</td><td class="num">{{prec0 .Total.DepNIIF}}</td>
+    <td class="num">{{prec0 .CostoNeto}}</td><td class="num">{{prec0 .Total.DepTrib}}</td><td class="num">{{amt0 .Precio}}</td></tr></tfoot>
+</table>
+</div>
+<dl class="facts">
+  <div><dt>Costo neto de enajenación (65)</dt><dd class="num">{{prec0 .CostoNeto}}</dd></div>
+  <div><dt>Precio de venta sin IGV (75)</dt><dd class="num">{{amt0 .Precio}}</dd></div>
+  <div><dt>Resultado</dt><dd class="num">{{prec0 .Resultado}}</dd></div>
+  {{if .Absorbe}}<div><dt>Alícuota / alícuotas aún en propiedad</dt><dd class="num">{{rate .Alicuota}} % / {{rate .Restante}} %</dd></div>{{end}}
+  <div><dt>Área que sale</dt><dd class="num">{{rate .Unidad.SaldoArea}} m²</dd></div>
+</dl>
+<form method="post" action="/activos/unidades/{{$u.ID}}/vender" class="inline-form">
+  <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="confirmar" value="1">
+  <input type="hidden" name="fecha" value="{{iso .Fecha}}"><input type="hidden" name="precio_venta" value="{{.Precio}}">
+  {{if .Absorbe}}<input type="hidden" name="absorbe" value="on">{{end}}
+  <label>Glosa <input name="glosa" value="{{$d.Glosa}}" maxlength="60"></label>
+  <button class="primary">Registrar la venta</button>
+  <a class="button" href="/activos/unidades/{{$u.ID}}">Cancelar</a>
+</form>
+<p class="muted">Un solo asiento: carga la depreciación acumulada (39) y el costo neto (65), abona las cuentas de los activos. La venta se factura aparte (12 contra 75 e IGV).</p>
+</section>
+{{end}}
+
+{{if $u.ID}}
+<dl class="facts">
+  <div><dt>Clasificación</dt><dd>{{if eq $u.Clasificacion "inversion"}}Propiedad de inversión (31){{else if eq $u.Clasificacion "uso_propio"}}Uso propio (33){{else}}Existencia (20/21){{end}}</dd></div>
+  <div><dt>Saldo de área</dt><dd class="num">{{rate $u.SaldoArea}} m²</dd></div>
+  {{if eq $u.Seccion "exclusiva"}}<div><dt>Alícuota</dt><dd class="num">{{rate $u.Alicuota}} %</dd></div>{{end}}
+  <div><dt>Costo vigente de los componentes</dt><dd class="num">{{prec0 $d.Costo}}</dd></div>
+  <div><dt>Depreciación acumulada NIIF</dt><dd class="num">{{prec0 $d.Acum}}</dd></div>
+  <div><dt>Valor neto</dt><dd class="num">{{prec0 $d.Neto}}</dd></div>
+  {{with $d.CostoM2}}<div><dt>Costo histórico por m²</dt><dd class="num">{{prec0 .}}</dd></div>{{end}}
+</dl>
+{{end}}
+
+<form method="post" action="/activos/unidades" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="id" value="{{$u.ID}}">
+  <input type="hidden" name="inmueble" value="{{$u.InmuebleID}}">
+  <div class="form-grid">
+    <label>Nivel <select name="nivel" required>{{range $d.Niveles}}<option value="{{.ID}}" {{if eq .ID $u.NivelID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+    <label>Numeración actual <input name="numero" value="{{$u.Numero}}" maxlength="20" required></label>
+    <label>Numeración anterior <input name="numero_anterior" value="{{$u.NumeroAnterior}}" maxlength="20"></label>
+    <label class="wide">Descripción <input name="descripcion" value="{{$u.Descripcion}}" maxlength="120" required></label>
+    <label>Sección <select name="seccion">{{range $d.Secciones}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $u.Seccion}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
+    <label>Uso <input name="uso" value="{{$u.Uso}}" list="usos-unidad" maxlength="40"></label>
+    <datalist id="usos-unidad">{{range $d.Usos}}<option value="{{.}}">{{end}}</datalist>
+    <label>Partida registral <input name="partida_registral" value="{{$u.PartidaRegistral}}" maxlength="40"></label>
+    <label>Área inicial (m²) <input name="area_inicial" value="{{if $u.AreaInicial}}{{$u.AreaInicial}}{{end}}" inputmode="decimal" class="num"></label>
+    <label>Alícuota (%) <input name="alicuota" value="{{if $u.Alicuota}}{{$u.Alicuota}}{{end}}" inputmode="decimal" class="num"
+      title="Participación sobre los bienes comunes (Ley 27157); solo secciones exclusivas"></label>
+    {{if not $u.ID}}<label>Clasificación <select name="clasificacion">{{range $d.Clasificaciones}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $u.Clasificacion}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>{{end}}
+  </div>
+  {{if $puede}}<div class="actions"><button class="primary">Guardar</button></div>{{end}}
+</form>
+
+{{if $u.ID}}
+<h2>Componentes</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Componente</th><th>Descripción</th><th>Cuenta</th><th>Inicio de uso</th><th class="num">Costo vigente</th>
+    <th class="num">Dep. acum. NIIF</th><th class="num">Valor neto</th><th class="num">Dep. acum. tributaria</th></tr></thead>
+  <tbody>
+  {{range $d.Comps}}<tr {{if .Baja}}class="void"{{end}}><td class="code"><a href="/activos/{{.ID}}">{{.Codigo}}</a></td><td>{{.Componente}}</td>
+    <td>{{.Descripcion}}{{if .Baja}} <span class="badge void">{{.Baja.Tipo}} {{fecha .Baja.Fecha}}</span>{{end}}</td><td class="code">{{.CtaActivo}}</td>
+    <td>{{fecha .FechaInicioUso}}</td><td class="num">{{if not .Baja}}{{prec0 .CostoVigente}}{{end}}</td><td class="num">{{if not .Baja}}{{prec0 .AcumNIIF}}{{end}}</td>
+    <td class="num">{{if not .Baja}}{{prec0 .Neto}}{{end}}</td><td class="num">{{if not .Baja}}{{prec0 .AcumTrib}}{{end}}</td></tr>
+  {{else}}<tr><td colspan="9" class="empty">{{if eq $u.Clasificacion "existencia"}}La unidad es existencia (20/21): no tiene componentes en el registro de activos.{{else}}Sin componentes.{{end}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if and $puede (not $u.Vendida) (ne $u.Clasificacion "existencia")}}
+<p class="actions-inline">Agregar componente:
+  {{range $d.Componentes}}{{$o := split .}}<a class="button" href="/activos/nuevo?unidad={{$u.ID}}&componente={{index $o 0}}">{{index $o 1}}</a> {{end}}</p>
+<p class="muted">El terreno no se deprecia (vida útil y tasa en cero); la edificación se deprecia hasta 5 % anual (art. 39 LIR) y los equipos
+  electromecánicos incorporados, como componente aparte, a su propia tasa.</p>
+{{end}}
+
+<h2>Áreas</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Área (m²)</th><th>Glosa</th><th>Asiento</th><th></th></tr></thead>
+  <tbody>
+  <tr><td></td><td>Área inicial</td><td class="num">{{rate $u.AreaInicial}}</td><td></td><td></td><td></td></tr>
+  {{range $d.Areas}}<tr><td>{{fecha .Fecha}}</td><td>{{if eq .Tipo "ampliacion"}}Ampliación{{else if eq .Tipo "venta"}}Venta{{else}}Retiro{{end}}</td>
+    <td class="num">{{if ne .Tipo "ampliacion"}}−{{end}}{{rate .Area}}</td><td>{{.Glosa}}</td>
+    <td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{end}}</td>
+    <td>{{if and $puede (not .VentaID)}}<form method="post" action="/activos/unidades/{{$u.ID}}/anular-area" class="inline" data-confirm="¿Anular el movimiento de área?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="area_id" value="{{.ID}}"><button class="link">Anular</button></form>{{end}}</td></tr>{{end}}
+  </tbody>
+  <tfoot><tr class="title"><td colspan="2">Saldo</td><td class="num">{{rate $u.SaldoArea}}</td><td colspan="3"></td></tr></tfoot>
+</table>
+</div>
+{{if and $puede (not $u.Vendida)}}
+<form method="post" action="/activos/unidades/{{$u.ID}}/area" class="inline-form" data-confirm="¿Registrar el movimiento de área?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" required></label>
+  <label>Movimiento <select name="tipo"><option value="ampliacion">Ampliación</option><option value="venta">Venta de una parte</option>
+    <option value="retiro">Retiro o castigo de una parte</option></select></label>
+  <label>Área (m²) <input name="area" inputmode="decimal" class="num" required></label>
+  <label>Glosa <input name="glosa" maxlength="60"></label>
+  <button>Registrar</button>
+</form>
+<p class="muted">La venta o el retiro de una parte del área retira la misma proporción del costo y de la depreciación de cada componente, con un asiento.
+  La ampliación solo suma área: su costo se registra como un componente nuevo de la unidad.</p>
+{{end}}
+
+{{if eq $u.Seccion "exclusiva"}}
+<h2>Venta de la unidad</h2>
+{{range $d.Ventas}}
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha .Fecha}}</dd></div>
+  <div><dt>Precio de venta</dt><dd class="num">{{amt0 .PrecioVenta}}</dd></div>
+  <div><dt>Bienes comunes</dt><dd>{{if .Absorbe}}Absorbidos según la alícuota{{else}}No absorbidos{{end}}</dd></div>
+  {{if .Comprobante}}<div><dt>Asiento</dt><dd><a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a></dd></div>{{end}}
+</dl>
+{{if $puede}}<form method="post" action="/activos/unidades/{{$u.ID}}/anular-venta" class="inline" data-confirm="¿Anular la venta? Se anula su asiento y los activos vuelven al registro.">
+  <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="venta_id" value="{{.ID}}"><button class="danger">Anular la venta</button></form>{{end}}
+{{end}}
+{{if and $puede (not $u.Vendida) (not $d.Plan)}}
+<form method="post" action="/activos/unidades/{{$u.ID}}/vender" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" required></label>
+  <label>Precio de venta sin IGV <input name="precio_venta" inputmode="decimal" class="num" required></label>
+  <label class="check"><input type="checkbox" name="absorbe" checked> Retirar su parte de los bienes comunes (alícuota)</label>
+  <label>Glosa <input name="glosa" maxlength="60"></label>
+  <button>Revisar la venta</button>
+</form>
+<p class="muted">Retira los componentes de la unidad a su valor en libros y, si se marca, la parte de cada bien común que corresponde a su alícuota sobre las
+  alícuotas de las unidades aún en propiedad, para no seguir depreciando pasajes o escaleras que pasan a la junta de propietarios. Calcule antes
+  la depreciación del mes anterior a la venta. La cuenta por cobrar puede canjearse por letras.</p>
+{{end}}
+{{end}}
+
+<h2>Reclasificación</h2>
+{{if $d.Reclas}}
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Fecha</th><th>De</th><th>A</th><th>Asiento</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Reclas}}<tr><td>{{fecha .Fecha}}</td><td>{{.Desde}}</td><td>{{.Hacia}}</td>
+    <td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{end}}</td>
+    <td>{{if $puede}}<form method="post" action="/activos/unidades/{{$u.ID}}/anular-reclasificacion" class="inline" data-confirm="¿Anular la reclasificación?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="reclasificacion_id" value="{{.ID}}"><button class="link">Anular</button></form>{{end}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{if and $puede (not $u.Vendida)}}
+<form method="post" action="/activos/unidades/{{$u.ID}}/reclasificar" class="stack" data-confirm="¿Reclasificar la unidad? Se genera el asiento de transferencia.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <div class="form-grid">
+    <label>Fecha <input type="date" name="fecha" required></label>
+    <label>Pasa a <select name="hacia">{{range $d.Clasificaciones}}{{$o := split .}}{{if ne (index $o 0) $u.Clasificacion}}<option value="{{index $o 0}}">{{index $o 1}}</option>{{end}}{{end}}</select></label>
+  </div>
+  {{if eq $u.Clasificacion "existencia"}}
+  <p class="muted">La unidad sale de existencias (20/21) y entra como activo con estos componentes, al costo que tenía en existencias:</p>
+  <div class="table-wrap"><table class="grid narrow">
+    <thead><tr><th>Componente</th><th>Categoría</th><th class="num">Costo</th><th>Código (opcional)</th></tr></thead>
+    <tbody>{{range $i := seq 4}}{{$n := add $i 1}}<tr>
+      <td><select name="nuevo_comp_{{$n}}">{{range $d.Componentes}}{{$o := split .}}<option value="{{index $o 0}}" {{if and (eq $n 1) (eq (index $o 0) "terreno")}}selected{{end}}{{if and (eq $n 2) (eq (index $o 0) "edificacion")}}selected{{end}}{{if and (eq $n 3) (eq (index $o 0) "equipos")}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></td>
+      <td><select name="nuevo_cat_{{$n}}"><option value="">—</option>{{range $d.Categorias}}{{if ne .Naturaleza "intangible"}}<option value="{{.ID}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}{{end}}</select></td>
+      <td><input name="nuevo_costo_{{$n}}" inputmode="decimal" class="num"></td><td><input name="nuevo_codigo_{{$n}}" maxlength="24"></td></tr>{{end}}</tbody>
+  </table></div>
+  {{else if $d.Comps}}
+  <p class="muted">Entre inversión (31) y uso propio (33) cada componente pasa, con su costo y su depreciación, a la categoría que elija; hacia existencias
+    sale a su valor en libros (no se elige categoría).</p>
+  <div class="table-wrap"><table class="grid narrow">
+    <thead><tr><th>Componente</th><th>Categoría de destino (31 ↔ 33)</th></tr></thead>
+    <tbody>{{range $d.Comps}}{{if not .Baja}}{{$c := .}}<tr><td class="code">{{.Codigo}}</td>
+      <td><select name="cat_{{.ID}}"><option value="">—</option>{{range $d.Categorias}}{{if ne .Naturaleza "intangible"}}{{if ne .ID $c.CategoriaID}}<option value="{{.ID}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}{{end}}{{end}}</select></td></tr>{{end}}{{end}}</tbody>
+  </table></div>
+  {{end}}
+  <div class="actions"><button>Reclasificar</button></div>
+</form>
+{{end}}
+
+{{if and $puede (not $d.Comps) (not $d.Areas) (not $d.Ventas) (not $d.Reclas)}}
+<form method="post" action="/activos/unidades/{{$u.ID}}/eliminar" class="inline" data-confirm="¿Eliminar la unidad {{$u.Numero}}?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar la unidad</button></form>
+{{end}}
+{{end}}
+{{end}}

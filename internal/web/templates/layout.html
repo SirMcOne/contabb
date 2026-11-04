@@ -48,9 +48,10 @@
     <a href="/productos" {{if eq $a "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
     {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq $a "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>
-  <details class="grupo" data-grupo="activos" {{if or (eq $a "activos") (eq $a "activos-dep") (eq $a "activos-movimiento") (eq $a "activos-rollforward") (eq $a "activos-nic12") (eq $a "activos-cat")}}open{{end}}>
+  <details class="grupo" data-grupo="activos" {{if or (eq $a "activos") (eq $a "activos-inm") (eq $a "activos-dep") (eq $a "activos-movimiento") (eq $a "activos-rollforward") (eq $a "activos-nic12") (eq $a "activos-cat")}}open{{end}}>
     <summary>Activos fijos</summary>
     <a href="/activos" {{if eq $a "activos"}}aria-current="page"{{end}}>Registro de activos</a>
+    <a href="/activos/inmuebles" {{if eq $a "activos-inm"}}aria-current="page"{{end}}>Inmuebles y unidades</a>
     <a href="/activos/depreciacion" {{if eq $a "activos-dep"}}aria-current="page"{{end}}>Depreciación mensual</a>
     <a href="/activos/reportes/movimiento" {{if eq $a "activos-movimiento"}}aria-current="page"{{end}}>Movimiento y PLE 7.1</a>
     <a href="/activos/reportes/rollforward" {{if eq $a "activos-rollforward"}}aria-current="page"{{end}}>Cuadro de movimiento</a>
