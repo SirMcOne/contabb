@@ -188,7 +188,14 @@ func mensaje(body []byte) string {
 			return s
 		}
 	}
-	return recortar(string(body))
+	// SUNAT's gateway answers some errors with an HTML page: its title says it
+	t := string(body)
+	if i := strings.Index(t, "<title>"); i >= 0 {
+		if j := strings.Index(t[i:], "</title>"); j > 0 {
+			return strings.TrimSpace(t[i+7 : i+j])
+		}
+	}
+	return recortar(t)
 }
 
 func recortar(s string) string {
@@ -354,6 +361,13 @@ func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo
 		NumTicket string `json:"numTicket"`
 	}
 	if err := get(pedir, &ticket); err != nil {
+		var e *Error
+		if errors.As(err, &e) && e.Estado == http.StatusUnauthorized {
+			// the token was issued, so the client and password are right:
+			// the SOL user lacks access to the SIRE
+			return nil, &Error{e.Estado, "SUNAT aceptó las credenciales pero no autorizó el SIRE al usuario SOL " + strings.TrimPrefix(cr.Usuario, cr.RUC) +
+				": en SUNAT Operaciones en Línea asígnele el perfil del SIRE (Gestión de usuarios secundarios) o use un usuario que lo tenga"}
+		}
 		return nil, err
 	}
 	if ticket.NumTicket == "" {

@@ -3,6 +3,19 @@
 (function () {
   "use strict";
 
+  // Menu groups: the one of the current page opens by itself; the others
+  // remember whether the user left them open.
+  var grupos = document.querySelectorAll(".side .grupo");
+  var abiertos = {};
+  try { abiertos = JSON.parse(localStorage.getItem("contabb.menu") || "{}") || {}; } catch (e) {}
+  grupos.forEach(function (g) {
+    if (abiertos[g.dataset.grupo] && !g.open) { g.open = true; }
+    g.addEventListener("toggle", function () {
+      if (g.open) { abiertos[g.dataset.grupo] = true; } else { delete abiertos[g.dataset.grupo]; }
+      try { localStorage.setItem("contabb.menu", JSON.stringify(abiertos)); } catch (e) {}
+    });
+  });
+
   // Auto-submitting selectors (company/period bar, filters).
   document.querySelectorAll("[data-autosubmit]").forEach(function (el) {
     el.addEventListener("change", function () {

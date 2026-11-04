@@ -26,35 +26,47 @@
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="link">Salir</button></form>
   </div>
 </header>
-<nav class="side">
-  <p class="group">Movimientos</p>
-  <a href="/comprobantes" {{if eq .Active "comprobantes"}}aria-current="page"{{end}}>Comprobantes</a>
-  {{if .S.Puede "comprobantes"}}<a href="/comprobantes/nuevo">Nuevo comprobante</a>{{end}}
-  <p class="group">{{if .S.EsPeru}}Registros SUNAT{{else}}Compras y ventas{{end}}</p>
-  <a href="/registros/compras" {{if eq .Active "reg-compras"}}aria-current="page"{{end}}>Registro de compras</a>
-  <a href="/registros/ventas" {{if eq .Active "reg-ventas"}}aria-current="page"{{end}}>Registro de ventas</a>
-  {{if .S.EsPeru}}<p class="group">Facturación</p>
-  <a href="/cpe" {{if eq .Active "cpe"}}aria-current="page"{{end}}>Comprobantes electrónicos</a>
-  {{if .S.Puede "facturar"}}<a href="/cpe/nuevo">Nuevo comprobante</a>{{end}}
-  <a href="/guias" {{if eq .Active "guias"}}aria-current="page"{{end}}>Guías de remisión</a>
-  <a href="/productos" {{if eq .Active "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
-  {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq .Active "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}{{end}}
-  {{if and .IA (.S.Puede "ia")}}<p class="group">Análisis</p>
-  <a href="/ia" {{if eq .Active "ia"}}aria-current="page"{{end}}>Consultar con IA</a>{{end}}
-  <p class="group">Libros</p>
-  <a href="/reportes/diario" {{if eq .Active "diario"}}aria-current="page"{{end}}>Libro diario</a>
-  <a href="/reportes/mayor" {{if eq .Active "mayor"}}aria-current="page"{{end}}>Libro mayor</a>
-  <a href="/reportes/balance" {{if eq .Active "balance"}}aria-current="page"{{end}}>Balance de comprobación</a>
-  <p class="group">Base de datos</p>
-  <a href="/cuentas" {{if eq .Active "cuentas"}}aria-current="page"{{end}}>Plan de cuentas</a>
-  <a href="/anexos" {{if eq .Active "anexos"}}aria-current="page"{{end}}>Anexos</a>
-  <a href="/tablas" {{if eq .Active "tablas"}}aria-current="page"{{end}}>Tablas generales</a>
-  <a href="/tipos-cambio" {{if eq .Active "tc"}}aria-current="page"{{end}}>Tipo de cambio</a>
-  <a href="/periodos" {{if eq .Active "periodos"}}aria-current="page"{{end}}>Periodos</a>
-  {{if .S.Puede "empresa"}}<a href="/empresa" {{if eq .Active "empresa"}}aria-current="page"{{end}}>Empresa</a>{{end}}
-  {{if .S.IsAdmin}}<p class="group">Licencia</p>
-  <a href="/empresas" {{if eq .Active "empresas"}}aria-current="page"{{end}}>Empresas</a>
-  <a href="/usuarios" {{if eq .Active "usuarios"}}aria-current="page"{{end}}>Usuarios</a>{{end}}
+<nav class="side" aria-label="Menú principal">
+  {{$a := .Active}}
+  <details class="grupo" data-grupo="contabilidad" {{if or (eq $a "comprobantes") (eq $a "periodos") (eq $a "tc")}}open{{end}}>
+    <summary>Contabilidad</summary>
+    <a href="/comprobantes" {{if eq $a "comprobantes"}}aria-current="page"{{end}}>Comprobantes</a>
+    {{if .S.Puede "comprobantes"}}<a href="/comprobantes/nuevo">Nuevo comprobante</a>{{end}}
+    <a href="/periodos" {{if eq $a "periodos"}}aria-current="page"{{end}}>Periodos</a>
+    <a href="/tipos-cambio" {{if eq $a "tc"}}aria-current="page"{{end}}>Tipo de cambio</a>
+  </details>
+  <details class="grupo" data-grupo="registros" {{if or (eq $a "reg-compras") (eq $a "reg-ventas")}}open{{end}}>
+    <summary>{{if .S.EsPeru}}Registros SUNAT{{else}}Compras y ventas{{end}}</summary>
+    <a href="/registros/compras" {{if eq $a "reg-compras"}}aria-current="page"{{end}}>Registro de compras</a>
+    <a href="/registros/ventas" {{if eq $a "reg-ventas"}}aria-current="page"{{end}}>Registro de ventas</a>
+  </details>
+  {{if .S.EsPeru}}<details class="grupo" data-grupo="facturacion" {{if or (eq $a "cpe") (eq $a "guias") (eq $a "productos") (eq $a "fac-config")}}open{{end}}>
+    <summary>Facturación</summary>
+    <a href="/cpe" {{if eq $a "cpe"}}aria-current="page"{{end}}>Comprobantes electrónicos</a>
+    {{if .S.Puede "facturar"}}<a href="/cpe/nuevo">Nuevo comprobante electrónico</a>{{end}}
+    <a href="/guias" {{if eq $a "guias"}}aria-current="page"{{end}}>Guías de remisión</a>
+    <a href="/productos" {{if eq $a "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
+    {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq $a "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
+  </details>{{end}}
+  <details class="grupo" data-grupo="reportes" {{if or (eq $a "diario") (eq $a "mayor") (eq $a "balance") (eq $a "ia")}}open{{end}}>
+    <summary>Libros y reportes</summary>
+    <a href="/reportes/diario" {{if eq $a "diario"}}aria-current="page"{{end}}>Libro diario</a>
+    <a href="/reportes/mayor" {{if eq $a "mayor"}}aria-current="page"{{end}}>Libro mayor</a>
+    <a href="/reportes/balance" {{if eq $a "balance"}}aria-current="page"{{end}}>Balance de comprobación</a>
+    {{if and .IA (.S.Puede "ia")}}<a href="/ia" {{if eq $a "ia"}}aria-current="page"{{end}}>Consultar con IA</a>{{end}}
+  </details>
+  <details class="grupo" data-grupo="maestros" {{if or (eq $a "cuentas") (eq $a "anexos") (eq $a "tablas") (eq $a "empresa")}}open{{end}}>
+    <summary>Base de datos</summary>
+    <a href="/cuentas" {{if eq $a "cuentas"}}aria-current="page"{{end}}>Plan de cuentas</a>
+    <a href="/anexos" {{if eq $a "anexos"}}aria-current="page"{{end}}>Anexos</a>
+    <a href="/tablas" {{if eq $a "tablas"}}aria-current="page"{{end}}>Tablas generales</a>
+    {{if .S.Puede "empresa"}}<a href="/empresa" {{if eq $a "empresa"}}aria-current="page"{{end}}>Empresa</a>{{end}}
+  </details>
+  {{if .S.IsAdmin}}<details class="grupo" data-grupo="licencia" {{if or (eq $a "empresas") (eq $a "usuarios")}}open{{end}}>
+    <summary>Licencia</summary>
+    <a href="/empresas" {{if eq $a "empresas"}}aria-current="page"{{end}}>Empresas</a>
+    <a href="/usuarios" {{if eq $a "usuarios"}}aria-current="page"{{end}}>Usuarios</a>
+  </details>{{end}}
 </nav>
 {{end}}
 <main {{if .S}}class="with-nav"{{end}}>

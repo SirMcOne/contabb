@@ -29,6 +29,10 @@ func sunatFalsa(t *testing.T) (*Cliente, *[]string) {
 	mux.HandleFunc("POST /v1/clientessol/cid/oauth2/token/", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		vistos = append(vistos, "usuario="+r.Form.Get("username"))
+		if r.Form.Get("username") == "20100070970SINSIRE" {
+			w.Write([]byte(`{"access_token":"tok-sin-sire"}`))
+			return
+		}
 		w.Write([]byte(`{"access_token":"tok-sire"}`))
 	})
 	mux.HandleFunc("POST /v1/contribuyente/contribuyentes/20100070970/validarcomprobante", func(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +53,7 @@ func sunatFalsa(t *testing.T) (*Cliente, *[]string) {
 	mux.HandleFunc("GET "+base+"rce/propuesta/web/propuesta/202610/exportacioncomprobantepropuesta", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok-sire" {
 			w.WriteHeader(401)
+			w.Write([]byte(`<html><head><title>401 Authorization Required</title><script src="/x.js"></script></head></html>`))
 			return
 		}
 		w.Write([]byte(`{"numTicket":"20260300000042"}`))
@@ -117,5 +122,14 @@ func TestPropuesta(t *testing.T) {
 	}
 	if _, err := c.Propuesta(context.Background(), Credenciales{ClientID: "cid", ClientSecret: "sec"}, RCE, "202610"); err == nil {
 		t.Error("SIRE without SOL user accepted")
+	}
+	// a token for a user without the SIRE profile: SUNAT's HTML 401
+	cr.Usuario = "SINSIRE"
+	if _, err := c.Propuesta(context.Background(), cr, RCE, "202610"); err == nil || !strings.Contains(err.Error(), "perfil del SIRE") ||
+		!strings.Contains(err.Error(), "usuario SOL SINSIRE") {
+		t.Errorf("user without SIRE: %v", err)
+	}
+	if m := mensaje([]byte(`<html><head><title>429 Too Many Requests</title><script>x</script></head></html>`)); m != "429 Too Many Requests" {
+		t.Errorf("HTML message %q", m)
 	}
 }
