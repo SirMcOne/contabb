@@ -279,6 +279,7 @@ func (s *Server) routes() {
 	s.handle("GET /activos/inmuebles/{id}", s.inmuebleVer, accesoLibre)
 	s.handle("GET /activos/inmuebles/{id}/matriz", s.inmuebleMatriz, accesoLibre)
 	s.handle("POST /activos/inmuebles/{id}/niveles", s.nivelGuardar, "activos")
+	s.handle("POST /activos/inmuebles/{id}/cuotas", s.inmuebleCuotas, "activos")
 	s.handle("POST /activos/inmuebles/{id}/niveles/{nivel}/{accion}", s.nivelGuardar, "activos")
 	s.handle("GET /activos/unidades/nueva", s.unidadForm, "activos")
 	s.handle("GET /activos/unidades/{id}", s.unidadForm, accesoLibre)

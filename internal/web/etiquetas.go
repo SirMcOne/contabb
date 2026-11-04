@@ -92,9 +92,11 @@ func (s *Server) etiquetasAsignar(w http.ResponseWriter, r *http.Request) {
 // objetoDeEmpresa checks that the object tagged belongs to the session's
 // company.
 func (s *Server) objetoDeEmpresa(r *http.Request, objeto string, id int64) bool {
-	tabla := map[string]string{etiquetas.Activo: "activos", etiquetas.Unidad: "unidades", etiquetas.Letra: "letras"}[objeto]
+	q := map[string]string{etiquetas.Activo: `SELECT EXISTS (SELECT 1 FROM activos WHERE id=$1 AND empresa_id=$2)`,
+		etiquetas.Unidad: `SELECT EXISTS (SELECT 1 FROM unidad_cuotas WHERE unidad_id=$1 AND empresa_id=$2)`,
+		etiquetas.Letra:  `SELECT EXISTS (SELECT 1 FROM letras WHERE id=$1 AND empresa_id=$2)`}[objeto]
 	var ok bool
-	s.pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM `+tabla+` WHERE id=$1 AND empresa_id=$2)`, id, sess(r).EmpresaID).Scan(&ok)
+	s.pool.QueryRow(r.Context(), q, id, sess(r).EmpresaID).Scan(&ok)
 	return ok
 }
 

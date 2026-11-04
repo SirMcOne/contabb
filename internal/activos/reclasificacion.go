@@ -57,6 +57,9 @@ func (s *Service) Reclasificar(ctx context.Context, empresa, usuario int, unidad
 	}
 	r.UnidadID, r.Desde = unidad, u.Clasificacion
 	var errs contab.ValidationError
+	if u.Rol != Propietaria {
+		errs = append(errs, "la empresa no es propietaria de la unidad")
+	}
 	switch {
 	case r.Hacia != Existencia && r.Hacia != Inversion && r.Hacia != UsoPropio:
 		errs = append(errs, "elija la clasificación de destino")
@@ -214,7 +217,8 @@ func (s *Service) Reclasificar(ctx context.Context, empresa, usuario int, unidad
 		return r, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE unidad_reclasificaciones SET comprobante_id=$2 WHERE id=$1`, r.ID, nullID(vid)); err == nil {
-		_, err = tx.Exec(ctx, `UPDATE unidades SET clasificacion=$2 WHERE id=$1`, unidad, r.Hacia)
+		// each owner classifies its own share
+		_, err = tx.Exec(ctx, `UPDATE unidad_cuotas SET clasificacion=$3 WHERE unidad_id=$1 AND empresa_id=$2`, unidad, empresa, r.Hacia)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -299,18 +303,18 @@ func (s *Service) AnularReclasificacion(ctx context.Context, empresa int, id int
 	}
 	var despues bool
 	tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unidad_reclasificaciones WHERE unidad_id=$1 AND (fecha, id) > ($2, $3))
-		OR EXISTS (SELECT 1 FROM unidad_ventas WHERE unidad_id=$1)
+		OR EXISTS (SELECT 1 FROM unidad_ventas WHERE unidad_id=$1 AND empresa_id=$4)
 		OR EXISTS (SELECT 1 FROM unidad_areas WHERE unidad_id=$1 AND fecha > $2)
 		OR EXISTS (SELECT 1 FROM activos_retiros x JOIN activos a ON a.id = x.activo_id WHERE a.reclasificacion_id = $3)
 		OR EXISTS (SELECT 1 FROM activos_bajas b JOIN activos a ON a.id = b.activo_id WHERE a.reclasificacion_id = $3)`,
-		r.UnidadID, r.Fecha, id).Scan(&despues)
+		r.UnidadID, r.Fecha, id, empresa).Scan(&despues)
 	if despues {
 		return contab.ValidationError{"la unidad tiene movimientos posteriores a la reclasificación; anúlelos primero"}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM unidad_reclasificaciones WHERE id=$1 AND empresa_id=$2`, id, empresa); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE unidades SET clasificacion=$2 WHERE id=$1`, r.UnidadID, r.Desde); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE unidad_cuotas SET clasificacion=$3 WHERE unidad_id=$1 AND empresa_id=$2`, r.UnidadID, empresa, r.Desde); err != nil {
 		return err
 	}
 	if err := s.anularComprobante(ctx, empresa, r.ComprobanteID); err != nil {

@@ -116,9 +116,13 @@ func (s *Server) inmuebleVer(w http.ResponseWriter, r *http.Request) {
 		}
 		area += u.SaldoArea()
 	}
+	cuotas, _ := s.act.CuotasInmueble(r.Context(), id)
+	empresas, _ := s.act.EmpresasLicencia(r.Context())
 	s.render(w, r, "activos_inmueble", page{Title: i.Codigo + " · " + i.Nombre, S: se, Active: "activos-inm", Data: map[string]any{
 		"I": i, "Niveles": niveles, "Unidades": unidades, "Alicuotas": alicuotas, "Area": area,
-		"SinCien": alicuotas != 100*1_000_000 && alicuotas != 0}})
+		"SinCien": alicuotas != 100*1_000_000 && alicuotas != 0, "Cuotas": cuotas,
+		"FormCuotas": map[string]any{"Accion": fmt.Sprintf("/activos/inmuebles/%d/cuotas", id), "Filas": filasDeCuotas(cuotas),
+			"Empresas": empresas, "CSRF": se.CSRF}}})
 }
 
 func (s *Server) nivelGuardar(w http.ResponseWriter, r *http.Request) {
@@ -205,6 +209,12 @@ func (s *Server) renderUnidad(w http.ResponseWriter, r *http.Request, u activos.
 		data["Comps"], data["Costo"], data["Acum"], data["Neto"] = comps, costo, acum, costo-acum
 		data["Areas"], data["Ventas"], data["Reclas"], data["Categorias"] = areas, ventas, reclas, cats
 		data["Etq"] = s.bloqueEtiquetas(r, etiquetas.Unidad, u.ID, se.Puede("activos"))
+		transf, _ := s.act.Transferencias(ctx, u.ID)
+		empresas, _ := s.act.EmpresasLicencia(ctx)
+		data["Transferencias"], data["Empresas"] = transf, empresas
+		data["FormCuotas"] = map[string]any{"Accion": fmt.Sprintf("/activos/unidades/%d/cuotas", u.ID), "Filas": filasDeCuotas(u.Cuotas),
+			"Empresas": empresas, "CSRF": se.CSRF}
+		data["AccedeTodas"] = s.accedeA(r, empresasDeUnidad(u, se.EmpresaID))
 		if u.SaldoArea() > 0 {
 			data["CostoM2"] = costo.MulDiv(1_000_000, int64(u.SaldoArea()))
 		}
@@ -273,7 +283,42 @@ func (s *Server) unidadOperacion(w http.ResponseWriter, r *http.Request) {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	var msg string
 	var err error
-	switch r.PathValue("accion") {
+	accion := r.PathValue("accion")
+	// physical operations post into every co-owner's books
+	if accion == "area" || accion == "anular-area" || accion == "cuotas" || accion == "transferir" || accion == "anular-transferencia" {
+		u, uerr := s.act.Unidad(ctx, se.EmpresaID, id)
+		if uerr == nil && !s.accedeA(r, empresasDeUnidad(u, se.EmpresaID)) {
+			setFlash(w, "La operación afecta los libros de todas las copropietarias: necesita acceso a cada una.")
+			http.Redirect(w, r, volver, http.StatusSeeOther)
+			return
+		}
+	}
+	switch accion {
+	case "cuotas":
+		var errs []string
+		cuotas := leerCuotas(r, &errs)
+		if len(errs) > 0 {
+			err = errorsDe(errs)
+			break
+		}
+		err, msg = s.act.GuardarCuotasUnidad(ctx, id, cuotas), "Cuotas guardadas."
+	case "transferir":
+		var errs []string
+		pct := leerRate(&errs, "cuota", f("porcentaje"))
+		precio, perr := money.ParseAmount(f("precio"))
+		if perr != nil {
+			errs = append(errs, "precio: "+perr.Error())
+		}
+		if len(errs) > 0 {
+			err = errorsDe(errs)
+			break
+		}
+		_, err = s.act.TransferirCuota(ctx, se.UsuarioID, activos.TransferenciaCuota{UnidadID: id, Desde: se.EmpresaID, Hacia: atoi(f("hacia"), 0),
+			Porcentaje: pct, Fecha: parseDate(f("fecha")), Precio: precio})
+		msg = "Cuota transferida."
+	case "anular-transferencia":
+		n, _ := strconv.ParseInt(f("transferencia_id"), 10, 64)
+		err, msg = s.act.AnularTransferencia(ctx, n), "Transferencia anulada."
 	case "area":
 		var errs []string
 		m := activos.Area{Fecha: parseDate(f("fecha")), Tipo: f("tipo"), Glosa: f("glosa")}
@@ -368,8 +413,12 @@ func (s *Server) inmuebleMatriz(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
 	desde, hasta := activosRango(r)
 	filtro := s.filtroEtiquetas(r)
-	m, err := s.act.MatrizInmobiliaria(r.Context(), se.EmpresaID, atoi(r.PathValue("id"), 0), se.Anio, desde, hasta, r.URL.Query().Get("libro"),
-		filtro["Etiqueta"].(int))
+	inm := atoi(r.PathValue("id"), 0)
+	empresas, _ := s.act.EmpresasDelInmueble(r.Context(), inm)
+	puedeConsolidar := len(empresas) > 1 && s.accedeA(r, empresas)
+	consolidado := puedeConsolidar && r.URL.Query().Get("consolidado") == "1"
+	m, err := s.act.MatrizInmobiliaria(r.Context(), se.EmpresaID, inm, se.Anio, desde, hasta, r.URL.Query().Get("libro"),
+		filtro["Etiqueta"].(int), consolidado)
 	if err != nil {
 		if _, ok := msgError(err); ok {
 			http.NotFound(w, r)
@@ -383,7 +432,7 @@ func (s *Server) inmuebleMatriz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "activos_matriz", page{Title: "Matriz inmobiliaria · " + m.Inmueble.Nombre, S: se, Active: "activos-inm",
-		Data: map[string]any{"M": m, "Filtro": filtro}})
+		Data: map[string]any{"M": m, "Filtro": filtro, "PuedeConsolidar": puedeConsolidar}})
 }
 
 // matrizCSV exports the matrix like the other reports: UTF-8 with BOM and
@@ -432,3 +481,97 @@ func (s *Server) opcionesUnidades(r *http.Request) []activos.Unidad {
 }
 
 func errorsDe(errs []string) error { return contab.ValidationError(errs) }
+
+// ---- copropiedad ----
+
+// filasCuotas is how many companies the share forms offer.
+const filasCuotas = 6
+
+// leerCuotas reads the share rows of a form (cuota_emp_N, cuota_pct_N,
+// cuota_rol_N).
+func leerCuotas(r *http.Request, errs *[]string) []activos.Cuota {
+	var out []activos.Cuota
+	for i := range filasCuotas {
+		k := strconv.Itoa(i)
+		emp := atoi(r.FormValue("cuota_emp_"+k), 0)
+		if emp == 0 {
+			continue
+		}
+		out = append(out, activos.Cuota{EmpresaID: emp, Rol: r.FormValue("cuota_rol_" + k),
+			Porcentaje: leerRate(errs, "cuota", r.FormValue("cuota_pct_"+k))})
+	}
+	return out
+}
+
+// filaCuota is a row of a share form.
+type filaCuota struct {
+	N int
+	activos.Cuota
+}
+
+func filasDeCuotas(cuotas []activos.Cuota) []filaCuota {
+	out := make([]filaCuota, filasCuotas)
+	for i := range out {
+		out[i].N = i
+		if i < len(cuotas) {
+			out[i].Cuota = cuotas[i]
+		}
+	}
+	return out
+}
+
+// accedeA tells whether the user can act on every company given: the
+// licence's administrator, or a user allowed in each of them. Operations
+// that post into the books of other co-owners require it.
+func (s *Server) accedeA(r *http.Request, empresas []int) bool {
+	se := sess(r)
+	if se.IsAdmin() {
+		return true
+	}
+	var n int
+	s.pool.QueryRow(r.Context(), `SELECT count(DISTINCT empresa_id) FROM usuario_empresas WHERE usuario_id=$1 AND empresa_id = ANY($2)`,
+		se.UsuarioID, empresas).Scan(&n)
+	distintas := map[int]bool{}
+	for _, e := range empresas {
+		distintas[e] = true
+	}
+	return n == len(distintas)
+}
+
+// empresasDeUnidad are the companies a physical operation on a unit posts
+// into: its owners and the acting company.
+func empresasDeUnidad(u activos.Unidad, empresa int) []int {
+	out := []int{empresa}
+	for _, c := range u.Cuotas {
+		if c.Rol == activos.Propietaria {
+			out = append(out, c.EmpresaID)
+		}
+	}
+	return out
+}
+
+func (s *Server) inmuebleCuotas(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	id := atoi(r.PathValue("id"), 0)
+	var errs []string
+	cuotas := leerCuotas(r, &errs)
+	msg := "Cuotas por defecto guardadas."
+	var err error
+	if len(errs) > 0 {
+		err = errorsDe(errs)
+	} else {
+		err = s.act.GuardarCuotasInmueble(r.Context(), id, cuotas)
+	}
+	if err != nil {
+		m, ok := msgError(err)
+		if !ok {
+			s.serverError(w, err)
+			return
+		}
+		msg = m
+	}
+	setFlash(w, msg)
+	http.Redirect(w, r, fmt.Sprintf("/activos/inmuebles/%d", id), http.StatusSeeOther)
+}

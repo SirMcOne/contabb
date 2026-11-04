@@ -179,7 +179,7 @@ func TestInmobiliario(t *testing.T) {
 		t.Errorf("depreciación de marzo: %v", l)
 	}
 
-	m, err := s.MatrizInmobiliaria(ctx, emp, gal, 2026, 1, 3, "niif", 0)
+	m, err := s.MatrizInmobiliaria(ctx, emp, gal, 2026, 1, 3, "niif", 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,10 +364,149 @@ func TestEtiquetas(t *testing.T) {
 	if err != nil || g.Total != 20000 || len(g.Etiquetas) != 1 || g.Etiquetas[0].Descripcion != "Torre B" {
 		t.Errorf("gastos de la etiqueta: %+v %v", g, err)
 	}
-	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", p2); len(m.Filas) != 0 {
+	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", p2, false); len(m.Filas) != 0 {
 		t.Errorf("matriz filtrada por una etiqueta que la unidad no tiene: %+v", m.Filas)
 	}
-	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", p1); m.Total.Costo.Final() != p4("2400") {
+	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", p1, false); m.Total.Costo.Final() != p4("2400") {
 		t.Errorf("matriz filtrada: %+v", m.Total)
+	}
+}
+
+// TestCopropiedad: a unit owned 60/40 by two companies of the group. A
+// component is created in both with their share of the cost, each
+// depreciates its own, the area movement retires in both books, the
+// shares lock once depreciated and change only by a quota transfer.
+func TestCopropiedad(t *testing.T) {
+	s, cs, ctx, emp := setup(t)
+	emp2, err := cs.CrearEmpresa(ctx, "0002", "COPROPIETARIA", "20100070970", "PE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"33611", "39136", "68143", "65513", "6596"} {
+		if _, err := s.pool.Exec(ctx, `INSERT INTO cuentas (empresa_id, codigo, descripcion, imputable) VALUES ($1,$2,$2,true)
+			ON CONFLICT (empresa_id, codigo) DO UPDATE SET imputable = true`, emp2, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.GuardarConfig(ctx, emp2, Config{Subdiario: "04", CtaBajaVenta: "65513", CtaBajaCastigo: "6596"}); err != nil {
+		t.Fatal(err)
+	}
+	categoria := func(e int) int {
+		id, err := s.GuardarCategoria(ctx, e, Categoria{Codigo: "EQ", Descripcion: "EQUIPOS", Naturaleza: pe.Tangible, CtaActivo: "33611",
+			CtaDepreciacion: "39136", CtaGasto: "68143", VidaUtilMeses: 12, TasaTributaria: 1000, ClaseTributaria: "maquinaria", Activo: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	cat1 := categoria(emp)
+
+	inm, _ := s.GuardarInmueble(ctx, emp, Inmueble{Codigo: "ED", Nombre: "EDIFICIO", Activo: true})
+	if err := s.GuardarCuotasInmueble(ctx, inm, []Cuota{{EmpresaID: emp, Porcentaje: rate("60"), Rol: Propietaria},
+		{EmpresaID: emp2, Porcentaje: rate("30"), Rol: Propietaria}}); err == nil {
+		t.Error("cuotas que suman 90 %")
+	}
+	if err := s.GuardarCuotasInmueble(ctx, inm, []Cuota{{EmpresaID: emp, Porcentaje: rate("60"), Rol: Propietaria},
+		{EmpresaID: emp2, Porcentaje: rate("40"), Rol: Propietaria}}); err != nil {
+		t.Fatal(err)
+	}
+	s.GuardarNivel(ctx, emp, Nivel{InmuebleID: inm, Codigo: "1", Nombre: "PISO 1"})
+	nv, _ := s.Niveles(ctx, emp, inm)
+	uid, err := s.GuardarUnidad(ctx, emp, Unidad{InmuebleID: inm, NivelID: nv[0].ID, Numero: "101", Descripcion: "OFICINA", Seccion: Exclusiva,
+		Clasificacion: UsoPropio, AreaInicial: rate("50")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u2, err := s.Unidad(ctx, emp2, uid)
+	if err != nil || u2.Rol != Propietaria || u2.Porcentaje != rate("40") || !u2.Copropiedad() || u2.Clasificacion != UsoPropio {
+		t.Fatalf("la unidad vista desde la copropietaria: %+v %v", u2, err)
+	}
+	if l, _ := s.Inmuebles(ctx, emp2); len(l) != 1 {
+		t.Errorf("el inmueble debe figurar en la copropietaria: %+v", l)
+	}
+
+	a := s.Nuevo(ctx, emp, cat1)
+	a.Codigo, a.Descripcion, a.Costo, a.UnidadID, a.Componente = "EQ-1", "ASCENSOR", p4("1000"), uid, Equipos
+	a.FechaAdquisicion, a.FechaInicioUso = day("2026-01-01"), day("2026-01-01")
+	if _, err := s.RegistrarComponente(ctx, emp, a); err == nil || !strings.Contains(err.Error(), "cree la categoría EQ") {
+		t.Errorf("copropietaria sin la categoría: %v", err)
+	}
+	categoria(emp2)
+	id1, err := s.RegistrarComponente(ctx, emp, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x1, _ := s.Activo(ctx, emp, id1)
+	hs, _ := s.Hermanos(ctx, x1)
+	if x1.Costo != p4("600") || len(hs) != 1 || hs[0].Costo != p4("400") {
+		t.Fatalf("componente en copropiedad: %s y %+v", x1.Costo, hs)
+	}
+	id2 := hs[0].ID
+	for _, e := range []int{emp, emp2} {
+		if _, err := s.Calcular(ctx, e, 0, 2026, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.GuardarCuotasUnidad(ctx, uid, []Cuota{{EmpresaID: emp, Porcentaje: rate("50"), Rol: Propietaria},
+		{EmpresaID: emp2, Porcentaje: rate("50"), Rol: Propietaria}}); err == nil || !strings.Contains(err.Error(), "transferencia") {
+		t.Errorf("cambio de cuotas con depreciación: %v", err)
+	}
+	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", 0, true); m.Total.Costo.Final() != p4("1000") ||
+		m.Total.Dep.Cargos != p4("83.3333") {
+		t.Errorf("matriz consolidada: %+v %+v", m.Total.Costo, m.Total.Dep)
+	}
+	if m, _ := s.MatrizInmobiliaria(ctx, emp2, inm, 2026, 1, 1, "niif", 0, false); m.Total.Costo.Final() != p4("400") {
+		t.Errorf("matriz de la copropietaria: %+v", m.Total.Costo)
+	}
+
+	// 10 of 50 m² written off: a fifth of the component in both books
+	ar, err := s.MoverArea(ctx, emp, 0, uid, Area{Fecha: day("2026-02-10"), Tipo: RetiroArea, Area: rate("10")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := s.Activo(ctx, emp2, id2); b.CostoVigente() != p4("320") {
+		t.Errorf("retiro de área en la copropietaria: %s", b.CostoVigente())
+	}
+	areas, _ := s.Areas(ctx, emp2, uid)
+	if err := s.AnularArea(ctx, emp2, areas[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := s.Activo(ctx, emp2, id2); b.CostoVigente() != p4("400") || ar.ComprobanteID == 0 {
+		t.Errorf("tras anular el retiro de área: %s", b.CostoVigente())
+	}
+
+	// a third of the first company's share (20 points) goes to the second
+	if _, err := s.Calcular(ctx, emp, 0, 2026, 2); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := s.TransferirCuota(ctx, 0, TransferenciaCuota{UnidadID: uid, Desde: emp, Hacia: emp2, Porcentaje: rate("20"),
+		Fecha: day("2026-03-01"), Precio: 50000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := s.Activo(ctx, emp, id1); x.CostoVigente() != p4("400") || x.AcumNIIF != p4("66.6667") {
+		t.Errorf("vendedora tras transferir: %s %s", x.CostoVigente(), x.AcumNIIF)
+	}
+	cu, _ := s.CuotasUnidad(ctx, uid)
+	got := map[int]money.Rate{}
+	for _, c := range cu {
+		got[c.EmpresaID] = c.Porcentaje
+	}
+	nuevos, _ := s.Activos(ctx, emp2, 2026, 3, Filtro{UnidadID: uid})
+	if got[emp] != rate("40") || got[emp2] != rate("60") || len(nuevos) != 2 || nuevos[1].Codigo != "EQ-1-2" || nuevos[1].Costo != p4("500") {
+		t.Errorf("cuotas %v y activos de la adquirente %+v", got, nuevos)
+	}
+	if err := s.AnularTransferencia(ctx, tr.ID); err != nil {
+		t.Fatal(err)
+	}
+	cu, _ = s.CuotasUnidad(ctx, uid)
+	for _, c := range cu {
+		got[c.EmpresaID] = c.Porcentaje
+	}
+	if got[emp] != rate("60") || got[emp2] != rate("40") {
+		t.Errorf("cuotas tras anular: %v", got)
+	}
+	if x, _ := s.Activo(ctx, emp, id1); x.CostoVigente() != p4("600") {
+		t.Errorf("vendedora tras anular: %s", x.CostoVigente())
 	}
 }

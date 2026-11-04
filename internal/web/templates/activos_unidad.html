@@ -100,6 +100,46 @@
   electromecánicos incorporados, como componente aparte, a su propia tasa.</p>
 {{end}}
 
+<h2>Cuotas de propiedad</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Empresa</th><th>Rol</th><th class="num">Cuota</th><th>Clasificación</th></tr></thead>
+  <tbody>{{range $u.Cuotas}}<tr><td>{{.Empresa}}</td><td>{{.Rol}}</td><td class="num">{{if eq .Rol "propietaria"}}{{rate .Porcentaje}} %{{end}}</td>
+    <td>{{if eq .Rol "propietaria"}}{{if eq .Clasificacion "inversion"}}Inversión (31){{else if eq .Clasificacion "uso_propio"}}Uso propio (33){{else}}Existencia (20/21){{end}}{{end}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">Sin cuotas.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{if $u.Copropiedad}}<p class="muted">Unidad en copropiedad: cada propietaria deprecia, vende y reclasifica su parte en sus libros; el área y los
+  movimientos de área son de la unidad y retiran la parte de cada una. Un componente registrado por una propietaria se crea en todas con su cuota.</p>{{end}}
+{{if eq $u.Rol ""}}<p class="flash">La empresa no tiene cuota en esta unidad: solo puede verla.</p>{{end}}
+{{if and $puede $d.AccedeTodas}}
+<details><summary>Modificar las cuotas</summary>{{template "cuotas-form" $d.FormCuotas}}</details>
+{{if eq $u.Rol "propietaria"}}
+<h3>Transferir parte de la cuota</h3>
+<form method="post" action="/activos/unidades/{{$u.ID}}/transferir" class="inline-form" data-confirm="¿Transferir la cuota? Se retira la parte de los componentes con su asiento y la adquirente la registra como activos propios.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>A la empresa <select name="hacia" required>{{range $d.Empresas}}{{if ne .ID $.S.EmpresaID}}<option value="{{.ID}}">{{.Codigo}} · {{.Nombre}}</option>{{end}}{{end}}</select></label>
+  <label>Cuota (puntos de la unidad) <input name="porcentaje" inputmode="decimal" class="num" required placeholder="hasta {{rate $u.Porcentaje}}"></label>
+  <label>Fecha <input type="date" name="fecha" required></label>
+  <label>Precio sin IGV <input name="precio" inputmode="decimal" class="num" required></label>
+  <button>Transferir</button>
+</form>
+<p class="muted">La empresa que transfiere retira esa parte de cada componente a su valor en libros (costo neto en la 65; la venta se factura aparte).
+  La adquirente registra activos nuevos al precio, que se deprecian desde ese mes con la vida útil de su categoría.</p>
+{{end}}
+{{else if and $puede $u.Copropiedad}}<p class="muted">Las cuotas y las transferencias afectan los libros de todas las copropietarias: necesita acceso a cada una.</p>{{end}}
+{{if $d.Transferencias}}
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Fecha</th><th>De</th><th>A</th><th class="num">Cuota</th><th class="num">Precio</th><th>Asiento</th><th></th></tr></thead>
+  <tbody>{{range $d.Transferencias}}<tr><td>{{fecha .Fecha}}</td><td>{{.DesdeNombre}}</td><td>{{.HaciaNombre}}</td><td class="num">{{rate .Porcentaje}} %</td>
+    <td class="num">{{amt0 .Precio}}</td><td class="code">{{.Comprobante}}</td>
+    <td>{{if and $puede $d.AccedeTodas}}<form method="post" action="/activos/unidades/{{$u.ID}}/anular-transferencia" class="inline" data-confirm="¿Anular la transferencia?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="transferencia_id" value="{{.ID}}"><button class="link">Anular</button></form>{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
+
 {{if $d.Etq}}{{template "etiquetas-bloque" $d.Etq}}{{end}}
 
 <h2>Áreas</h2>

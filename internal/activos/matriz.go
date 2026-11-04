@@ -49,8 +49,10 @@ type Matriz struct {
 	Desde    int
 	Hasta    int
 	Libro    string // "niif" or "tributario"
-	Filas    []FilaMatriz
-	Total    FilaMatriz
+	// Consolidado: all the companies that hold a share in the property
+	Consolidado bool
+	Filas       []FilaMatriz
+	Total       FilaMatriz
 	// Cuadra: the rows add up to the subtotals and the total, vertically,
 	// and every row closes horizontally (initial + additions - retirements
 	// = final); Descuadres says where not
@@ -65,7 +67,11 @@ var nombresSeccion = map[string]string{Exclusiva: "Secciones de propiedad exclus
 // hasta of anio: every unit (sold ones too, while they moved in the
 // period), grouped by floor and then exclusive, common and reserved
 // sections, with subtotals.
-func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, anio, desde, hasta int, libro string, etiqueta int) (Matriz, error) {
+//
+// consolidado adds up every company of the licence that holds a share in
+// the property: the whole building; otherwise only the company's part.
+func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, anio, desde, hasta int, libro string, etiqueta int,
+	consolidado bool) (Matriz, error) {
 	inm, err := s.Inmueble(ctx, empresa, inmueble)
 	if err != nil {
 		return Matriz{}, err
@@ -73,8 +79,14 @@ func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, ani
 	if libro != "tributario" {
 		libro = "niif"
 	}
-	m := Matriz{Inmueble: inm, Anio: anio, Desde: desde, Hasta: hasta, Libro: libro}
-	movs, err := s.movimientos(ctx, empresa, anio, desde, hasta, inmueble, 0)
+	m := Matriz{Inmueble: inm, Anio: anio, Desde: desde, Hasta: hasta, Libro: libro, Consolidado: consolidado}
+	empresas := []int{empresa}
+	if consolidado {
+		if empresas, err = s.EmpresasDelInmueble(ctx, inmueble); err != nil {
+			return m, err
+		}
+	}
+	movs, err := s.movimientos(ctx, empresas, anio, desde, hasta, inmueble, 0)
 	if err != nil {
 		return m, err
 	}
@@ -156,7 +168,11 @@ func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, ani
 	for _, u := range unidades {
 		f := *porUnidad[u.ID]
 		// a unit sold before the range does not move in it
-		if u.Vendida() && f.SaldoArea == 0 && f.AreaVentas == 0 && f.Costo == (Libro{}) && f.Dep == (Libro{}) {
+		vendida := u.Vendida()
+		if consolidado {
+			vendida = u.VendidaTotal
+		}
+		if vendida && f.SaldoArea == 0 && f.AreaVentas == 0 && f.Costo == (Libro{}) && f.Dep == (Libro{}) {
 			continue
 		}
 		if u.NivelID != nivelID {

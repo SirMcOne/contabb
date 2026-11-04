@@ -97,7 +97,9 @@ func TestInmueblesRender(t *testing.T) {
 	r := func(v string) money.Rate { x, _ := money.ParseRate(v); return x }
 	inm := activos.Inmueble{ID: 1, Codigo: "GAL", Nombre: "GALERIA CENTRO", Activo: true}
 	u := activos.Unidad{ID: 7, InmuebleID: 1, Inmueble: "GAL", NivelID: 2, Nivel: "1", Numero: "T101", Descripcion: "TIENDA",
-		Seccion: activos.Exclusiva, Clasificacion: activos.Existencia, AreaInicial: r("50"), Alicuota: r("40")}
+		Seccion: activos.Exclusiva, Clasificacion: activos.Existencia, AreaInicial: r("50"), Alicuota: r("40"), Rol: activos.Propietaria,
+		Porcentaje: r("60"), Cuotas: []activos.Cuota{{EmpresaID: 1, Empresa: "0001 · PROPIETARIA", Porcentaje: r("60"), Rol: activos.Propietaria},
+			{EmpresaID: 2, Empresa: "0002 · SOCIA", Porcentaje: r("40"), Rol: activos.Propietaria}}}
 	comp := activos.Activo{ID: 3, Codigo: "T101-EDI", Componente: activos.Edificacion, UnidadID: 7, Unidad: "T101", CategoriaID: 1}
 	plan := activos.PlanVenta{Unidad: u, Precio: 6000000, Absorbe: true, Alicuota: r("40"), Restante: r("100"),
 		Componentes: []activos.LineaVenta{{Activo: comp, Unidad: "T101", Total: true}},
@@ -106,17 +108,25 @@ func TestInmueblesRender(t *testing.T) {
 	paginas := map[string]map[string]any{
 		"activos_inmuebles": {"Lista": []activos.Inmueble{inm}, "I": activos.Inmueble{}},
 		"activos_inmueble": {"I": inm, "Niveles": []activos.Nivel{{ID: 2, Codigo: "1", Nombre: "PISO 1"}}, "Unidades": []activos.Unidad{u},
-			"Alicuotas": r("40"), "Area": r("50"), "SinCien": true},
+			"Alicuotas": r("40"), "Area": r("50"), "SinCien": true, "Cuotas": u.Cuotas,
+			"FormCuotas": map[string]any{"Accion": "/activos/inmuebles/1/cuotas", "Filas": filasDeCuotas(u.Cuotas), "CSRF": "x"}},
 		"activos_unidad": {"U": u, "Inmueble": inm, "Niveles": []activos.Nivel{{ID: 2, Codigo: "1", Nombre: "PISO 1"}},
 			"Secciones": seccionesUnidad, "Clasificaciones": clasificacionesUnidad, "Componentes": componentesUnidad, "Usos": usosUnidad,
 			"Comps": []activos.Activo{comp}, "Areas": []activos.Area{{ID: 1, Tipo: activos.Ampliacion, Area: r("5")}},
 			"Categorias": []activos.Categoria{{ID: 1, Codigo: "EDII", Naturaleza: "inversion"}}, "Plan": plan,
-			"Costo": money.Precise(0), "Acum": money.Precise(0), "Neto": money.Precise(0)},
+			"Costo": money.Precise(0), "Acum": money.Precise(0), "Neto": money.Precise(0), "AccedeTodas": true,
+			"Empresas":       []activos.Empresa{{ID: 1, Codigo: "0001", Nombre: "PROPIETARIA"}, {ID: 2, Codigo: "0002", Nombre: "SOCIA"}},
+			"Transferencias": []activos.TransferenciaCuota{{ID: 1, DesdeNombre: "0001 · PROPIETARIA", HaciaNombre: "0002 · SOCIA", Porcentaje: r("20")}},
+			"FormCuotas": map[string]any{"Accion": "/activos/unidades/7/cuotas", "Filas": filasDeCuotas(u.Cuotas), "CSRF": "x",
+				"Empresas": []activos.Empresa{{ID: 1, Codigo: "0001", Nombre: "PROPIETARIA"}}}},
 	}
 	for nombre, data := range paginas {
 		var b strings.Builder
-		if err := s.pages[nombre].Execute(&b, page{S: &session{}, Data: data}); err != nil {
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
 			t.Fatalf("%s: %v", nombre, err)
+		}
+		if nombre == "activos_unidad" && (!strings.Contains(b.String(), "0002 · SOCIA") || !strings.Contains(b.String(), "Transferir parte de la cuota")) {
+			t.Error("activos_unidad: missing the shares or the transfer form")
 		}
 		if !strings.Contains(b.String(), "GALERIA CENTRO") {
 			t.Errorf("%s: missing the property", nombre)

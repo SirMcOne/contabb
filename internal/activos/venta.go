@@ -79,8 +79,11 @@ func (s *Service) PlanificarVenta(ctx context.Context, empresa int, unidad int64
 	if u.Seccion != Exclusiva {
 		errs = append(errs, "solo se venden unidades de propiedad exclusiva")
 	}
+	if u.Rol != Propietaria {
+		errs = append(errs, "la empresa no es propietaria de la unidad")
+	}
 	if u.Vendida() {
-		errs = append(errs, "la unidad ya fue vendida")
+		errs = append(errs, "la empresa ya vendió su parte de la unidad")
 	}
 	if fecha.IsZero() {
 		errs = append(errs, "indique la fecha de la venta")
@@ -132,8 +135,10 @@ func (s *Service) PlanificarVenta(ctx context.Context, empresa int, unidad int64
 
 func (s *Service) planComunes(ctx context.Context, empresa int, p *PlanVenta) error {
 	u := p.Unidad
+	// the exclusive units this company still owns
 	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(sum(alicuota), 0) FROM unidades x WHERE x.inmueble_id=$1 AND x.seccion='exclusiva'
-		AND NOT EXISTS (SELECT 1 FROM unidad_ventas v WHERE v.unidad_id = x.id)`, u.InmuebleID).Scan(&p.Restante); err != nil {
+		AND EXISTS (SELECT 1 FROM unidad_cuotas q WHERE q.unidad_id = x.id AND q.empresa_id = $2 AND q.rol = 'propietaria')
+		AND NOT EXISTS (SELECT 1 FROM unidad_ventas v WHERE v.unidad_id = x.id AND v.empresa_id = $2)`, u.InmuebleID, empresa).Scan(&p.Restante); err != nil {
 		return err
 	}
 	if u.Alicuota <= 0 {
@@ -252,7 +257,11 @@ func (s *Service) VenderUnidad(ctx context.Context, empresa, usuario int, unidad
 		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, empresa, unidad, fecha, precio, absorbe, glosa, nullUsuario(usuario)).Scan(&ventaID); err != nil {
 		return p, 0, err
 	}
-	if saldo := p.Unidad.SaldoArea(); saldo > 0 {
+	// the area leaves physically when the last owner sells
+	var otras bool
+	tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unidad_cuotas q WHERE q.unidad_id=$1 AND q.rol='propietaria' AND q.empresa_id<>$2
+		AND NOT EXISTS (SELECT 1 FROM unidad_ventas v WHERE v.unidad_id = q.unidad_id AND v.empresa_id = q.empresa_id))`, unidad, empresa).Scan(&otras)
+	if saldo := p.Unidad.SaldoArea(); saldo > 0 && !otras {
 		if _, err := tx.Exec(ctx, `INSERT INTO unidad_areas (empresa_id, unidad_id, fecha, tipo, area, glosa, venta_id)
 			VALUES ($1,$2,$3,'venta',$4,$5,$6)`, empresa, unidad, fecha, saldo, glosa, ventaID); err != nil {
 			return p, 0, err
@@ -325,9 +334,9 @@ func (s *Service) AnularVenta(ctx context.Context, empresa int, id int64) error 
 	}
 	var posterior bool
 	tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unidad_ventas w JOIN unidades u ON u.id = w.unidad_id
-			WHERE u.inmueble_id=$1 AND w.absorbe AND (w.fecha, w.id) > ($2, $3))
+			WHERE u.inmueble_id=$1 AND w.absorbe AND w.empresa_id=$4 AND (w.fecha, w.id) > ($2, $3))
 		OR EXISTS (SELECT 1 FROM activos_retiros r JOIN activos a ON a.id = r.activo_id JOIN unidades u ON u.id = a.unidad_id
-			WHERE u.inmueble_id=$1 AND u.seccion='comun' AND r.fecha > $2)`, inmueble, v.Fecha, id).Scan(&posterior)
+			WHERE u.inmueble_id=$1 AND u.seccion='comun' AND a.empresa_id=$4 AND r.fecha > $2)`, inmueble, v.Fecha, id, empresa).Scan(&posterior)
 	if v.Absorbe && posterior {
 		return contab.ValidationError{"hay ventas o retiros posteriores de bienes comunes del inmueble; anúlelos primero"}
 	}

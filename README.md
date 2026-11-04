@@ -71,6 +71,14 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   unidades inmobiliarias y letras (una por dimensión; un componente toma la de su unidad salvo que tenga la suya). Los
   reportes de activos, la matriz inmobiliaria, el estado de gastos de depreciación y las letras se filtran por etiqueta; el
   cuadro de movimiento y el estado de gastos se agrupan además por dimensión.
+- Copropiedad entre empresas del grupo: el inmueble y sus unidades son de la licencia; cada unidad tiene cuotas por empresa
+  (propietaria con su porcentaje, o administradora) tomadas por defecto del inmueble. Un componente que registra una
+  propietaria se crea en cada copropietaria con su parte del costo, con la categoría del mismo código, así cada RUC deprecia
+  y declara solo lo suyo; la administradora registra solo su equipamiento. El área es común: un retiro de área retira la
+  parte de los componentes en los libros de cada copropietaria. Cada propietaria clasifica, vende y reclasifica su parte.
+  Con depreciación ya registrada las cuotas solo cambian por una transferencia de cuota (retiro con asiento en la
+  vendedora y activos nuevos al precio en la adquirente), que se puede anular. La matriz inmobiliaria se consolida para
+  quien tiene acceso a todas las copropietarias.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").

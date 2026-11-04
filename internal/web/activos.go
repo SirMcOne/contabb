@@ -85,9 +85,11 @@ func (s *Server) renderActivoForm(w http.ResponseWriter, r *http.Request, a acti
 	cats, _ := s.act.Categorias(r.Context(), se.EmpresaID)
 	var hist []activos.Mes
 	var retiros []activos.Retiro
+	var hermanos []activos.Activo
 	if a.ID != 0 {
 		hist, _ = s.act.Historial(r.Context(), se.EmpresaID, a.ID)
 		retiros, _ = s.act.Retiros(r.Context(), se.EmpresaID, a.ID)
+		hermanos, _ = s.act.Hermanos(r.Context(), a)
 	}
 	title := "Nuevo activo fijo"
 	if a.ID != 0 {
@@ -96,7 +98,7 @@ func (s *Server) renderActivoForm(w http.ResponseWriter, r *http.Request, a acti
 	s.render(w, r, "activo_form", page{Title: title, S: se, Active: "activos", Errors: errs, Data: map[string]any{
 		"A": a, "Categorias": cats, "Historial": hist, "Retiros": retiros, "Estados": estadosActivo, "Centros": s.tabla(r, contab.TablaCentrosCosto),
 		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad, "Reparto": filasDeReparto(a),
-		"Etq": s.bloqueEtiquetas(r, etiquetas.Activo, a.ID, se.Puede("activos"))}})
+		"Etq": s.bloqueEtiquetas(r, etiquetas.Activo, a.ID, se.Puede("activos")), "Hermanos": hermanos, "Empresas": s.nombresEmpresas(r)}})
 }
 
 // filasReparto is how many cost centers the asset form offers for a split.
@@ -170,8 +172,15 @@ func (s *Server) activoGuardar(w http.ResponseWriter, r *http.Request) {
 		}
 		a.ComprobanteID = id
 	}
+	if len(errs) == 0 && a.ID == 0 && a.UnidadID != 0 {
+		// a component of a co-owned unit is created in every owner
+		if u, err := s.act.Unidad(r.Context(), se.EmpresaID, a.UnidadID); err == nil && u.Copropiedad() && u.Rol == activos.Propietaria &&
+			!s.accedeA(r, empresasDeUnidad(u, se.EmpresaID)) {
+			errs = append(errs, "la unidad es copropiedad: el componente se registra en todas las propietarias y necesita acceso a cada una")
+		}
+	}
 	if len(errs) == 0 {
-		id, err := s.act.Guardar(r.Context(), se.EmpresaID, a)
+		id, err := s.act.RegistrarComponente(r.Context(), se.EmpresaID, a)
 		if err == nil {
 			setFlash(w, "Activo "+strings.ToUpper(a.Codigo)+" guardado.")
 			http.Redirect(w, r, fmt.Sprintf("/activos/%d", id), http.StatusSeeOther)
@@ -578,4 +587,14 @@ func gastosCSV(w http.ResponseWriter, g activos.EstadoGastos) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gastos-depreciacion-%d-%02d-%02d.csv"`, g.Anio, g.Desde, g.Hasta))
 	w.Write(buf.Bytes())
+}
+
+// nombresEmpresas maps the licence's companies to "code · name".
+func (s *Server) nombresEmpresas(r *http.Request) map[int]string {
+	list, _ := s.act.EmpresasLicencia(r.Context())
+	out := map[int]string{}
+	for _, e := range list {
+		out[e.ID] = e.Codigo + " · " + e.Nombre
+	}
+	return out
 }

@@ -34,6 +34,18 @@
 </div>
 {{if and $puede $d.Niveles}}<p><a class="button primary" href="/activos/unidades/nueva?inmueble={{$i.ID}}">Nueva unidad</a></p>{{end}}
 
+<h2>Cuotas por defecto</h2>
+<p class="muted">Empresas del grupo dueñas del inmueble y su porcentaje; se copian a cada unidad nueva, que puede tener las suyas. La administradora
+  no tiene cuota: factura servicios y deprecia solo su propio equipamiento.</p>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Empresa</th><th>Rol</th><th class="num">Cuota</th></tr></thead>
+  <tbody>{{range $d.Cuotas}}<tr><td>{{.Empresa}}</td><td>{{.Rol}}</td><td class="num">{{if eq .Rol "propietaria"}}{{rate .Porcentaje}} %{{end}}</td></tr>
+  {{else}}<tr><td colspan="3" class="empty">Sin cuotas.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{if $puede}}{{template "cuotas-form" $d.FormCuotas}}{{end}}
+
 <h2>Niveles</h2>
 <div class="table-wrap">
 <table class="grid narrow">

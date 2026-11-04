@@ -226,6 +226,7 @@ func validarTasa(naturaleza, clase string, tasa money.Amount) []string {
 // Activo is one asset of the register.
 type Activo struct {
 	ID               int64
+	EmpresaID        int
 	CategoriaID      int
 	Categoria        string
 	Codigo           string
@@ -312,7 +313,7 @@ const activoCols = `a.id, a.categoria_id, c.descripcion, a.codigo, a.descripcion
 	COALESCE((SELECT r.fecha FROM unidad_reclasificaciones r WHERE r.id = a.reclasificacion_id), '0001-01-01'::date),
 	COALESCE((SELECT u.numero FROM unidades u WHERE u.id = a.unidad_id), ''), c.cta_baja_venta, c.cta_baja_castigo,
 	EXISTS (SELECT 1 FROM activos_depreciacion d WHERE d.activo_id = a.id)
-		OR EXISTS (SELECT 1 FROM activos_retiros x WHERE x.activo_id = a.id)`
+		OR EXISTS (SELECT 1 FROM activos_retiros x WHERE x.activo_id = a.id), a.empresa_id`
 
 // retiradoHasta sums an asset's partial retirements up to a date ($n).
 func retiradoHasta(n int) string {
@@ -336,7 +337,7 @@ func scanActivo(r pgx.Row, extra ...any) (Activo, error) {
 		&a.FechaAdquisicion, &a.FechaInicioUso, &a.Costo, &a.ValorResidual, &a.VidaIndefinida, &a.VidaUtilMeses,
 		&a.TasaTributaria, &a.ClaseTributaria, &a.OpcionTributaria, &a.DepInicialNIIF, &a.DepInicialTrib, &a.ComprobanteID,
 		&a.Comprobante, &fechaBaja, &b.Tipo, &b.PrecioVenta, &b.Costo, &b.DepNIIF, &b.DepTrib, &b.Glosa, &b.ComprobanteID,
-		&b.VentaID, &b.ReclasID, &a.UnidadID, &a.Componente, &a.Transferido, &a.Unidad, &a.CtaBajaVenta, &a.CtaBajaCastigo, &a.Calculado}
+		&b.VentaID, &b.ReclasID, &a.UnidadID, &a.Componente, &a.Transferido, &a.Unidad, &a.CtaBajaVenta, &a.CtaBajaCastigo, &a.Calculado, &a.EmpresaID}
 	err := r.Scan(append(dest, extra...)...)
 	if a.Transferido.Year() == 1 {
 		a.Transferido = time.Time{}
@@ -478,9 +479,9 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 		a.Componente = ""
 	} else {
 		var ok bool
-		s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unidades WHERE id=$1 AND empresa_id=$2)`, a.UnidadID, empresa).Scan(&ok)
+		s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unidad_cuotas WHERE unidad_id=$1 AND empresa_id=$2)`, a.UnidadID, empresa).Scan(&ok)
 		if !ok {
-			errs = append(errs, "la unidad inmobiliaria no existe")
+			errs = append(errs, "la empresa no tiene cuota ni administra la unidad inmobiliaria")
 		}
 		if a.Componente == "" {
 			errs = append(errs, "indique qué componente de la unidad es el activo (terreno, edificación, equipos u otros)")

@@ -1,0 +1,17 @@
+{{define "cuotas-form"}}
+<form method="post" action="{{.Accion}}" class="stack">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="table-wrap"><table class="grid narrow">
+    <thead><tr><th>Empresa</th><th>Rol</th><th class="num">Cuota (%)</th></tr></thead>
+    <tbody>{{$emps := .Empresas}}{{range .Filas}}{{$f := .}}<tr>
+      <td><select name="cuota_emp_{{.N}}" aria-label="Empresa {{add .N 1}}"><option value="0">—</option>
+        {{range $emps}}<option value="{{.ID}}" {{if eq .ID $f.EmpresaID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></td>
+      <td><select name="cuota_rol_{{.N}}" aria-label="Rol {{add .N 1}}"><option value="propietaria" {{if ne .Rol "administradora"}}selected{{end}}>Propietaria</option>
+        <option value="administradora" {{if eq .Rol "administradora"}}selected{{end}}>Administradora</option></select></td>
+      <td><input name="cuota_pct_{{.N}}" value="{{if .Porcentaje}}{{.Porcentaje}}{{end}}" inputmode="decimal" class="num" aria-label="Cuota {{add .N 1}}"></td></tr>{{end}}</tbody>
+  </table></div>
+  <div class="actions"><button>Guardar cuotas</button></div>
+</form>
+<p class="muted">Las cuotas de las propietarias suman 100 %. Con depreciación, ventas o reclasificaciones ya registradas, solo cambian con una
+  transferencia de cuota.</p>
+{{end}}
