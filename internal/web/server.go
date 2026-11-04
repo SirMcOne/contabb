@@ -23,6 +23,7 @@ import (
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/decolecta"
+	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
 	"contabb/internal/ia"
 	"contabb/internal/letras"
@@ -45,6 +46,7 @@ type Server struct {
 	fac   *facturacion.Service
 	act   *activos.Service
 	let   *letras.Service
+	etq   *etiquetas.Service
 	ia    *ia.Service // optional: questions in natural language
 	// cajaLista tells whether credentials can be stored (master key set).
 	cajaLista bool
@@ -150,6 +152,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.fac = facturacion.New(pool, s.svc, nil)
 	s.act = activos.New(pool, s.svc)
 	s.let = letras.New(pool, s.svc)
+	s.etq = etiquetas.New(pool)
 	s.prepararFacturacion()
 	names, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
@@ -195,6 +198,9 @@ func (s *Server) routes() {
 
 	s.handle("GET /tablas", s.tablas, accesoLibre)
 	s.handle("GET /centros-costo", s.centrosCosto, accesoLibre)
+	s.handle("GET /etiquetas", s.etiquetasPagina, accesoLibre)
+	s.handle("POST /etiquetas", s.etiquetaGuardar, "plan")
+	s.handle("POST /etiquetas/asignar", s.etiquetasAsignar, accesoLibre)
 	s.handle("POST /centros-costo", s.centroGuardar, "plan")
 	s.handle("POST /tablas", s.tablaGuardar, "plan")
 	s.handle("GET /tipos-cambio", s.tiposCambio, accesoLibre)

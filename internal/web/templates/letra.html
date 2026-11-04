@@ -37,6 +37,8 @@
 {{if and $puede $d.Eventos}}<form method="post" action="/letras/{{$l.ID}}/anular-evento" class="inline" data-confirm="¿Anular el último movimiento? Se anula su asiento y la letra vuelve a su estado anterior.">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular el último movimiento</button></form>{{end}}
 
+{{template "etiquetas-bloque" $d.Etq}}
+
 {{if and $puede $l.Pendiente}}
 <form class="filters" method="get"><label>Calcular a la fecha <input type="date" name="fecha" value="{{iso $d.Fecha}}"></label><button>Recalcular</button></form>
 

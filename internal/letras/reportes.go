@@ -59,8 +59,8 @@ func (f FilaAntiguedad) TotalVencidas() money.Amount {
 // supplier: not yet due by days left, overdue by days past due. Discounted
 // receivables are owed by the customer to the bank: they go apart, as the
 // company's contingent risk until the customer pays.
-func (s *Service) Antiguedad(ctx context.Context, empresa int, tipo string, corte time.Time) ([]FilaAntiguedad, FilaAntiguedad, error) {
-	list, err := s.Letras(ctx, empresa, Filtro{Tipo: tipo, Estado: "pendientes"})
+func (s *Service) Antiguedad(ctx context.Context, empresa int, tipo string, corte time.Time, etiqueta int) ([]FilaAntiguedad, FilaAntiguedad, error) {
+	list, err := s.Letras(ctx, empresa, Filtro{Tipo: tipo, Estado: "pendientes", Etiqueta: etiqueta})
 	if err != nil {
 		return nil, FilaAntiguedad{}, err
 	}

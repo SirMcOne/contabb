@@ -1,15 +1,17 @@
 {{define "content"}}
-{{$g := .Data}}
+{{$g := .Data.G}}{{$f := .Data.Filtro}}
 <div class="titlebar">
   <h1>Estado de gastos de depreciación · {{mes $g.Desde}} a {{mes $g.Hasta}} {{$g.Anio}}</h1>
   <div class="actions-inline no-print">
-    <a class="button" href="/activos/reportes/gastos?desde={{$g.Desde}}&hasta={{$g.Hasta}}&formato=csv">Excel (CSV)</a>
+    <a class="button" href="/activos/reportes/gastos?desde={{$g.Desde}}&hasta={{$g.Hasta}}&etiqueta={{$f.Etiqueta}}&dimension={{$f.Dimension}}&formato=csv">Excel (CSV)</a>
     <button type="button" data-print>Imprimir</button>
   </div>
 </div>
 <form class="filters no-print" method="get">
   <label>Desde <select name="desde">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $g.Desde}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
   <label>Hasta <select name="hasta">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $g.Hasta}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  {{template "etiquetas-filtro" $f}}
+  {{template "etiquetas-agrupar" $f}}
   <button>Ver</button>
 </form>
 <p class="muted">Gasto de depreciación y amortización contabilizado (libro NIIF), según el reparto entre centros de costo de cada mes calculado. Cada
@@ -38,6 +40,13 @@
   {{if $g.Cuentas}}<tfoot><tr class="title"><td colspan="2">Total</td><td class="num">{{amt0 $g.Total}}</td></tr></tfoot>{{end}}
 </table>
 </section>
+{{if $g.Etiquetas}}<section>
+<h2>Por etiqueta</h2>
+<table class="grid narrow">
+  <tbody>{{range $g.Etiquetas}}<tr><td>{{.Descripcion}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}</tbody>
+  <tfoot><tr class="title"><td>Total</td><td class="num">{{amt0 $g.Total}}</td></tr></tfoot>
+</table>
+</section>{{end}}
 <section>
 <h2>Por categoría</h2>
 <table class="grid narrow">

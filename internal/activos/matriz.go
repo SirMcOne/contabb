@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"contabb/internal/money"
 )
 
@@ -63,7 +65,7 @@ var nombresSeccion = map[string]string{Exclusiva: "Secciones de propiedad exclus
 // hasta of anio: every unit (sold ones too, while they moved in the
 // period), grouped by floor and then exclusive, common and reserved
 // sections, with subtotals.
-func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, anio, desde, hasta int, libro string) (Matriz, error) {
+func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, anio, desde, hasta int, libro string, etiqueta int) (Matriz, error) {
 	inm, err := s.Inmueble(ctx, empresa, inmueble)
 	if err != nil {
 		return Matriz{}, err
@@ -72,7 +74,7 @@ func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, ani
 		libro = "niif"
 	}
 	m := Matriz{Inmueble: inm, Anio: anio, Desde: desde, Hasta: hasta, Libro: libro}
-	movs, err := s.movimientos(ctx, empresa, anio, desde, hasta, inmueble)
+	movs, err := s.movimientos(ctx, empresa, anio, desde, hasta, inmueble, 0)
 	if err != nil {
 		return m, err
 	}
@@ -81,6 +83,28 @@ func (s *Service) MatrizInmobiliaria(ctx context.Context, empresa, inmueble, ani
 	unidades, err := s.Unidades(ctx, empresa, inmueble, fin)
 	if err != nil {
 		return m, err
+	}
+	// a tag keeps the units that carry it (with their components)
+	if etiqueta != 0 {
+		rows, err := s.pool.Query(ctx, `SELECT objeto_id FROM etiqueta_asignaciones WHERE objeto = 'unidad' AND etiqueta_id = $1`, etiqueta)
+		if err != nil {
+			return m, err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return m, err
+		}
+		con := map[int64]bool{}
+		for _, id := range ids {
+			con[id] = true
+		}
+		var quedan []Unidad
+		for _, u := range unidades {
+			if con[u.ID] {
+				quedan = append(quedan, u)
+			}
+		}
+		unidades = quedan
 	}
 	antes, err := s.Unidades(ctx, empresa, inmueble, inicio.AddDate(0, 0, -1))
 	if err != nil {

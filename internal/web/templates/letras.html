@@ -19,6 +19,7 @@
     <option value="{{index $o 0}}" {{if eq (index $o 0) $d.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}{{end}}
     <option value="todas" {{if eq $d.Estado "todas"}}selected{{end}}>Todas</option>
   </select>
+  {{template "etiquetas-filtro" $d.Filtro}}
   <button>Buscar</button>
 </form>
 <div class="cards">

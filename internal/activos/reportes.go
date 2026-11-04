@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
+	"contabb/internal/etiquetas"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
 )
@@ -44,12 +45,18 @@ func (m Movimiento) Neto() money.Precise { return m.Costo.Final() - m.NIIF.Final
 // Movimientos lists the assets held at some point of anio from month desde
 // to hasta, with their movement.
 func (s *Service) Movimientos(ctx context.Context, empresa, anio, desde, hasta int) ([]Movimiento, error) {
-	return s.movimientos(ctx, empresa, anio, desde, hasta, 0)
+	return s.movimientos(ctx, empresa, anio, desde, hasta, 0, 0)
+}
+
+// MovimientosEtiqueta narrows Movimientos to the assets that carry a tag,
+// their own or their unit's (zero: all).
+func (s *Service) MovimientosEtiqueta(ctx context.Context, empresa, anio, desde, hasta, etiqueta int) ([]Movimiento, error) {
+	return s.movimientos(ctx, empresa, anio, desde, hasta, 0, etiqueta)
 }
 
 // movimientos narrows Movimientos to the components of a property's units
-// when inmueble is not zero.
-func (s *Service) movimientos(ctx context.Context, empresa, anio, desde, hasta, inmueble int) ([]Movimiento, error) {
+// when inmueble is not zero, and to a tag when etiqueta is not.
+func (s *Service) movimientos(ctx context.Context, empresa, anio, desde, hasta, inmueble, etiqueta int) ([]Movimiento, error) {
 	if desde < 1 || hasta > 12 || desde > hasta {
 		return nil, contab.ValidationError{"rango de meses inválido"}
 	}
@@ -63,8 +70,8 @@ func (s *Service) movimientos(ctx context.Context, empresa, anio, desde, hasta, 
 			`+retiradoHasta(7)+`, `+retiradoHasta(6)+
 		activoFrom+` WHERE a.empresa_id = $1 AND (b.fecha IS NULL OR b.fecha >= $5)
 			AND COALESCE((SELECT r.fecha FROM unidad_reclasificaciones r WHERE r.id = a.reclasificacion_id), a.fecha_adquisicion) <= $6
-			AND ($8 = 0 OR a.unidad_id IN (SELECT u.id FROM unidades u WHERE u.inmueble_id = $8))
-		ORDER BY c.codigo, a.codigo`, empresa, anio, desde, hasta, inicio, fin, inicio.AddDate(0, 0, -1), inmueble)
+			AND ($8 = 0 OR a.unidad_id IN (SELECT u.id FROM unidades u WHERE u.inmueble_id = $8)) AND `+etiquetas.FiltroActivo(9)+`
+		ORDER BY c.codigo, a.codigo`, empresa, anio, desde, hasta, inicio, fin, inicio.AddDate(0, 0, -1), inmueble, etiqueta)
 	if err != nil {
 		return nil, err
 	}
@@ -131,15 +138,33 @@ func (f Fila) Neto() money.Precise { return f.Costo.Final() - f.NIIF.Final() }
 // RollForward groups the movement by category for the notes to the
 // financial statements, with the total last.
 func RollForward(movs []Movimiento) []Fila {
+	return rollForward(movs, func(m Movimiento) (string, string, string) {
+		return fmt.Sprint(m.Activo.CategoriaID), m.Activo.Categoria, m.Activo.Naturaleza
+	})
+}
+
+// RollForwardEtiquetas groups the movement by the tag each asset carries
+// in a dimension (por: asset id to tag name), "Sin etiqueta" for the rest.
+func RollForwardEtiquetas(movs []Movimiento, por map[int64]string) []Fila {
+	return rollForward(movs, func(m Movimiento) (string, string, string) {
+		if n, ok := por[m.Activo.ID]; ok {
+			return n, n, ""
+		}
+		return "", "Sin etiqueta", ""
+	})
+}
+
+func rollForward(movs []Movimiento, grupo func(Movimiento) (clave, descripcion, naturaleza string)) []Fila {
 	var out []Fila
-	pos := map[int]int{}
+	pos := map[string]int{}
 	total := Fila{Descripcion: "TOTAL"}
 	for _, m := range movs {
-		i, ok := pos[m.Activo.CategoriaID]
+		k, desc, nat := grupo(m)
+		i, ok := pos[k]
 		if !ok {
 			i = len(out)
-			pos[m.Activo.CategoriaID] = i
-			out = append(out, Fila{Descripcion: m.Activo.Categoria, Naturaleza: m.Activo.Naturaleza})
+			pos[k] = i
+			out = append(out, Fila{Descripcion: desc, Naturaleza: nat})
 		}
 		out[i].Activos++
 		out[i].Costo.sumar(m.Costo)

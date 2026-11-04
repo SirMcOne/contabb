@@ -1,0 +1,24 @@
+{{define "etiquetas-bloque"}}{{if .Dims}}
+<h2>Etiquetas analíticas</h2>
+<form method="post" action="/etiquetas/asignar" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="objeto" value="{{.Objeto}}"><input type="hidden" name="id" value="{{.ID}}">
+  {{$sel := .Sel}}{{range .Dims}}{{if .Activo}}{{$d := .}}
+  <label>{{.Nombre}} <select name="etq_{{.ID}}" {{if not $.Puede}}disabled{{end}}><option value="0">—</option>
+    {{range .Etiquetas}}{{if or .Activo (eq .ID (index $sel $d.ID))}}<option value="{{.ID}}" {{if eq .ID (index $sel $d.ID)}}selected{{end}}>{{.Nombre}}</option>{{end}}{{end}}</select></label>
+  {{end}}{{end}}
+  {{if .Puede}}<button>Guardar etiquetas</button>{{end}}
+</form>
+{{if eq .Objeto "unidad"}}<p class="muted">Los componentes de la unidad toman estas etiquetas salvo que tengan las suyas.</p>{{end}}
+{{end}}{{end}}
+
+{{define "etiquetas-filtro"}}{{if .Dims}}
+<label>Etiqueta <select name="etiqueta"><option value="0">Todas</option>
+  {{$e := .Etiqueta}}{{range .Dims}}<optgroup label="{{.Nombre}}">{{range .Etiquetas}}<option value="{{.ID}}" {{if eq .ID $e}}selected{{end}}>{{.Nombre}}</option>{{end}}</optgroup>{{end}}
+</select></label>
+{{end}}{{end}}
+
+{{define "etiquetas-agrupar"}}{{if .Dims}}
+<label>Agrupar por <select name="dimension"><option value="0">—</option>
+  {{$x := .Dimension}}{{range .Dims}}<option value="{{.ID}}" {{if eq .ID $x}}selected{{end}}>{{.Nombre}}</option>{{end}}
+</select></label>
+{{end}}{{end}}

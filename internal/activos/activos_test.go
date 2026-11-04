@@ -531,7 +531,7 @@ func TestRepartoCentrosYGastos(t *testing.T) {
 	if _, err := s.Guardar(ctx, emp, x); err != nil {
 		t.Fatalf("cambio de centro tras el cálculo: %v", err)
 	}
-	g, err := s.GastosDepreciacion(ctx, emp, 2026, 1, 12)
+	g, err := s.GastosDepreciacion(ctx, emp, 2026, 1, 12, FiltroGastos{})
 	if err != nil {
 		t.Fatal(err)
 	}

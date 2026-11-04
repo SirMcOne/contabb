@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/contab"
+	"contabb/internal/etiquetas"
 	"contabb/internal/money"
 )
 
@@ -245,6 +246,7 @@ type Filtro struct {
 	Estado      string // a state, or "pendientes"
 	CanjeID     int64
 	VencenHasta time.Time
+	Etiqueta    int // only the bills that carry this tag
 }
 
 func (s *Service) Letras(ctx context.Context, empresa int, f Filtro) ([]Letra, error) {
@@ -255,8 +257,8 @@ func (s *Service) Letras(ctx context.Context, empresa int, f Filtro) ([]Letra, e
 	rows, err := s.pool.Query(ctx, `SELECT `+letraCols+` WHERE l.empresa_id=$1 AND ($2 = '' OR l.tipo = $2)
 			AND ($3 = '' OR l.numero ILIKE '%' || $3 || '%' OR l.anexo_codigo ILIKE '%' || $3 || '%' OR c.anexo_nombre ILIKE '%' || $3 || '%')
 			AND ($4 = '' OR l.estado = $4 OR ($4 = 'pendientes' AND l.estado NOT IN ('pagada', 'renovada')))
-			AND ($5 = 0 OR l.canje_id = $5) AND l.vencimiento <= $6
-		ORDER BY l.vencimiento, l.numero`, empresa, f.Tipo, strings.TrimSpace(f.Texto), f.Estado, f.CanjeID, hasta)
+			AND ($5 = 0 OR l.canje_id = $5) AND l.vencimiento <= $6 AND `+etiquetas.FiltroObjeto(etiquetas.Letra, "l.id", 7)+`
+		ORDER BY l.vencimiento, l.numero`, empresa, f.Tipo, strings.TrimSpace(f.Texto), f.Estado, f.CanjeID, hasta, f.Etiqueta)
 	if err != nil {
 		return nil, err
 	}

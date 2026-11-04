@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"contabb/internal/etiquetas"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
 )
@@ -178,7 +179,7 @@ func TestInmobiliario(t *testing.T) {
 		t.Errorf("depreciación de marzo: %v", l)
 	}
 
-	m, err := s.MatrizInmobiliaria(ctx, emp, gal, 2026, 1, 3, "niif")
+	m, err := s.MatrizInmobiliaria(ctx, emp, gal, 2026, 1, 3, "niif", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,5 +278,96 @@ func TestInmobiliario(t *testing.T) {
 	}
 	if e, _ := s.Activo(ctx, emp, t202Edi); e.CostoVigente() != p4("10000") || e.AcumNIIF != p4("83.3334") {
 		t.Errorf("T202 tras anular el retiro de área: %s %s", e.CostoVigente(), e.AcumNIIF)
+	}
+}
+
+// TestEtiquetas: a component takes its unit's tag unless it carries its own
+// in that dimension, and the reports filter and group by tag.
+func TestEtiquetas(t *testing.T) {
+	s, _, ctx, emp := setup(t)
+	et := etiquetas.New(s.pool)
+	dim, err := et.GuardarDimension(ctx, etiquetas.Dimension{Codigo: "proyecto", Nombre: "Proyecto", Activo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, _ := et.GuardarEtiqueta(ctx, etiquetas.Etiqueta{DimensionID: dim, Codigo: "AMP2011", Nombre: "Ampliación 2011", Activo: true})
+	p2, _ := et.GuardarEtiqueta(ctx, etiquetas.Etiqueta{DimensionID: dim, Codigo: "TORRE", Nombre: "Torre B", Activo: true})
+	if _, err := et.GuardarEtiqueta(ctx, etiquetas.Etiqueta{DimensionID: dim, Codigo: "amp2011", Nombre: "Otra"}); err == nil {
+		t.Error("código de etiqueta repetido")
+	}
+	cat, _ := s.GuardarCategoria(ctx, emp, Categoria{Codigo: "EQ", Descripcion: "EQUIPOS", Naturaleza: pe.Tangible, CtaActivo: "33611",
+		CtaDepreciacion: "39136", CtaGasto: "68143", VidaUtilMeses: 12, TasaTributaria: 1000, ClaseTributaria: "maquinaria", Activo: true})
+	inm, _ := s.GuardarInmueble(ctx, emp, Inmueble{Codigo: "ED", Nombre: "EDIFICIO", Activo: true})
+	s.GuardarNivel(ctx, emp, Nivel{InmuebleID: inm, Codigo: "1", Nombre: "PISO 1"})
+	nv, _ := s.Niveles(ctx, emp, inm)
+	u, err := s.GuardarUnidad(ctx, emp, Unidad{InmuebleID: inm, NivelID: nv[0].ID, Numero: "101", Descripcion: "OFICINA", Seccion: Exclusiva,
+		Clasificacion: UsoPropio, AreaInicial: rate("50")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nuevo := func(codigo string, unidad int64) int64 {
+		a := s.Nuevo(ctx, emp, cat)
+		a.Codigo, a.Descripcion, a.Costo, a.UnidadID = codigo, codigo, p4("1200"), unidad
+		a.FechaAdquisicion, a.FechaInicioUso = day("2026-01-01"), day("2026-01-01")
+		if unidad != 0 {
+			a.Componente = Equipos
+		}
+		id, err := s.Guardar(ctx, emp, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a1, a2, a3 := nuevo("A1", u), nuevo("A2", 0), nuevo("A3", u)
+	for _, x := range []struct {
+		obj string
+		id  int64
+		tag int
+	}{{etiquetas.Unidad, u, p1}, {etiquetas.Activo, a2, p2}, {etiquetas.Activo, a3, p2}} {
+		if err := et.Asignar(ctx, x.obj, x.id, []int{x.tag}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := et.Asignar(ctx, etiquetas.Activo, a1, []int{p1, p2}); err == nil {
+		t.Error("dos etiquetas de la misma dimensión")
+	}
+	codigos := func(movs []Movimiento) string {
+		var c []string
+		for _, m := range movs {
+			c = append(c, m.Activo.Codigo)
+		}
+		return strings.Join(c, " ")
+	}
+	if m, _ := s.MovimientosEtiqueta(ctx, emp, 2026, 1, 12, p1); codigos(m) != "A1" {
+		t.Errorf("filtro por la etiqueta de la unidad: %s", codigos(m))
+	}
+	if m, _ := s.MovimientosEtiqueta(ctx, emp, 2026, 1, 12, p2); codigos(m) != "A2 A3" {
+		t.Errorf("filtro por etiqueta propia: %s", codigos(m))
+	}
+	ef, err := et.Efectivas(ctx, etiquetas.Activo, dim)
+	if err != nil || ef[a1].ID != p1 || ef[a3].ID != p2 || ef[a2].ID != p2 {
+		t.Errorf("etiquetas efectivas: %+v %v", ef, err)
+	}
+	grupos := map[int64]string{}
+	for id, e := range ef {
+		grupos[id] = e.Nombre
+	}
+	todos, _ := s.Movimientos(ctx, emp, 2026, 1, 12)
+	filas := RollForwardEtiquetas(todos, grupos)
+	if len(filas) != 3 || filas[len(filas)-1].Activos != 3 {
+		t.Errorf("cuadro por etiqueta: %+v", filas)
+	}
+	if _, err := s.Calcular(ctx, emp, 0, 2026, 1); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.GastosDepreciacion(ctx, emp, 2026, 1, 1, FiltroGastos{Etiqueta: p2, Grupos: grupos})
+	if err != nil || g.Total != 20000 || len(g.Etiquetas) != 1 || g.Etiquetas[0].Descripcion != "Torre B" {
+		t.Errorf("gastos de la etiqueta: %+v %v", g, err)
+	}
+	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", p2); len(m.Filas) != 0 {
+		t.Errorf("matriz filtrada por una etiqueta que la unidad no tiene: %+v", m.Filas)
+	}
+	if m, _ := s.MatrizInmobiliaria(ctx, emp, inm, 2026, 1, 1, "niif", p1); m.Total.Costo.Final() != p4("2400") {
+		t.Errorf("matriz filtrada: %+v", m.Total)
 	}
 }

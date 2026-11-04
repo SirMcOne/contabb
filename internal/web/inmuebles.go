@@ -10,6 +10,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/contab"
+	"contabb/internal/etiquetas"
 	"contabb/internal/money"
 )
 
@@ -203,6 +204,7 @@ func (s *Server) renderUnidad(w http.ResponseWriter, r *http.Request, u activos.
 		cats, _ := s.act.Categorias(ctx, se.EmpresaID)
 		data["Comps"], data["Costo"], data["Acum"], data["Neto"] = comps, costo, acum, costo-acum
 		data["Areas"], data["Ventas"], data["Reclas"], data["Categorias"] = areas, ventas, reclas, cats
+		data["Etq"] = s.bloqueEtiquetas(r, etiquetas.Unidad, u.ID, se.Puede("activos"))
 		if u.SaldoArea() > 0 {
 			data["CostoM2"] = costo.MulDiv(1_000_000, int64(u.SaldoArea()))
 		}
@@ -365,7 +367,9 @@ func (s *Server) inmuebleMatriz(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	desde, hasta := activosRango(r)
-	m, err := s.act.MatrizInmobiliaria(r.Context(), se.EmpresaID, atoi(r.PathValue("id"), 0), se.Anio, desde, hasta, r.URL.Query().Get("libro"))
+	filtro := s.filtroEtiquetas(r)
+	m, err := s.act.MatrizInmobiliaria(r.Context(), se.EmpresaID, atoi(r.PathValue("id"), 0), se.Anio, desde, hasta, r.URL.Query().Get("libro"),
+		filtro["Etiqueta"].(int))
 	if err != nil {
 		if _, ok := msgError(err); ok {
 			http.NotFound(w, r)
@@ -378,7 +382,8 @@ func (s *Server) inmuebleMatriz(w http.ResponseWriter, r *http.Request) {
 		matrizCSV(w, m)
 		return
 	}
-	s.render(w, r, "activos_matriz", page{Title: "Matriz inmobiliaria · " + m.Inmueble.Nombre, S: se, Active: "activos-inm", Data: m})
+	s.render(w, r, "activos_matriz", page{Title: "Matriz inmobiliaria · " + m.Inmueble.Nombre, S: se, Active: "activos-inm",
+		Data: map[string]any{"M": m, "Filtro": filtro}})
 }
 
 // matrizCSV exports the matrix like the other reports: UTF-8 with BOM and

@@ -7,6 +7,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/contab"
+	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/cpe"
@@ -124,7 +125,7 @@ func TestInmueblesRender(t *testing.T) {
 	var b strings.Builder
 	m := activos.Matriz{Inmueble: inm, Anio: 2026, Desde: 1, Hasta: 3, Libro: "niif", Cuadra: true,
 		Filas: []activos.FilaMatriz{fila, {Titulo: "Total nivel 1", Nivel: 2}}, Total: activos.FilaMatriz{Titulo: "Total GALERIA CENTRO", Nivel: 3}}
-	if err := s.pages["activos_matriz"].Execute(&b, page{S: &session{}, Data: m}); err != nil {
+	if err := s.pages["activos_matriz"].Execute(&b, page{S: &session{}, Data: map[string]any{"M": m, "Filtro": map[string]any{"Etiqueta": 0}}}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), "T101") || !strings.Contains(b.String(), "Total nivel 1") {
@@ -195,10 +196,16 @@ func TestCentrosYGastosRender(t *testing.T) {
 		Centros: []activos.FilaGasto{{Centro: "1", Descripcion: "INMOBILIARIA", Nivel: 1, Total: 10000},
 			{Centro: "101", Descripcion: "GALERIA", Nivel: 2, Total: 10000, Cuentas: []activos.ImporteCuenta{{Cuenta: "68143", Importe: 10000}}}},
 		Cuentas: []activos.ImporteCuenta{{Cuenta: "68143", Importe: 10000}}}
-	if err := s.pages["activos_gastos"].Execute(&b, page{S: &session{}, Data: g}); err != nil {
+	filtro := map[string]any{"Dims": []etiquetas.Dimension{{ID: 1, Nombre: "Proyecto", Activo: true,
+		Etiquetas: []etiquetas.Etiqueta{{ID: 2, DimensionID: 1, Nombre: "Ampliación 2011", Activo: true}}}}, "Etiqueta": 2, "Dimension": 1}
+	g.Etiquetas = []activos.ImporteCuenta{{Descripcion: "Ampliación 2011", Importe: 10000}}
+	if err := s.pages["activos_gastos"].Execute(&b, page{S: &session{}, Data: map[string]any{"G": g, "Filtro": filtro}}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), "GALERIA") || !strings.Contains(b.String(), "68143") {
 		t.Error("activos_gastos: missing rows")
+	}
+	if !strings.Contains(b.String(), "Por etiqueta") || !strings.Contains(b.String(), `<option value="2" selected>`) {
+		t.Error("activos_gastos: missing the tag filter or grouping")
 	}
 }

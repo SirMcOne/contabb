@@ -11,6 +11,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/contab"
+	"contabb/internal/etiquetas"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
 )
@@ -94,7 +95,8 @@ func (s *Server) renderActivoForm(w http.ResponseWriter, r *http.Request, a acti
 	}
 	s.render(w, r, "activo_form", page{Title: title, S: se, Active: "activos", Errors: errs, Data: map[string]any{
 		"A": a, "Categorias": cats, "Historial": hist, "Retiros": retiros, "Estados": estadosActivo, "Centros": s.tabla(r, contab.TablaCentrosCosto),
-		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad, "Reparto": filasDeReparto(a)}})
+		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad, "Reparto": filasDeReparto(a),
+		"Etq": s.bloqueEtiquetas(r, etiquetas.Activo, a.ID, se.Puede("activos"))}})
 }
 
 // filasReparto is how many cost centers the asset form offers for a split.
@@ -426,8 +428,11 @@ func (s *Server) activosReporte(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	desde, hasta := activosRango(r)
+	filtro := s.filtroEtiquetas(r)
+	etiqueta, dimension := filtro["Etiqueta"].(int), filtro["Dimension"].(int)
 	if cual == "gastos" {
-		g, err := s.act.GastosDepreciacion(r.Context(), se.EmpresaID, se.Anio, desde, hasta)
+		g, err := s.act.GastosDepreciacion(r.Context(), se.EmpresaID, se.Anio, desde, hasta,
+			activos.FiltroGastos{Etiqueta: etiqueta, Grupos: s.gruposDimension(r, dimension)})
 		if err != nil {
 			s.serverError(w, err)
 			return
@@ -436,20 +441,25 @@ func (s *Server) activosReporte(w http.ResponseWriter, r *http.Request) {
 			gastosCSV(w, g)
 			return
 		}
-		s.render(w, r, "activos_gastos", page{Title: titulos[cual], S: se, Active: "activos-gastos", Data: g})
+		s.render(w, r, "activos_gastos", page{Title: titulos[cual], S: se, Active: "activos-gastos",
+			Data: map[string]any{"G": g, "Filtro": filtro}})
 		return
 	}
-	movs, err := s.act.Movimientos(r.Context(), se.EmpresaID, se.Anio, desde, hasta)
+	movs, err := s.act.MovimientosEtiqueta(r.Context(), se.EmpresaID, se.Anio, desde, hasta, etiqueta)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
+	filas := activos.RollForward(movs)
+	if g := s.gruposDimension(r, dimension); g != nil && cual == "rollforward" {
+		filas = activos.RollForwardEtiquetas(movs, g)
+	}
 	if r.URL.Query().Get("formato") == "csv" {
-		s.activosCSV(w, cual, se.Anio, desde, hasta, movs)
+		s.activosCSV(w, cual, se.Anio, desde, hasta, movs, filas)
 		return
 	}
 	data := map[string]any{"Cual": cual, "Desde": desde, "Hasta": hasta, "Movs": movs, "Total": totalMovs(movs),
-		"Filas": activos.RollForward(movs)}
+		"Filas": filas, "Filtro": filtro}
 	difs, total := activos.Diferencias(movs)
 	data["Difs"], data["TotalDif"] = difs, total
 	s.render(w, r, "activos_reportes", page{Title: titulos[cual], S: se, Active: "activos-" + cual, Data: data})
@@ -476,7 +486,7 @@ func totalMovs(movs []activos.Movimiento) activos.Movimiento {
 
 // activosCSV exports a report for spreadsheets, like the registers: UTF-8
 // with BOM and semicolons, amounts in cents.
-func (s *Server) activosCSV(w http.ResponseWriter, cual string, anio, desde, hasta int, movs []activos.Movimiento) {
+func (s *Server) activosCSV(w http.ResponseWriter, cual string, anio, desde, hasta int, movs []activos.Movimiento, filas []activos.Fila) {
 	var buf bytes.Buffer
 	buf.WriteString("\ufeff")
 	cw := csv.NewWriter(&buf)
@@ -503,7 +513,7 @@ func (s *Server) activosCSV(w http.ResponseWriter, cual string, anio, desde, has
 	case "rollforward":
 		cw.Write([]string{"Categoría", "Activos", "Costo inicial", "Adiciones", "Retiros", "Transferencias", "Costo final", "Dep. inicial",
 			"Dep. del periodo", "Retiros dep.", "Transferencias dep.", "Dep. final", "Valor neto"})
-		for _, f := range activos.RollForward(movs) {
+		for _, f := range filas {
 			cw.Write([]string{f.Descripcion, strconv.Itoa(f.Activos), c(f.Costo.Inicial), c(f.Costo.Cargos), c(f.Costo.Retiros),
 				c(f.Costo.Transferencias), c(f.Costo.Final()), c(f.NIIF.Inicial), c(f.NIIF.Cargos), c(f.NIIF.Retiros),
 				c(f.NIIF.Transferencias), c(f.NIIF.Final()), c(f.Neto())})

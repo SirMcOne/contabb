@@ -1,9 +1,9 @@
 {{define "content"}}
-{{$m := .Data}}{{$t := $m.Total}}
+{{$m := .Data.M}}{{$t := $m.Total}}
 <div class="titlebar">
   <h1>Matriz inmobiliaria · {{$m.Inmueble.Nombre}} · {{mes $m.Desde}} a {{mes $m.Hasta}} {{$m.Anio}}</h1>
   <div class="actions-inline no-print">
-    <a class="button" href="/activos/inmuebles/{{$m.Inmueble.ID}}/matriz?desde={{$m.Desde}}&hasta={{$m.Hasta}}&libro={{$m.Libro}}&formato=csv">Excel (CSV)</a>
+    <a class="button" href="/activos/inmuebles/{{$m.Inmueble.ID}}/matriz?desde={{$m.Desde}}&hasta={{$m.Hasta}}&libro={{$m.Libro}}&etiqueta={{.Data.Filtro.Etiqueta}}&formato=csv">Excel (CSV)</a>
     <button type="button" data-print>Imprimir</button>
     <a class="button" href="/activos/inmuebles/{{$m.Inmueble.ID}}">Volver al inmueble</a>
   </div>
@@ -13,6 +13,7 @@
   <label>Hasta <select name="hasta">{{range $i, $x := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $m.Hasta}}selected{{end}}>{{$x}}</option>{{end}}{{end}}</select></label>
   <label>Libro <select name="libro"><option value="niif" {{if eq $m.Libro "niif"}}selected{{end}}>Financiero (NIIF)</option>
     <option value="tributario" {{if eq $m.Libro "tributario"}}selected{{end}}>Tributario</option></select></label>
+  {{template "etiquetas-filtro" .Data.Filtro}}
   <button>Ver</button>
 </form>
 {{if $m.Cuadra}}<p class="muted">Validado: las unidades suman los subtotales y el total, y cada fila cierra (inicial + adiciones − retiros = final).</p>

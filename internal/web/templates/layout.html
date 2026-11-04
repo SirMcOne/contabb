@@ -74,12 +74,13 @@
     <a href="/reportes/balance" {{if eq $a "balance"}}aria-current="page"{{end}}>Balance de comprobación</a>
     {{if and .IA (.S.Puede "ia")}}<a href="/ia" {{if eq $a "ia"}}aria-current="page"{{end}}>Consultar con IA</a>{{end}}
   </details>
-  <details class="grupo" data-grupo="maestros" {{if or (eq $a "cuentas") (eq $a "anexos") (eq $a "tablas") (eq $a "centros") (eq $a "empresa")}}open{{end}}>
+  <details class="grupo" data-grupo="maestros" {{if or (eq $a "cuentas") (eq $a "anexos") (eq $a "tablas") (eq $a "centros") (eq $a "etiquetas") (eq $a "empresa")}}open{{end}}>
     <summary>Base de datos</summary>
     <a href="/cuentas" {{if eq $a "cuentas"}}aria-current="page"{{end}}>Plan de cuentas</a>
     <a href="/anexos" {{if eq $a "anexos"}}aria-current="page"{{end}}>Anexos</a>
     <a href="/tablas" {{if eq $a "tablas"}}aria-current="page"{{end}}>Tablas generales</a>
     <a href="/centros-costo" {{if eq $a "centros"}}aria-current="page"{{end}}>Centros de costo</a>
+    <a href="/etiquetas" {{if eq $a "etiquetas"}}aria-current="page"{{end}}>Etiquetas analíticas</a>
     {{if .S.Puede "empresa"}}<a href="/empresa" {{if eq $a "empresa"}}aria-current="page"{{end}}>Empresa</a>{{end}}
   </details>
   {{if .S.IsAdmin}}<details class="grupo" data-grupo="licencia" {{if or (eq $a "empresas") (eq $a "usuarios")}}open{{end}}>

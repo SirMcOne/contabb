@@ -10,6 +10,7 @@ import (
 
 	"contabb/internal/contab"
 	"contabb/internal/db"
+	"contabb/internal/etiquetas"
 	_ "contabb/internal/localization/pe"
 	"contabb/internal/money"
 )
@@ -305,7 +306,7 @@ func TestLetras(t *testing.T) {
 	if err := s.AnularEvento(ctx, emp, l3.ID); err != nil {
 		t.Fatal(err)
 	}
-	ant, tot, _ := s.Antiguedad(ctx, emp, Cobrar, day("2026-05-01"))
+	ant, tot, _ := s.Antiguedad(ctx, emp, Cobrar, day("2026-05-01"), 0)
 	if len(ant) != 1 || tot.Vencidas[0] != 300000 || tot.Vencidas[2] != 300000 || ant[0].AnexoNombre != "CLIENTE UNO" || tot.Letras != 2 ||
 		tot.TotalVencidas() != 600000 {
 		t.Errorf("antigüedad: %+v", tot)
@@ -339,5 +340,19 @@ func TestLetras(t *testing.T) {
 	}
 	if err := s.AnularCanje(ctx, emp, libre.ID); err != nil {
 		t.Fatal(err)
+	}
+
+	// tags narrow the list and the aging
+	et := etiquetas.New(s.pool)
+	dim, _ := et.GuardarDimension(ctx, etiquetas.Dimension{Codigo: "PROY", Nombre: "Proyecto", Activo: true})
+	tag, _ := et.GuardarEtiqueta(ctx, etiquetas.Etiqueta{DimensionID: dim, Codigo: "G", Nombre: "Galería", Activo: true})
+	if err := et.Asignar(ctx, etiquetas.Letra, l3.ID, []int{tag}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.Letras(ctx, emp, Filtro{Etiqueta: tag}); len(list) != 1 || list[0].ID != l3.ID {
+		t.Errorf("letras de la etiqueta: %+v", list)
+	}
+	if _, tot, _ := s.Antiguedad(ctx, emp, Cobrar, day("2026-05-01"), tag); tot.Letras != 1 {
+		t.Errorf("antigüedad de la etiqueta: %+v", tot)
 	}
 }

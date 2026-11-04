@@ -3,7 +3,7 @@
 <div class="titlebar">
   <h1>{{.Title}} · al {{fecha $d.Corte}}</h1>
   <div class="actions-inline no-print">
-    {{if eq $d.Cual "antiguedad"}}<a class="button" href="/letras/reportes/antiguedad?tipo={{$d.Tipo}}&fecha={{iso $d.Corte}}&formato=csv">Excel (CSV)</a>{{end}}
+    {{if eq $d.Cual "antiguedad"}}<a class="button" href="/letras/reportes/antiguedad?tipo={{$d.Tipo}}&fecha={{iso $d.Corte}}&etiqueta={{$d.Filtro.Etiqueta}}&formato=csv">Excel (CSV)</a>{{end}}
     <button type="button" data-print>Imprimir</button>
   </div>
 </div>
@@ -16,7 +16,8 @@
 </nav>
 <form class="filters no-print" method="get">
   <input type="hidden" name="tipo" value="{{$d.Tipo}}">
-  <label>Al <input type="date" name="fecha" value="{{iso $d.Corte}}"></label><button>Ver</button>
+  <label>Al <input type="date" name="fecha" value="{{iso $d.Corte}}"></label>
+  {{if eq $d.Cual "antiguedad"}}{{template "etiquetas-filtro" $d.Filtro}}{{end}}<button>Ver</button>
 </form>
 
 {{if eq $d.Cual "antiguedad"}}{{$t := $d.Total}}

@@ -3,7 +3,7 @@
 <div class="titlebar">
   <h1>{{.Title}} · {{mes $d.Desde}} a {{mes $d.Hasta}} {{.S.Anio}}</h1>
   <div class="actions-inline no-print">
-    <a class="button" href="/activos/reportes/{{$d.Cual}}?desde={{$d.Desde}}&hasta={{$d.Hasta}}&formato=csv">Excel (CSV)</a>
+    <a class="button" href="/activos/reportes/{{$d.Cual}}?desde={{$d.Desde}}&hasta={{$d.Hasta}}&etiqueta={{$d.Filtro.Etiqueta}}&dimension={{$d.Filtro.Dimension}}&formato=csv">Excel (CSV)</a>
     {{if eq $d.Cual "movimiento"}}<a class="button" href="/activos/ple" title="Formato 7.1 del ejercicio {{.S.Anio}}, libro tributario">PLE 7.1</a>{{end}}
     <button type="button" data-print>Imprimir</button>
   </div>
@@ -11,6 +11,8 @@
 <form class="filters no-print" method="get">
   <label>Desde <select name="desde">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Desde}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
   <label>Hasta <select name="hasta">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Hasta}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  {{template "etiquetas-filtro" $d.Filtro}}
+  {{if eq $d.Cual "rollforward"}}{{template "etiquetas-agrupar" $d.Filtro}}{{end}}
   <button>Ver</button>
 </form>
 
@@ -46,7 +48,7 @@
 <div class="table-wrap">
 <table class="grid report">
   <thead>
-    <tr><th rowspan="2">Categoría</th><th rowspan="2" class="num">Activos</th><th class="c" colspan="5">Costo</th>
+    <tr><th rowspan="2">{{if $d.Filtro.Dimension}}Etiqueta{{else}}Categoría{{end}}</th><th rowspan="2" class="num">Activos</th><th class="c" colspan="5">Costo</th>
       <th class="c" colspan="5">Depreciación y amortización acumulada</th><th rowspan="2" class="num">Valor neto</th></tr>
     <tr><th class="num">Saldo inicial</th><th class="num">Adiciones</th><th class="num">Retiros</th><th class="num">Transferencias</th><th class="num">Saldo final</th>
       <th class="num">Saldo inicial</th><th class="num">Cargo del periodo</th><th class="num">Retiros</th><th class="num">Transferencias</th><th class="num">Saldo final</th></tr>

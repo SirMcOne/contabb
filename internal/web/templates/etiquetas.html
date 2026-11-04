@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "plan"}}
+<div class="titlebar">
+  <h1>Etiquetas analíticas</h1>
+</div>
+<p class="muted">Etiquetas libres agrupadas por dimensión (por ejemplo Proyecto: «Ampliación 2011»; Régimen: «Propiedad exclusiva»). Son de la licencia y
+  sirven en todas sus empresas. Se asignan a activos, unidades inmobiliarias y letras, a lo más una por dimensión; los reportes se filtran por
+  etiqueta y algunos se agrupan por dimensión.</p>
+{{range $d.Dims}}{{$dim := .}}
+<section class="card-block">
+<h2>{{.Nombre}} <small class="muted code">{{.Codigo}}</small>{{if not .Activo}} <span class="badge void">inactiva</span>{{end}}</h2>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Código</th><th>Etiqueta</th><th></th></tr></thead>
+  <tbody>
+  {{range .Etiquetas}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td>
+    <td>{{if $puede}}<form method="post" action="/etiquetas" class="inline" data-confirm="¿Eliminar la etiqueta {{.Nombre}}?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="accion" value="eliminar"><input type="hidden" name="id" value="{{.ID}}">
+      <button class="link">Eliminar</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="3" class="empty">Sin etiquetas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $puede}}
+<form method="post" action="/etiquetas" class="inline-form">
+  <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="dimension" value="{{.ID}}">
+  <label>Código <input name="codigo" maxlength="20" required></label>
+  <label>Etiqueta <input name="nombre" maxlength="80" required></label>
+  <button>Agregar etiqueta</button>
+</form>
+{{end}}
+</section>
+{{else}}<p class="empty">Aún no hay dimensiones.</p>{{end}}
+
+{{if $puede}}
+<h2>Nueva dimensión</h2>
+<form method="post" action="/etiquetas" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="accion" value="dimension">
+  <label>Código <input name="codigo" maxlength="20" required placeholder="PROYECTO"></label>
+  <label>Nombre <input name="nombre" maxlength="60" required placeholder="Proyecto"></label>
+  <button>Crear dimensión</button>
+</form>
+{{end}}
+{{end}}

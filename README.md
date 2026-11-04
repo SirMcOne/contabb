@@ -67,6 +67,10 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   centro). El gasto de un activo se reparte entre varios centros por porcentaje y cada mes calculado guarda su reparto;
   el estado de gastos de depreciación lo resume por centro (con subtotales de la jerarquía), cuenta y categoría. Cada
   categoría puede tener su propia cuenta de costo neto de enajenación (655) y de castigo.
+- Etiquetas analíticas de la licencia, libres y agrupadas por dimensión (Proyecto, Régimen...), asignables a activos,
+  unidades inmobiliarias y letras (una por dimensión; un componente toma la de su unidad salvo que tenga la suya). Los
+  reportes de activos, la matriz inmobiliaria, el estado de gastos de depreciación y las letras se filtran por etiqueta; el
+  cuadro de movimiento y el estado de gastos se agrupan además por dimensión.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -146,6 +150,7 @@ internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (compro
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
+internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

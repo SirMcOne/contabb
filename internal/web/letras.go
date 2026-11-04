@@ -11,6 +11,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/contab"
+	"contabb/internal/etiquetas"
 	"contabb/internal/letras"
 	"contabb/internal/money"
 )
@@ -40,7 +41,8 @@ func (s *Server) letrasLista(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	q := r.URL.Query()
-	f := letras.Filtro{Tipo: tipoLetras(r), Texto: q.Get("q"), Estado: q.Get("estado")}
+	filtro := s.filtroEtiquetas(r)
+	f := letras.Filtro{Tipo: tipoLetras(r), Texto: q.Get("q"), Estado: q.Get("estado"), Etiqueta: filtro["Etiqueta"].(int)}
 	if f.Estado == "" {
 		f.Estado = "pendientes"
 	}
@@ -53,14 +55,14 @@ func (s *Server) letrasLista(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hoy := fechaConsulta(r)
-	_, total, err := s.let.Antiguedad(r.Context(), se.EmpresaID, f.Tipo, hoy)
+	_, total, err := s.let.Antiguedad(r.Context(), se.EmpresaID, f.Tipo, hoy, f.Etiqueta)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	titulo := map[string]string{letras.Cobrar: "Letras por cobrar", letras.Pagar: "Letras por pagar"}[f.Tipo]
 	s.render(w, r, "letras", page{Title: titulo, S: se, Active: "letras-" + f.Tipo, Data: map[string]any{
-		"Lista": list, "F": f, "Estado": q.Get("estado"), "Total": total, "Hoy": hoy}})
+		"Lista": list, "F": f, "Estado": q.Get("estado"), "Total": total, "Hoy": hoy, "Filtro": filtro}})
 }
 
 func (s *Server) letraCanjeForm(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +249,7 @@ func (s *Server) letraVer(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "letra", page{Title: "Letra " + l.Numero, S: se, Active: "letras-" + l.Tipo, Data: map[string]any{
 		"L": l, "Eventos": evs, "Fecha": fecha, "Mora": letras.InteresMoratorio(l, fecha, cfg.TasaMoratoria), "Cfg": cfg,
 		"NuevoVencimiento": nuevoVenc, "InteresRenovacion": sugerido, "Anterior": anterior, "Dias": l.DiasVencida(fecha),
-		"PlazoProtesto": l.Vencimiento.AddDate(0, 0, letras.DiasProtesto)}})
+		"PlazoProtesto": l.Vencimiento.AddDate(0, 0, letras.DiasProtesto), "Etq": s.bloqueEtiquetas(r, etiquetas.Letra, l.ID, se.Puede("letras"))}})
 }
 
 // letraOperacion runs the operations of a bill.
@@ -400,11 +402,12 @@ func (s *Server) letrasReporte(w http.ResponseWriter, r *http.Request) {
 	cual := r.PathValue("cual")
 	tipo := tipoLetras(r)
 	corte := fechaConsulta(r)
-	data := map[string]any{"Cual": cual, "Tipo": tipo, "Corte": corte, "Tramos": letras.Tramos}
+	filtro := s.filtroEtiquetas(r)
+	data := map[string]any{"Cual": cual, "Tipo": tipo, "Corte": corte, "Tramos": letras.Tramos, "Filtro": filtro}
 	var titulo string
 	switch cual {
 	case "antiguedad":
-		filas, total, err := s.let.Antiguedad(ctx, se.EmpresaID, tipo, corte)
+		filas, total, err := s.let.Antiguedad(ctx, se.EmpresaID, tipo, corte, filtro["Etiqueta"].(int))
 		if err != nil {
 			s.serverError(w, err)
 			return
