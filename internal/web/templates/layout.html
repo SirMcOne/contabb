@@ -38,7 +38,14 @@
   {{if .S.Puede "facturar"}}<a href="/cpe/nuevo">Nuevo comprobante</a>{{end}}
   <a href="/guias" {{if eq .Active "guias"}}aria-current="page"{{end}}>Guías de remisión</a>
   <a href="/productos" {{if eq .Active "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
-  {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq .Active "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}{{end}}
+  {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq .Active "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
+  <p class="group">Activos fijos</p>
+  <a href="/activos" {{if eq .Active "activos"}}aria-current="page"{{end}}>Registro de activos</a>
+  <a href="/activos/depreciacion" {{if eq .Active "activos-dep"}}aria-current="page"{{end}}>Depreciación mensual</a>
+  <a href="/activos/reportes/movimiento" {{if eq .Active "activos-movimiento"}}aria-current="page"{{end}}>Movimiento y PLE 7.1</a>
+  <a href="/activos/reportes/rollforward" {{if eq .Active "activos-rollforward"}}aria-current="page"{{end}}>Cuadro de movimiento</a>
+  <a href="/activos/reportes/nic12" {{if eq .Active "activos-nic12"}}aria-current="page"{{end}}>Diferencias NIC 12</a>
+  <a href="/activos/categorias" {{if eq .Active "activos-cat"}}aria-current="page"{{end}}>Categorías</a>{{end}}
   {{if and .IA (.S.Puede "ia")}}<p class="group">Análisis</p>
   <a href="/ia" {{if eq .Active "ia"}}aria-current="page"{{end}}>Consultar con IA</a>{{end}}
   <p class="group">Libros</p>

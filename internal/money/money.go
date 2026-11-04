@@ -5,6 +5,7 @@ package money
 import (
 	"database/sql/driver"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 )
@@ -170,3 +171,56 @@ func scanFixed(src any, decimals int) (int64, error) {
 	}
 	return 0, fmt.Errorf("money: tipo no soportado %T", src)
 }
+
+// Precise is an amount in ten-thousandths, for calculations that must not
+// round to cents at every step (depreciation schedules). Postings use
+// Cents.
+type Precise int64
+
+const preciseScale = 10_000
+
+// ParsePrecise accepts up to four decimals.
+func ParsePrecise(s string) (Precise, error) {
+	v, err := parseFixed(s, 4)
+	return Precise(v), err
+}
+
+// PreciseFrom widens a cents amount.
+func PreciseFrom(a Amount) Precise { return Precise(int64(a) * (preciseScale / 100)) }
+
+// Cents rounds to cents, half away from zero.
+func (p Precise) Cents() Amount { return Amount(roundDiv(int64(p), preciseScale/100)) }
+
+// MulDiv returns p * n / d rounded half away from zero; the product is
+// computed without overflow.
+func (p Precise) MulDiv(n, d int64) Precise {
+	if d == 0 {
+		return 0
+	}
+	if d < 0 {
+		n, d = -n, -d
+	}
+	num := new(big.Int).Mul(big.NewInt(int64(p)), big.NewInt(n))
+	neg := num.Sign() < 0
+	num.Abs(num)
+	num.Add(num, big.NewInt(d/2))
+	num.Quo(num, big.NewInt(d))
+	if neg {
+		num.Neg(num)
+	}
+	return Precise(num.Int64())
+}
+
+// String renders plain "1234.5000", suitable for SQL and inputs.
+func (p Precise) String() string { return formatFixed(int64(p), 4, false) }
+
+// Display renders the amount rounded to cents, "1,234.50", for reports.
+func (p Precise) Display() string { return p.Cents().Display() }
+
+func (p *Precise) Scan(src any) error {
+	v, err := scanFixed(src, 4)
+	*p = Precise(v)
+	return err
+}
+
+func (p Precise) Value() (driver.Value, error) { return p.String(), nil }

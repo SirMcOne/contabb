@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"contabb/internal/activos"
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/decolecta"
@@ -41,6 +42,7 @@ type Server struct {
 	mux   *http.ServeMux
 	dec   *decolecta.Client // optional: RUC/DNI lookups and SUNAT rates
 	fac   *facturacion.Service
+	act   *activos.Service
 	ia    *ia.Service // optional: questions in natural language
 	// cajaLista tells whether credentials can be stored (master key set).
 	cajaLista bool
@@ -68,7 +70,15 @@ var funcs = template.FuncMap{
 		}
 		return a.Display()
 	},
-	"amt0":  func(a money.Amount) string { return a.Display() },
+	"amt0": func(a money.Amount) string { return a.Display() },
+	// prec shows a four-decimal amount rounded to cents, blank when zero
+	"prec": func(p money.Precise) string {
+		if p == 0 {
+			return ""
+		}
+		return p.Display()
+	},
+	"prec0": func(p money.Precise) string { return p.Display() },
 	"rate":  func(r money.Rate) string { return r.Display() },
 	"fecha": func(t time.Time) string { return fmtDate(t) },
 	"iso": func(t time.Time) string {
@@ -136,6 +146,7 @@ func fmtDate(t time.Time) string {
 func New(pool *pgxpool.Pool) (*Server, error) {
 	s := &Server{pool: pool, svc: contab.New(pool), pages: map[string]*template.Template{}, mux: http.NewServeMux()}
 	s.fac = facturacion.New(pool, s.svc, nil)
+	s.act = activos.New(pool, s.svc)
 	s.prepararFacturacion()
 	names, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
@@ -239,6 +250,19 @@ func (s *Server) routes() {
 	s.handle("GET /guias/{id}/impresion", s.guiaImpresion, accesoLibre)
 	s.handle("GET /guias/{id}/archivo/{cual}", s.guiaArchivo, accesoLibre)
 	s.handle("POST /guias/{id}/{accion}", s.guiaOperacion, "facturar")
+
+	s.handle("GET /activos", s.activosLista, accesoLibre)
+	s.handle("GET /activos/nuevo", s.activoForm, "activos")
+	s.handle("GET /activos/{id}", s.activoForm, accesoLibre)
+	s.handle("POST /activos", s.activoGuardar, "activos")
+	s.handle("POST /activos/{id}/{accion}", s.activoOperacion, "activos")
+	s.handle("GET /activos/categorias", s.activosCategorias, accesoLibre)
+	s.handle("POST /activos/categorias", s.activosCategoriaGuardar, "activos")
+	s.handle("POST /activos/config", s.activosConfigGuardar, "activos")
+	s.handle("GET /activos/depreciacion", s.activosDepreciacion, accesoLibre)
+	s.handle("POST /activos/depreciacion", s.activosCalcular, "activos")
+	s.handle("GET /activos/reportes/{cual}", s.activosReporte, accesoLibre)
+	s.handle("GET /activos/ple", s.activosPLE, accesoLibre)
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

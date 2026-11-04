@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Depreciación mensual · {{.S.Anio}}</h1>
+</div>
+{{if not $d.Cfg.Subdiario}}<p class="flash">Configure el subdiario de los asientos en <a href="/activos/categorias">Categorías → Configuración</a>.</p>{{end}}
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Mes</th><th class="num">Activos</th><th class="num">Depreciación NIIF</th><th class="num">Depreciación tributaria</th><th>Asiento</th><th>Calculado</th></tr></thead>
+  <tbody>
+  {{range $d.Calculos}}<tr><td>{{mes .Mes}}</td><td class="num">{{.Activos}}</td><td class="num">{{prec0 .NIIF}}</td><td class="num">{{prec0 .Trib}}</td>
+    <td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{else}}—{{end}}</td>
+    <td>{{.Creado.Format "02/01/2006 15:04"}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Ningún mes calculado en {{.S.Anio}}.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+{{if eq .S.Mes 0}}<p class="muted">Elija un mes en la barra superior para calcularlo.</p>{{else}}
+<h2>{{mes .S.Mes}} {{.S.Anio}} {{if $d.Calculado}}<span class="estado estado-aceptado">calculado</span>{{end}}</h2>
+{{if .S.Puede "activos"}}
+<div class="actions-inline">
+  <form method="post" action="/activos/depreciacion" class="inline"
+    {{if $d.Calculado}}data-confirm="¿Recalcular {{mes .S.Mes}}? Se reemplazan los cargos y se rehace su asiento."{{end}}>
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">{{if $d.Calculado}}Recalcular{{else}}Calcular{{end}} {{mes .S.Mes}}</button></form>
+  {{if $d.Calculado}}<form method="post" action="/activos/depreciacion" class="inline" data-confirm="¿Eliminar el cálculo de {{mes .S.Mes}}? Se anula su asiento.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="accion" value="eliminar"><button class="danger">Eliminar el cálculo</button></form>{{end}}
+</div>
+{{end}}
+<p class="muted">{{if $d.Calculado}}Cargos que resultan de recalcular el mes:{{else}}Cargos que se registrarán:{{end}}
+  el libro NIIF se contabiliza (68 contra 39); el tributario se guarda para la declaración anual y el PLE.
+  Los meses se calculan en orden; la depreciación nunca supera el costo menos el valor residual y el último cargo toma el remanente.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Gasto</th><th>C. costo</th><th class="num">Acumulada anterior NIIF</th><th class="num">Cargo NIIF</th>
+    <th class="num">Asiento</th><th class="num">Acumulada anterior trib.</th><th class="num">Cargo tributario</th></tr></thead>
+  <tbody>
+  {{range $d.Lineas}}<tr><td class="code"><a href="/activos/{{.Activo.ID}}">{{.Activo.Codigo}}</a></td><td>{{.Activo.Descripcion}}</td>
+    <td class="code">{{.Activo.CtaGasto}}</td><td>{{.Activo.CentroCosto}}</td>
+    <td class="num">{{prec .AntesNIIF}}</td><td class="num">{{prec .CargoNIIF}}</td><td class="num">{{amt .Posteo}}</td>
+    <td class="num">{{prec .AntesTrib}}</td><td class="num">{{prec .CargoTrib}}</td></tr>
+  {{else}}<tr><td colspan="9" class="empty">Ningún activo se deprecia en el mes.</td></tr>{{end}}
+  </tbody>
+  {{if $d.Lineas}}<tfoot><tr class="title"><td colspan="5">Total</td><td class="num">{{prec0 $d.NIIF}}</td><td class="num">{{amt0 $d.Posteo}}</td><td></td><td class="num">{{prec0 $d.Trib}}</td></tr></tfoot>{{end}}
+</table>
+</div>
+{{end}}
+{{end}}
