@@ -4,6 +4,10 @@
   <h1>Depreciación mensual · {{.S.Anio}}</h1>
 </div>
 {{if not $d.Cfg.Subdiario}}<p class="flash">Configure el subdiario de los asientos en <a href="/activos/categorias">Categorías → Configuración</a>.</p>{{end}}
+{{if $d.Causalidad}}<div class="flash" role="status"><strong>Aviso de causalidad:</strong> la empresa deprecia su cuota de estas unidades en
+  copropiedad sin participar en un contrato de alquiler vigente en el mes; la depreciación de un bien cedido gratuitamente a vinculadas puede
+  ser observada. Registre el contrato o la facturación de su cuota.
+  <ul>{{range $d.Causalidad}}<li><a href="/activos/unidades/{{.UnidadID}}">{{.Inmueble}} · unidad {{.Numero}}</a></li>{{end}}</ul></div>{{end}}
 {{if $d.SinPrevios}}<div class="errors" role="alert"><strong>Este mes no se puede calcular todavía:</strong><ul>{{range $d.SinPrevios}}<li>{{.}}</li>{{end}}
   <li>Calcule desde el mes en que empezaron a usarse o registre en cada activo su depreciación acumulada inicial.</li></ul></div>{{end}}
 <div class="table-wrap">

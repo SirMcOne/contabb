@@ -4,8 +4,10 @@ import (
 	"html/template"
 	"strings"
 	"testing"
+	"time"
 
 	"contabb/internal/activos"
+	"contabb/internal/alquileres"
 	"contabb/internal/contab"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
@@ -217,5 +219,58 @@ func TestCentrosYGastosRender(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), "Por etiqueta") || !strings.Contains(b.String(), `<option value="2" selected>`) {
 		t.Error("activos_gastos: missing the tag filter or grouping")
+	}
+}
+
+func TestAlquileresRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := alquileres.Contrato{ID: 1, Codigo: "C-001", Estado: alquileres.Vigente, InquilinoNombre: "REAL SYSTEMS SA", InquilinoTipoDoc: "6",
+		Unidades:  []alquileres.UnidadContrato{{ID: 7, Numero: "101", Inmueble: "GAM"}},
+		Conceptos: []alquileres.Concepto{{ID: 1, Tipo: alquileres.Alquiler, Descripcion: "ALQUILER", EmpresaID: 1, Empresa: "0001 · GUIPOR", Importe: 60000}}}
+	g := alquileres.GarantiaContrato{ID: 1, Tipo: alquileres.Garantia, EmpresaID: 1, Empresa: "0001 · GUIPOR", Importe: 200000, Recibido: 200000,
+		Movimientos: []alquileres.Movimiento{{Tipo: alquileres.Recepcion, Importe: 200000}}}
+	paginas := map[string]map[string]any{
+		"alquileres": {"Lista": []alquileres.Contrato{c}, "F": alquileres.Filtro{}, "Mensual": money.Amount(60000)},
+		"contrato": {"C": c, "Filas": []filaConcepto{{N: 0, Concepto: c.Conceptos[0]}}, "Unidades": []activos.Unidad{{ID: 7, Numero: "101"}},
+			"Sel": map[int64]bool{7: true}, "Empresas": []activos.Empresa{{ID: 1, Codigo: "0001", Nombre: "GUIPOR"}}, "Tipos": tiposConcepto,
+			"TiposDoc": tiposDocInquilino, "Garantias": []alquileres.GarantiaContrato{g},
+			"Cuotas": []alquileres.Cuota{{Concepto: "ALQUILER", Importe: 60000, Estado: alquileres.Pendiente}}},
+		"alquileres_config": {"Cfg": alquileres.Config{}, "Subdiarios": []opcion{}, "Documentos": []opcion{}},
+		"alquileres_facturar": {"Pendientes": []alquileres.PorFacturar{{Contrato: c, Subtotal: 60000,
+			Cuotas: []alquileres.Cuota{{Concepto: "ALQUILER", Importe: 60000, Estado: alquileres.Pendiente}}}}, "Total": money.Amount(60000),
+			"Periodo": time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), "Hoy": time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)},
+		"activos_depreciacion": {"Causalidad": []alquileres.AvisoCausalidad{{UnidadID: 7, Numero: "101", Inmueble: "GAM"}},
+			"Cfg": activos.Config{Subdiario: "04"}},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		switch nombre {
+		case "alquileres_config":
+		case "activos_depreciacion":
+			if !strings.Contains(b.String(), "Aviso de causalidad") || !strings.Contains(b.String(), "unidad 101") {
+				t.Error("activos_depreciacion: missing the causality warning")
+			}
+		default:
+			if !strings.Contains(b.String(), "C-001") {
+				t.Errorf("%s: missing the contract", nombre)
+			}
+		}
+	}
+	// a draft shows the editable concepts and the share split
+	c.Estado = alquileres.Borrador
+	var b strings.Builder
+	data := paginas["contrato"]
+	data["C"] = c
+	if err := s.pages["contrato"].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "Repartir un alquiler") || !strings.Contains(b.String(), "Poner en vigencia") {
+		t.Error("contrato en borrador: missing the split or the activation")
 	}
 }

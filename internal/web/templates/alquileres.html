@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Contratos de alquiler</h1>
+  {{if .S.Puede "alquileres"}}<a class="button primary" href="/alquileres/nuevo">Nuevo contrato</a>{{end}}
+</div>
+<form class="filters" method="get">
+  <input name="q" value="{{$d.F.Texto}}" placeholder="Número, inquilino o documento" aria-label="Buscar">
+  <select name="estado" aria-label="Estado"><option value="">Todos</option>
+    {{range list "borrador" "vigente" "finalizado" "resuelto"}}<option value="{{.}}" {{if eq . $d.F.Estado}}selected{{end}}>{{estadoAlq .}}</option>{{end}}</select>
+  <button>Buscar</button>
+</form>
+<div class="cards"><div class="card">Renta mensual de los contratos vigentes (sin IGV)<span class="num small">{{amt0 $d.Mensual}}</span></div></div>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Contrato</th><th>Inquilino</th><th>Unidades</th><th>Inicio</th><th>Fin</th><th>Estado</th><th class="num">Mensual sin IGV</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if or (eq .Estado "finalizado") (eq .Estado "resuelto")}}class="void"{{end}}>
+    <td class="code"><a href="/alquileres/{{.ID}}">{{.Codigo}}</a></td><td>{{.InquilinoNombre}} <small class="muted">{{.InquilinoDoc}}</small></td>
+    <td>{{range $i, $u := .Unidades}}{{if $i}}, {{end}}{{$u.Inmueble}} {{$u.Numero}}{{end}}</td>
+    <td>{{fecha .Inicio}}</td><td>{{fecha .Termino}}</td><td>{{estadoAlq .Estado}}</td><td class="num">{{amt0 .Mensual}}</td></tr>
+  {{else}}<tr><td colspan="7" class="empty">No hay contratos.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<p class="muted">Los contratos son del grupo: cada concepto lo factura la empresa indicada y las garantías se contabilizan en su titular.</p>
+{{end}}

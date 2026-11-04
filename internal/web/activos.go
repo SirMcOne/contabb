@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"contabb/internal/activos"
+	"contabb/internal/alquileres"
 	"contabb/internal/contab"
 	"contabb/internal/etiquetas"
 	"contabb/internal/localization/pe"
@@ -368,7 +369,7 @@ func (s *Server) activosDepreciacion(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, _ := s.act.Config(r.Context(), se.EmpresaID)
 	s.render(w, r, "activos_depreciacion", page{Title: "Depreciación mensual", S: se, Active: "activos-dep", Data: map[string]any{
-		"Calculos": calcs, "Lineas": lineas, "SinPrevios": activos.SinMesesPrevios(lineas, se.Anio, se.Mes), "NIIF": niif, "Trib": trib, "Posteo": posteo, "Calculado": calculado, "Cfg": cfg}})
+		"Calculos": calcs, "Lineas": lineas, "SinPrevios": activos.SinMesesPrevios(lineas, se.Anio, se.Mes), "Causalidad": s.avisosCausalidad(r), "NIIF": niif, "Trib": trib, "Posteo": posteo, "Calculado": calculado, "Cfg": cfg}})
 }
 
 func (s *Server) activosCalcular(w http.ResponseWriter, r *http.Request) {
@@ -597,4 +598,15 @@ func (s *Server) nombresEmpresas(r *http.Request) map[int]string {
 		out[e.ID] = e.Codigo + " · " + e.Nombre
 	}
 	return out
+}
+
+// avisosCausalidad warns about the co-owned units the company depreciates
+// in the session's month without taking part in a contract over them.
+func (s *Server) avisosCausalidad(r *http.Request) []alquileres.AvisoCausalidad {
+	se := sess(r)
+	if se.Mes < 1 {
+		return nil
+	}
+	av, _ := s.alq.AvisosCausalidad(r.Context(), se.EmpresaID, se.Anio, se.Mes)
+	return av
 }

@@ -59,6 +59,12 @@
     <a href="/activos/reportes/gastos" {{if eq $a "activos-gastos"}}aria-current="page"{{end}}>Gastos de depreciación</a>
     <a href="/activos/categorias" {{if eq $a "activos-cat"}}aria-current="page"{{end}}>Categorías</a>
   </details>
+  <details class="grupo" data-grupo="alquileres" {{if or (eq $a "alquileres") (eq $a "alquileres-facturar") (eq $a "alquileres-config")}}open{{end}}>
+    <summary>Alquileres</summary>
+    <a href="/alquileres" {{if eq $a "alquileres"}}aria-current="page"{{end}}>Contratos</a>
+    <a href="/alquileres/facturar" {{if eq $a "alquileres-facturar"}}aria-current="page"{{end}}>Facturar cuotas</a>
+    <a href="/alquileres/config" {{if eq $a "alquileres-config"}}aria-current="page"{{end}}>Configuración</a>
+  </details>
   <details class="grupo" data-grupo="letras" {{if or (eq $a "letras-cobrar") (eq $a "letras-pagar") (eq $a "letras-devengo") (eq $a "letras-reportes") (eq $a "letras-config")}}open{{end}}>
     <summary>Letras de cambio</summary>
     <a href="/letras?tipo=cobrar" {{if eq $a "letras-cobrar"}}aria-current="page"{{end}}>Letras por cobrar</a>

@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := and (.S.Puede "alquileres") (.S.Puede "facturar")}}
+<div class="titlebar">
+  <h1>Facturar cuotas de alquiler · {{$d.Periodo.Format "01/2006"}}</h1>
+</div>
+<p class="muted">Cuotas del mes que factura esta empresa, por contrato: se crea un comprobante por contrato (factura si el inquilino tiene RUC,
+  boleta si no) con una línea por concepto, en la primera serie activa de su tipo. Una cuota cuyo comprobante se anula o se rechaza vuelve a
+  quedar por facturar. Cambie el mes en la barra superior.</p>
+<form method="post" action="/alquileres/facturar" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th></th><th>Contrato</th><th>Inquilino</th><th>Conceptos</th><th class="num">Subtotal sin IGV</th></tr></thead>
+    <tbody>
+    {{range $d.Pendientes}}<tr><td><input type="checkbox" name="contrato" value="{{.Contrato.ID}}" checked aria-label="Facturar {{.Contrato.Codigo}}"></td>
+      <td class="code"><a href="/alquileres/{{.Contrato.ID}}">{{.Contrato.Codigo}}</a></td>
+      <td>{{.Contrato.InquilinoNombre}} <small class="muted">{{.Contrato.InquilinoDoc}}</small>{{if and (eq .Contrato.InquilinoTipoDoc "6") (not .Contrato.InquilinoDireccion)}} <span class="badge void">falta la dirección</span>{{end}}</td>
+      <td>{{range $i, $q := .Cuotas}}{{if $i}}<br>{{end}}{{$q.Concepto}} · {{amt $q.Importe}}{{if eq $q.Estado "facturada"}} <small class="muted">(comprobante anulado)</small>{{end}}{{end}}</td>
+      <td class="num">{{amt0 .Subtotal}}</td></tr>
+    {{else}}<tr><td colspan="5" class="empty">No hay cuotas por facturar en el mes.</td></tr>{{end}}
+    </tbody>
+    {{if $d.Pendientes}}<tfoot><tr class="title"><td colspan="4">Total</td><td class="num">{{amt0 $d.Total}}</td></tr></tfoot>{{end}}
+  </table>
+  </div>
+  {{if and $puede $d.Pendientes}}
+  <div class="inline-form">
+    <label>Fecha de emisión <input type="date" name="fecha" value="{{iso $d.Hoy}}" required></label>
+    <label class="check"><input type="checkbox" name="emitir"> Emitir ahora (si no, quedan en borrador en Facturación)</label>
+    <button class="primary">Crear comprobantes</button>
+  </div>
+  {{end}}
+</form>
+<p class="muted">El asiento de cada comprobante se genera desde Facturación como el de cualquier venta.</p>
+{{end}}

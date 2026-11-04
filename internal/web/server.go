@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/activos"
+	"contabb/internal/alquileres"
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/decolecta"
@@ -47,6 +48,7 @@ type Server struct {
 	act   *activos.Service
 	let   *letras.Service
 	etq   *etiquetas.Service
+	alq   *alquileres.Service
 	ia    *ia.Service // optional: questions in natural language
 	// cajaLista tells whether credentials can be stored (master key set).
 	cajaLista bool
@@ -131,6 +133,7 @@ var funcs = template.FuncMap{
 		}
 		return a
 	},
+	"estadoAlq": alquileres.NombreEstado,
 	"seq": func(n int) []int {
 		s := make([]int, n)
 		for i := range s {
@@ -153,6 +156,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.act = activos.New(pool, s.svc)
 	s.let = letras.New(pool, s.svc)
 	s.etq = etiquetas.New(pool)
+	s.alq = alquileres.New(pool, s.svc)
 	s.prepararFacturacion()
 	names, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
@@ -297,6 +301,15 @@ func (s *Server) routes() {
 	s.handle("POST /letras/config", s.letrasConfigGuardar, "letras")
 	s.handle("GET /letras/{id}", s.letraVer, accesoLibre)
 	s.handle("POST /letras/{id}/{accion}", s.letraOperacion, "letras")
+	s.handle("GET /alquileres", s.contratosLista, accesoLibre)
+	s.handle("GET /alquileres/nuevo", s.contratoForm, "alquileres")
+	s.handle("GET /alquileres/config", s.alquileresConfig, accesoLibre)
+	s.handle("GET /alquileres/facturar", s.alquileresFacturar, accesoLibre)
+	s.handle("POST /alquileres/facturar", s.alquileresFacturarGuardar, "alquileres")
+	s.handle("POST /alquileres/config", s.alquileresConfigGuardar, "alquileres")
+	s.handle("POST /alquileres", s.contratoGuardar, "alquileres")
+	s.handle("GET /alquileres/{id}", s.contratoForm, accesoLibre)
+	s.handle("POST /alquileres/{id}/{accion}", s.contratoOperacion, "alquileres")
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

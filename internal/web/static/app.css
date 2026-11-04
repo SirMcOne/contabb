@@ -142,6 +142,7 @@ tr.title.lvl1 td, tr.title.lvl2 td { background: var(--title-row); }
 td.nivel-2 { padding-left: 2em; }
 td.nivel-3 { padding-left: 3.5em; }
 td.nivel-4, td.nivel-5, td.nivel-6 { padding-left: 5em; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .3rem 1rem; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.5rem; }
 nav.tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: .5rem 0 1rem; border-bottom: 1px solid var(--border); }
 nav.tabs a { padding: .4rem .75rem; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }

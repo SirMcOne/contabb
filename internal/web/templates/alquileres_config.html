@@ -1,0 +1,16 @@
+{{define "content"}}
+{{$c := .Data.Cfg}}
+<div class="titlebar"><h1>Configuración de alquileres</h1></div>
+<p class="muted">Cuentas de esta empresa para las garantías y los adelantos de renta que recibe como titular de un contrato.</p>
+<form method="post" action="/alquileres/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Subdiario <select name="subdiario"><option value="">—</option>
+    {{range .Data.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Depósitos recibidos en garantía (46) <input name="cta_garantias" value="{{$c.CtaGarantias}}" inputmode="numeric" placeholder="467101"></label>
+  <label>Anticipos de clientes (12) <input name="cta_adelantos" value="{{$c.CtaAdelantos}}" inputmode="numeric" placeholder="122101"></label>
+  <label>Tipo de documento de los asientos <select name="tipo_documento">
+    {{range .Data.Documentos}}<option value="{{.Clave}}" {{if eq .Clave $c.TipoDocumento}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  {{if .S.Puede "alquileres"}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
+</form>
+<p class="muted">En las cuentas controladas por documento, el número es el del contrato y el vencimiento, su fin.</p>
+{{end}}

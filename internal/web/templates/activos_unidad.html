@@ -50,6 +50,7 @@
 <dl class="facts">
   <div><dt>Clasificación</dt><dd>{{if eq $u.Clasificacion "inversion"}}Propiedad de inversión (31){{else if eq $u.Clasificacion "uso_propio"}}Uso propio (33){{else}}Existencia (20/21){{end}}</dd></div>
   <div><dt>Saldo de área</dt><dd class="num">{{rate $u.SaldoArea}} m²</dd></div>
+  {{if $d.EstadoComercial}}<div><dt>Estado comercial</dt><dd>{{estadoAlq $d.EstadoComercial}}</dd></div>{{end}}
   {{if eq $u.Seccion "exclusiva"}}<div><dt>Alícuota</dt><dd class="num">{{rate $u.Alicuota}} %</dd></div>{{end}}
   <div><dt>Costo vigente de los componentes</dt><dd class="num">{{prec0 $d.Costo}}</dd></div>
   <div><dt>Depreciación acumulada NIIF</dt><dd class="num">{{prec0 $d.Acum}}</dd></div>
@@ -138,6 +139,15 @@
       <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="transferencia_id" value="{{.ID}}"><button class="link">Anular</button></form>{{end}}</td></tr>{{end}}</tbody>
 </table>
 </div>
+{{end}}
+
+{{if $d.Contratos}}
+<h2>Contratos de alquiler</h2>
+<div class="table-wrap"><table class="grid narrow">
+  <thead><tr><th>Contrato</th><th>Inquilino</th><th>Plazo</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Contratos}}<tr><td class="code"><a href="/alquileres/{{.ID}}">{{.Codigo}}</a></td><td>{{.InquilinoNombre}}</td>
+    <td>{{fecha .Inicio}} al {{fecha .Termino}}</td><td>{{estadoAlq .Estado}}</td></tr>{{end}}</tbody>
+</table></div>
 {{end}}
 
 {{if $d.Etq}}{{template "etiquetas-bloque" $d.Etq}}{{end}}

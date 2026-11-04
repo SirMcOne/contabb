@@ -79,6 +79,16 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   Con depreciación ya registrada las cuotas solo cambian por una transferencia de cuota (retiro con asiento en la
   vendedora y activos nuevos al precio en la adquirente), que se puede anular. La matriz inmobiliaria se consolida para
   quien tiene acceso a todas las copropietarias.
+- Alquileres: contratos de la licencia sobre una o más unidades, con el inquilino y conceptos mensuales que factura cada
+  empresa (el alquiler una propietaria, repartible entre copropietarias según sus cuotas; el mantenimiento la
+  administradora). Al ponerse en vigencia se genera el cronograma mensual por concepto (primer y último mes
+  proporcionales) y se impide alquilar la misma unidad dos veces en las mismas fechas; la terminación anticipada anula las
+  cuotas posteriores. Garantías (467) y adelantos de renta (122) con recepción, aplicación y devolución, contabilizados en
+  la empresa titular con el inquilino como cliente. El estado comercial de cada unidad (arrendada, vacía o uso propio)
+  sale de los contratos. Cada empresa factura desde el cronograma las cuotas del mes que le tocan: un comprobante
+  electrónico por contrato (factura o boleta según el documento del inquilino, con los días del mes parcial), en borrador
+  o emitido de inmediato; si se anula o se rechaza, sus cuotas vuelven a quedar por facturar. El cálculo de depreciación
+  avisa (sin bloquear) cuando una copropietaria deprecia su cuota de una unidad sin participar en un contrato vigente.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -159,6 +169,7 @@ internal/facturacion/        configuración, series, productos, emisión y asien
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras
+internal/alquileres/         contratos de alquiler multiempresa, cronograma, garantías y adelantos, estado comercial
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

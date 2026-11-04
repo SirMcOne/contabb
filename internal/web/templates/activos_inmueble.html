@@ -19,7 +19,7 @@
 <div class="table-wrap">
 <table class="grid">
   <thead><tr><th>Nivel</th><th>Numeración</th><th>Anterior</th><th>Unidad</th><th>Sección</th><th>Uso</th><th>Clasificación</th>
-    <th class="num">Área inicial</th><th class="num">Saldo área</th><th class="num">Alícuota</th><th class="num">Componentes</th></tr></thead>
+    <th class="num">Área inicial</th><th class="num">Saldo área</th><th class="num">Alícuota</th><th class="num">Componentes</th><th>Estado comercial</th></tr></thead>
   <tbody>
   {{range $d.Unidades}}<tr {{if .Vendida}}class="void"{{end}}><td>{{.Nivel}}</td>
     <td class="code"><a href="/activos/unidades/{{.ID}}">{{.Numero}}</a></td><td class="code">{{.NumeroAnterior}}</td>
@@ -27,8 +27,9 @@
     <td>{{if eq .Seccion "exclusiva"}}Exclusiva{{else if eq .Seccion "comun"}}Común{{else}}Reservada{{end}}</td><td>{{.Uso}}</td>
     <td>{{if eq .Clasificacion "inversion"}}Inversión (31){{else if eq .Clasificacion "uso_propio"}}Uso propio (33){{else}}Existencia (20/21){{end}}</td>
     <td class="num">{{rate .AreaInicial}}</td><td class="num">{{rate .SaldoArea}}</td>
-    <td class="num">{{if eq .Seccion "exclusiva"}}{{rate .Alicuota}} %{{end}}</td><td class="num">{{.Componentes}}</td></tr>
-  {{else}}<tr><td colspan="11" class="empty">El inmueble no tiene unidades.{{if not $d.Niveles}} Registre primero sus niveles.{{end}}</td></tr>{{end}}
+    <td class="num">{{if eq .Seccion "exclusiva"}}{{rate .Alicuota}} %{{end}}</td><td class="num">{{.Componentes}}</td>
+    <td>{{if and $d.Estados (eq .Seccion "exclusiva")}}{{estadoAlq (index $d.Estados .ID)}}{{end}}</td></tr>
+  {{else}}<tr><td colspan="12" class="empty">El inmueble no tiene unidades.{{if not $d.Niveles}} Registre primero sus niveles.{{end}}</td></tr>{{end}}
   </tbody>
 </table>
 </div>

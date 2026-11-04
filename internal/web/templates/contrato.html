@@ -1,0 +1,151 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$puede := .S.Puede "alquileres"}}{{$ed := $c.Editable}}
+<div class="titlebar">
+  <h1>{{if $c.ID}}Contrato {{$c.Codigo}} · {{$c.InquilinoNombre}} <span class="estado">{{estadoAlq $c.Estado}}</span>{{else}}Nuevo contrato de alquiler{{end}}</h1>
+  <a class="button" href="/alquileres">Volver</a>
+</div>
+{{if and $c.ID (not $ed)}}
+<dl class="facts">
+  <div><dt>Plazo</dt><dd>{{fecha $c.Inicio}} al {{fecha $c.Fin}}{{if not $c.FechaTermino.IsZero}} · terminado el {{fecha $c.FechaTermino}}{{end}}</dd></div>
+  <div><dt>Unidades</dt><dd>{{range $i, $u := $c.Unidades}}{{if $i}}, {{end}}<a href="/activos/unidades/{{$u.ID}}">{{$u.Inmueble}} {{$u.Numero}}</a>{{end}}</dd></div>
+  <div><dt>Mensual sin IGV</dt><dd class="num">{{amt0 $c.Mensual}}</dd></div>
+  <div><dt>Día de pago</dt><dd>{{$c.DiaPago}}</dd></div>
+</dl>
+{{end}}
+
+<form method="post" action="/alquileres" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="id" value="{{$c.ID}}">
+  {{if not $ed}}<p class="muted">El contrato está {{estadoAlq $c.Estado}}: solo cambian el correo, la dirección del inquilino y las observaciones.
+    Para corregir sus condiciones vuélvalo a borrador (si no tiene cuotas facturadas ni garantías movidas).</p>{{end}}
+  <div class="form-grid">
+    <label>Número de contrato <input name="codigo" value="{{$c.Codigo}}" maxlength="20" required {{if not $ed}}readonly{{end}}></label>
+    <label>Fecha de firma <input type="date" name="fecha_firma" value="{{iso $c.FechaFirma}}" required {{if not $ed}}readonly{{end}}></label>
+    <label>Inicio <input type="date" name="inicio" value="{{iso $c.Inicio}}" required {{if not $ed}}readonly{{end}}></label>
+    <label>Fin <input type="date" name="fin" value="{{iso $c.Fin}}" required {{if not $ed}}readonly{{end}}></label>
+    <label>Día de pago <input type="number" name="dia_pago" value="{{$c.DiaPago}}" min="1" max="28" class="num" {{if not $ed}}readonly{{end}}></label>
+  </div>
+  <h2>Inquilino</h2>
+  <div class="form-grid">
+    <label>Documento <select name="inquilino_tipo_doc" {{if not $ed}}disabled{{end}}>{{range $d.TiposDoc}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $c.InquilinoTipoDoc}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
+    <label>Número <input name="inquilino_doc" value="{{$c.InquilinoDoc}}" maxlength="15" required {{if not $ed}}readonly{{end}}></label>
+    <label class="wide">Nombre o razón social <input name="inquilino_nombre" value="{{$c.InquilinoNombre}}" maxlength="120" required {{if not $ed}}readonly{{end}}></label>
+    <label>Correo <input type="email" name="inquilino_email" value="{{$c.InquilinoEmail}}" maxlength="120"></label>
+    <label class="wide">Dirección <input name="inquilino_direccion" value="{{$c.InquilinoDireccion}}" maxlength="200"></label>
+  </div>
+  {{if not $ed}}<input type="hidden" name="inquilino_tipo_doc" value="{{$c.InquilinoTipoDoc}}">{{end}}
+  {{if $ed}}
+  <h2>Unidades</h2>
+  <div class="checks">{{range $d.Unidades}}<label class="check"><input type="checkbox" name="unidad" value="{{.ID}}" {{if index $d.Sel .ID}}checked{{end}}>
+    {{.Inmueble}} · {{.Numero}} · {{.Descripcion}}</label>{{else}}<p class="muted">No hay unidades inmobiliarias donde la empresa tenga cuota.</p>{{end}}</div>
+  <h2>Conceptos mensuales</h2>
+  <div class="table-wrap"><table class="grid narrow">
+    <thead><tr><th>Tipo</th><th>Descripción</th><th>Factura</th><th>Unidad</th><th class="num">Importe sin IGV</th><th>IGV</th></tr></thead>
+    <tbody>{{range $d.Filas}}{{$k := .}}<tr>
+      <td><select name="cto_tipo_{{.N}}">{{range $d.Tipos}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $k.Tipo}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></td>
+      <td><input name="cto_desc_{{.N}}" value="{{.Descripcion}}" maxlength="80"></td>
+      <td><select name="cto_emp_{{.N}}"><option value="">—</option>{{range $d.Empresas}}<option value="{{.ID}}" {{if eq .ID $k.EmpresaID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></td>
+      <td><select name="cto_unidad_{{.N}}"><option value="0">Todas</option>{{range $d.Unidades}}<option value="{{.ID}}" {{if eq .ID $k.UnidadID}}selected{{end}}>{{.Numero}}</option>{{end}}</select></td>
+      <td><input name="cto_importe_{{.N}}" value="{{if .Importe}}{{.Importe}}{{end}}" inputmode="decimal" class="num"></td>
+      <td><input type="checkbox" name="cto_igv_{{.N}}" {{if or .AfectoIGV (not .Importe)}}checked{{end}} aria-label="Afecto a IGV"></td></tr>{{end}}</tbody>
+  </table></div>
+  <details class="card-block"><summary>Repartir un alquiler entre las copropietarias</summary>
+    <div class="inline-form">
+      <label>Unidad <select name="repartir_unidad"><option value="0">—</option>{{range $d.Unidades}}<option value="{{.ID}}">{{.Inmueble}} · {{.Numero}}</option>{{end}}</select></label>
+      <label>Alquiler mensual total <input name="repartir_importe" inputmode="decimal" class="num"></label>
+      <label>Descripción <input name="repartir_desc" maxlength="80" placeholder="ALQUILER UNIDAD ..."></label>
+      <button name="accion" value="repartir">Agregar un concepto por propietaria</button>
+    </div>
+    <p class="muted">Crea un concepto de alquiler por cada propietaria de la unidad según su cuota (la última toma el redondeo).</p>
+  </details>
+  {{end}}
+  <label>Observaciones <textarea name="observaciones" rows="2">{{$c.Observaciones}}</textarea></label>
+  {{if $puede}}<div class="actions"><button class="primary">Guardar</button></div>{{end}}
+</form>
+
+{{if $c.ID}}
+{{if and (not $ed) $c.Conceptos}}
+<h2>Conceptos</h2>
+<div class="table-wrap"><table class="grid narrow">
+  <thead><tr><th>Concepto</th><th>Factura</th><th>Unidad</th><th class="num">Mensual sin IGV</th><th>IGV</th></tr></thead>
+  <tbody>{{range $c.Conceptos}}<tr><td>{{.Descripcion}}</td><td>{{.Empresa}}</td><td>{{if .Unidad}}{{.Unidad}}{{else}}todas{{end}}</td>
+    <td class="num">{{amt0 .Importe}}</td><td>{{if .AfectoIGV}}Sí{{else}}No{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+
+{{if $puede}}
+<div class="actions-inline">
+  {{if eq $c.Estado "borrador"}}
+  <form method="post" action="/alquileres/{{$c.ID}}/activar" class="inline" data-confirm="¿Poner en vigencia el contrato? Se genera su cronograma.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Poner en vigencia</button></form>
+  <form method="post" action="/alquileres/{{$c.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el borrador?">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>
+  {{end}}
+  {{if eq $c.Estado "vigente"}}
+  <form method="post" action="/alquileres/{{$c.ID}}/terminar" class="inline-form" data-confirm="¿Terminar el contrato? Se anulan las cuotas pendientes posteriores.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Fecha de término <input type="date" name="fecha" required></label>
+    <label class="check"><input type="checkbox" name="resuelto"> Resolución anticipada</label>
+    <button>Terminar</button></form>
+  <form method="post" action="/alquileres/{{$c.ID}}/borrador" class="inline" data-confirm="¿Volver el contrato a borrador? Se borra su cronograma.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="link">Volver a borrador</button></form>
+  {{end}}
+  {{if or (eq $c.Estado "finalizado") (eq $c.Estado "resuelto")}}
+  <form method="post" action="/alquileres/{{$c.ID}}/reabrir" class="inline" data-confirm="¿Reabrir el contrato?">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Reabrir</button></form>
+  {{end}}
+</div>
+{{end}}
+
+<h2>Garantías y adelantos</h2>
+{{range $d.Garantias}}{{$g := .}}
+<section class="card-block">
+  <h3>{{if eq .Tipo "garantia"}}Garantía{{else}}Adelanto de renta{{end}} {{amt0 .Importe}} · {{.Empresa}} <span class="estado">{{.Estado}}</span></h3>
+  {{if .Descripcion}}<p class="muted">{{.Descripcion}}</p>{{end}}
+  <div class="table-wrap"><table class="grid narrow">
+    <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Importe</th><th>Cuenta</th><th>Asiento</th></tr></thead>
+    <tbody>{{range .Movimientos}}<tr><td>{{fecha .Fecha}}</td><td>{{if eq .Tipo "recepcion"}}Recepción{{else if eq .Tipo "aplicacion"}}Aplicación{{else}}Devolución{{end}}</td>
+      <td class="num">{{amt .Importe}}</td><td class="code">{{.Cuenta}}</td><td class="code">{{if .Comprobante}}<a href="/comprobantes/{{.ComprobanteID}}">{{.Comprobante}}</a>{{end}}</td></tr>
+    {{else}}<tr><td colspan="5" class="empty">Sin movimientos.</td></tr>{{end}}</tbody>
+    <tfoot><tr class="title"><td colspan="2">En custodia</td><td class="num">{{amt0 .Saldo}}</td><td colspan="2"></td></tr></tfoot>
+  </table></div>
+  {{if $puede}}
+  <form method="post" action="/alquileres/{{$c.ID}}/garantia-mov" class="inline-form" data-confirm="¿Registrar el movimiento? Se genera su asiento en {{.Empresa}}.">
+    <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="garantia_id" value="{{.ID}}">
+    <label>Movimiento <select name="tipo"><option value="recepcion">Recepción</option><option value="aplicacion">Aplicación a daños o deuda</option>
+      <option value="devolucion">Devolución</option></select></label>
+    <label>Fecha <input type="date" name="fecha" required></label>
+    <label>Importe <input name="importe" inputmode="decimal" class="num" required></label>
+    <label>Cuenta (caja o banco; en la aplicación, la que se cancela) <input name="cuenta" inputmode="numeric" required></label>
+    <label>Anexo de la cuenta <input name="cuenta_anexo" maxlength="20"></label>
+    <button>Registrar</button>
+  </form>
+  {{if .Movimientos}}<form method="post" action="/alquileres/{{$c.ID}}/garantia-anular" class="inline" data-confirm="¿Anular el último movimiento?">
+    <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="garantia_id" value="{{.ID}}"><button class="link">Anular el último movimiento</button></form>
+  {{else}}<form method="post" action="/alquileres/{{$c.ID}}/garantia-eliminar" class="inline" data-confirm="¿Eliminar la garantía?">
+    <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="garantia_id" value="{{.ID}}"><button class="link">Eliminar</button></form>{{end}}
+  {{end}}
+</section>
+{{else}}<p class="muted">Sin garantías ni adelantos.</p>{{end}}
+{{if and $puede (ne $c.Estado "finalizado") (ne $c.Estado "resuelto")}}
+<form method="post" action="/alquileres/{{$c.ID}}/garantia" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Tipo <select name="tipo"><option value="garantia">Garantía (467)</option><option value="adelanto">Adelanto de renta (122)</option></select></label>
+  <label>Titular <select name="empresa">{{range $c.Conceptos}}<option value="{{.EmpresaID}}">{{.Empresa}}</option>{{end}}</select></label>
+  <label>Importe <input name="importe" inputmode="decimal" class="num" required></label>
+  <label>Descripción <input name="descripcion" maxlength="80" placeholder="dos meses de renta"></label>
+  <button>Agregar</button>
+</form>
+<p class="muted">Los asientos se generan en la empresa titular, con el inquilino como cliente (se agrega a sus anexos si no estaba).</p>
+{{end}}
+
+{{if $d.Cuotas}}
+<h2>Cronograma</h2>
+<div class="table-wrap"><table class="grid narrow">
+  <thead><tr><th>Mes</th><th>Vence</th><th>Concepto</th><th>Factura</th><th class="num">Importe sin IGV</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Cuotas}}<tr {{if eq .Estado "anulada"}}class="void"{{end}}><td>{{.Periodo.Format "01/2006"}}</td><td>{{fecha .Vencimiento}}</td>
+    <td>{{.Concepto}}</td><td>{{.Empresa}}</td><td class="num">{{amt .Importe}}</td>
+    <td>{{estadoAlq .Estado}}{{if .CpeID}} · <a href="/cpe/{{.CpeID}}">comprobante</a>{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{end}}
+{{end}}

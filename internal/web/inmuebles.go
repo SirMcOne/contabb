@@ -109,6 +109,7 @@ func (s *Server) inmuebleVer(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	estados, _ := s.alq.EstadosComerciales(r.Context(), se.EmpresaID, id, fechaConsulta(r))
 	var alicuotas, area money.Rate
 	for _, u := range unidades {
 		if u.Seccion == activos.Exclusiva {
@@ -119,7 +120,7 @@ func (s *Server) inmuebleVer(w http.ResponseWriter, r *http.Request) {
 	cuotas, _ := s.act.CuotasInmueble(r.Context(), id)
 	empresas, _ := s.act.EmpresasLicencia(r.Context())
 	s.render(w, r, "activos_inmueble", page{Title: i.Codigo + " · " + i.Nombre, S: se, Active: "activos-inm", Data: map[string]any{
-		"I": i, "Niveles": niveles, "Unidades": unidades, "Alicuotas": alicuotas, "Area": area,
+		"I": i, "Niveles": niveles, "Unidades": unidades, "Alicuotas": alicuotas, "Area": area, "Estados": estados,
 		"SinCien": alicuotas != 100*1_000_000 && alicuotas != 0, "Cuotas": cuotas,
 		"FormCuotas": map[string]any{"Accion": fmt.Sprintf("/activos/inmuebles/%d/cuotas", id), "Filas": filasDeCuotas(cuotas),
 			"Empresas": empresas, "CSRF": se.CSRF}}})
@@ -215,6 +216,9 @@ func (s *Server) renderUnidad(w http.ResponseWriter, r *http.Request, u activos.
 		data["FormCuotas"] = map[string]any{"Accion": fmt.Sprintf("/activos/unidades/%d/cuotas", u.ID), "Filas": filasDeCuotas(u.Cuotas),
 			"Empresas": empresas, "CSRF": se.CSRF}
 		data["AccedeTodas"] = s.accedeA(r, empresasDeUnidad(u, se.EmpresaID))
+		contratos, _ := s.alq.ContratosDeUnidad(ctx, u.ID)
+		estados, _ := s.alq.EstadosComerciales(ctx, se.EmpresaID, u.InmuebleID, fechaConsulta(r))
+		data["Contratos"], data["EstadoComercial"] = contratos, estados[u.ID]
 		if u.SaldoArea() > 0 {
 			data["CostoM2"] = costo.MulDiv(1_000_000, int64(u.SaldoArea()))
 		}
