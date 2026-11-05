@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$o := .Data.O}}{{$v := $o.Datos}}{{$t := $v.Totales}}
+<div class="titlebar">
+  <h1>Orden de venta {{$o.Codigo}} <span class="estado estado-orden-{{$o.Estado}}">{{$o.Estado}}</span></h1>
+  <div class="no-print actions-inline">
+    {{if and (.S.Puede "facturar") $o.Editable}}
+      <a class="button" href="/ordenes/{{$o.ID}}/editar">Modificar</a>
+      <form method="post" action="/ordenes/canjear" class="inline">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="orden" value="{{$o.ID}}">
+        <input type="hidden" name="fecha" value="{{.Data.Hoy}}">
+        <button class="primary" title="Crea el comprobante en borrador con la fecha de hoy">Canjear por comprobante</button></form>
+      <form method="post" action="/ordenes/{{$o.ID}}/anular" class="inline" data-confirm="¿Anular la orden {{$o.Codigo}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>
+    {{end}}
+    <a class="button" href="/ordenes/{{$o.ID}}/impresion">Imprimir</a>
+  </div>
+</div>
+{{if and $o.CpeID (ne $o.Estado "pendiente")}}<p>Canjeada por el comprobante <a class="code" href="/cpe/{{$o.CpeID}}">{{$o.Cpe}}</a>{{if eq $o.Estado "en canje"}} (en borrador: emítalo para completar el canje){{end}}.</p>
+{{else if $o.CpeID}}<p class="muted">El comprobante <a class="code" href="/cpe/{{$o.CpeID}}">{{$o.Cpe}}</a> se anuló o fue rechazado: la orden vuelve a estar por canjear.</p>{{end}}
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
+  <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}} {{if $v.ClienteDoc}}<span class="code">{{$v.ClienteDoc}}</span>{{end}}</dd></div>
+  {{if $v.ClienteDireccion}}<div class="wide"><dt>Dirección</dt><dd>{{$v.ClienteDireccion}}</dd></div>{{end}}
+  <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Valor unit.</th><th class="num">Precio unit.</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{range $v.Items}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Descripcion}}</td><td class="num">{{.ValorUnitario}}</td><td class="num">{{.PrecioUnitario}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  <tfoot>
+    <tr><td colspan="5">IGV</td><td class="num">{{$t.IGV}}</td></tr>
+    <tr class="title"><td colspan="5">Total</td><td class="num">{{$v.Moneda}} {{$t.Total}}</td></tr>
+  </tfoot>
+</table>
+</div>
+{{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+<p><a href="/ordenes">← Órdenes de venta</a></p>
+{{end}}

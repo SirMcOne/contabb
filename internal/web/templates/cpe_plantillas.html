@@ -1,0 +1,22 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "facturar"}}
+<div class="titlebar">
+  <h1>Plantillas de venta</h1>
+  {{if $puede}}<a class="button primary" href="/plantillas/nueva">Nueva plantilla</a>{{end}}
+</div>
+<p class="muted">Un detalle de ítems que se reutiliza al emitir: no depende del tipo de comprobante. Se carga en «Nuevo comprobante electrónico»
+  o desde aquí con «Usar»; también se crea desde un comprobante con «Guardar como plantilla».</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Nombre</th><th>Ítems</th><th>Modificada</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr>
+    <td>{{if $puede}}<a href="/plantillas/{{.ID}}">{{.Nombre}}</a>{{else}}{{.Nombre}}{{end}}</td>
+    <td>{{range $i, $it := .Items}}{{if $i}} · {{end}}{{$it.Descripcion}}{{end}}</td>
+    <td>{{.Modificado.Format "02/01/2006"}}</td>
+    <td>{{if $puede}}<a class="button" href="/cpe/nuevo?plantilla={{.ID}}">Usar</a>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="4" class="empty">No hay plantillas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

@@ -114,11 +114,12 @@
   });
 
   // electronic voucher form: item rows, catalogue and live totals
-  var cpe = document.getElementById("cpe");
-  if (cpe) {
-    var tbody = cpe.querySelector("#items tbody");
+  // item rows of a voucher or sales template: catalogue, add, remove, load
+  function filasItems(form, calcular) {
+    var tbody = form.querySelector("#items tbody");
     var plantilla = tbody.rows[tbody.rows.length - 1].cloneNode(true);
     plantilla.querySelectorAll("input").forEach(function (i) { i.value = i.name === "item_cantidad" ? "1" : ""; });
+    plantilla.querySelector("[name=item_anticipo]").value = "no";
     plantilla.querySelector(".item-total").textContent = "";
     var productos = {};
     var dl = document.getElementById("dl-productos");
@@ -131,6 +132,69 @@
         dl.appendChild(o);
       });
     });
+    form.addEventListener("change", function (e) {
+      if (e.target.name !== "item_producto") return;
+      var p = productos[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
+      if (p) {
+        tr.querySelector("[name=item_descripcion]").value = p.Descripcion;
+        tr.querySelector("[name=item_unidad]").value = p.Unidad;
+        tr.querySelector("[name=item_valor]").value = p.ValorUnitario;
+        tr.querySelector("[name=item_tipo_igv]").value = String(p.TipoIGV);
+        tr.querySelector("[name=item_cuenta]").value = p.CuentaVentas;
+        tr.querySelector("[name=item_codigo_sunat]").value = p.CodigoSunat;
+      }
+    });
+    tbody.addEventListener("click", function (e) {
+      if (!e.target.classList.contains("quitar")) return;
+      if (tbody.rows.length > 1) e.target.closest("tr").remove();
+      calcular();
+    });
+    document.getElementById("agregar-item").addEventListener("click", function () {
+      var tr = plantilla.cloneNode(true);
+      tbody.appendChild(tr);
+      tr.querySelector("[name=item_producto]").focus();
+    });
+    return {
+      tbody: tbody,
+      // cargar replaces the rows with the items of a template
+      cargar: function (items) {
+        tbody.innerHTML = "";
+        (items.length ? items : [{}]).forEach(function (it) {
+          var tr = plantilla.cloneNode(true), set = function (n, v) { if (v !== undefined && v !== null) tr.querySelector("[name=" + n + "]").value = String(v); };
+          set("item_producto", it.producto); set("item_codigo_sunat", it.codigo_sunat); set("item_descripcion", it.descripcion);
+          set("item_unidad", it.unidad); set("item_cantidad", it.cantidad); set("item_valor", it.valor_unitario); set("item_descuento", it.descuento);
+          set("item_tipo_igv", it.tipo_ivap ? "ivap" + it.tipo_ivap : (it.tipo_igv || 1)); set("item_isc", it.isc); set("item_tipo_isc", it.tipo_isc || 0);
+          set("item_bolsas", it.impuesto_bolsas); set("item_anticipo", it.anticipo_regularizacion ? "si" : "no");
+          set("item_anticipo_serie", it.anticipo_serie); set("item_anticipo_numero", it.anticipo_numero || ""); set("item_cuenta", it.cuenta_ventas);
+          tbody.appendChild(tr);
+        });
+        calcular();
+      }
+    };
+  }
+
+  // usarPlantilla wires the template picker of a form with item rows
+  function usarPlantilla(form, filas) {
+    var usar = document.getElementById("usar-plantilla");
+    if (usar) usar.querySelector("button").addEventListener("click", function () {
+      fetch("/api/plantillas/" + usar.querySelector("select").value).then(function (r) { return r.json(); }).then(function (j) {
+        filas.cargar(j.items || []);
+        var obs = form.querySelector("[name=observaciones]");
+        if (obs && !obs.value && j.observaciones) obs.value = j.observaciones;
+      });
+    });
+  }
+
+  var plantillaForm = document.getElementById("plantilla");
+  if (plantillaForm && plantillaForm.querySelector("#items")) filasItems(plantillaForm, function () {});
+  var ordenForm = document.getElementById("orden");
+  if (ordenForm) usarPlantilla(ordenForm, filasItems(ordenForm, function () {}));
+
+  var cpe = document.getElementById("cpe");
+  if (cpe) {
+    var filas = filasItems(cpe, function () { calcular(); });
+    var tbody = filas.tbody;
+    usarPlantilla(cpe, filas);
     var tipo = cpe.querySelector("[name=tipo]"), serie = cpe.querySelector("[name=serie]");
     function porTipo() {
       cpe.querySelector("#nota").hidden = tipo.value !== "07" && tipo.value !== "08";
@@ -169,30 +233,7 @@
       });
     }
     cpe.addEventListener("input", calcular);
-    cpe.addEventListener("change", function (e) {
-      if (e.target.name === "item_producto") {
-        var p = productos[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
-        if (p) {
-          tr.querySelector("[name=item_descripcion]").value = p.Descripcion;
-          tr.querySelector("[name=item_unidad]").value = p.Unidad;
-          tr.querySelector("[name=item_valor]").value = p.ValorUnitario;
-          tr.querySelector("[name=item_tipo_igv]").value = String(p.TipoIGV);
-          tr.querySelector("[name=item_cuenta]").value = p.CuentaVentas;
-          tr.querySelector("[name=item_codigo_sunat]").value = p.CodigoSunat;
-        }
-      }
-      calcular();
-    });
-    tbody.addEventListener("click", function (e) {
-      if (!e.target.classList.contains("quitar")) return;
-      if (tbody.rows.length > 1) e.target.closest("tr").remove();
-      calcular();
-    });
-    document.getElementById("agregar-item").addEventListener("click", function () {
-      var tr = plantilla.cloneNode(true);
-      tbody.appendChild(tr);
-      tr.querySelector("[name=item_producto]").focus();
-    });
+    cpe.addEventListener("change", calcular);
     calcular();
   }
 

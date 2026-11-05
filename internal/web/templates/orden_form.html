@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}
+<h1>{{if $d.ID}}Modificar orden de venta{{else}}Nueva orden de venta{{end}}</h1>
+<form method="post" action="/ordenes" id="orden" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$d.ID}}">
+  <label>Fecha <input type="date" name="fecha_emision" value="{{$v.FechaEmision}}" required></label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD" "EUR" "GBP")}}<option {{if eq $m $v.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>IGV % <input name="porcentaje_igv" value="{{$v.PorcentajeIGV}}" inputmode="decimal"></label>
+
+  <fieldset class="wide">
+    <legend>Cliente</legend>
+    <div class="form-grid">
+      <label>Documento
+        <select name="cliente_tipo_doc">
+          {{range $o := (list "6:RUC" "1:DNI" "-:Varios (ventas menores)" "4:Carné de extranjería" "7:Pasaporte" "A:Cédula diplomática" "B:Doc. del país de residencia" "0:No domiciliado sin RUC" "G:Salvoconducto")}}{{$p := split $o}}<option value="{{index $p 0}}" {{if eq (index $p 0) $v.ClienteTipoDoc}}selected{{end}}>{{index $p 1}}</option>{{end}}
+        </select>
+      </label>
+      <label>Número <input name="cliente_doc" value="{{$v.ClienteDoc}}" maxlength="15"{{if .Consulta}} data-consulta="cliente_nombre" data-consulta-direccion="cliente_direccion"{{end}}></label>
+      <label class="wide">Nombre o razón social <input name="cliente_nombre" value="{{$v.ClienteNombre}}" maxlength="100" required></label>
+      <label class="wide">Dirección <input name="cliente_direccion" value="{{$v.ClienteDireccion}}" maxlength="100"></label>
+      <label>Correo <input type="email" name="cliente_email" value="{{$v.ClienteEmail}}" maxlength="250"></label>
+    </div>
+  </fieldset>
+
+  {{if $d.Plantillas}}<div class="wide inline-form" id="usar-plantilla">
+    <label>Plantilla de venta <select aria-label="Plantilla de venta">{{range $d.Plantillas}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+    <button type="button">Cargar ítems</button> <small class="muted">reemplaza los ítems de la orden</small>
+  </div>{{end}}
+  {{template "cpe_items" $d}}
+  <label class="wide">Observaciones <input name="observaciones" value="{{$v.Observaciones}}" maxlength="1000"></label>
+
+  <div class="actions wide">
+    <button class="primary">Guardar</button>
+    <a href="{{if $d.ID}}/ordenes/{{$d.ID}}{{else}}/ordenes{{end}}">Cancelar</a>
+  </div>
+</form>
+{{end}}

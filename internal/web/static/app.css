@@ -196,6 +196,9 @@ legend { color: var(--muted); font-size: .88rem; padding: 0 .3rem; }
 .estado-rechazado, .estado-anulado { color: var(--danger); }
 .estado-pendiente, .estado-baja_pendiente, .estado-borrador { color: var(--muted, #6b7280); }
 .estado-prueba { color: var(--warn); }
+.estado-orden-canjeada { color: var(--ok, #1a7f37); }
+.estado-orden-anulada { color: var(--danger); }
+.estado-orden-pendiente, .estado-orden-en { color: var(--muted, #6b7280); }
 .items input, .items select { min-width: 0; }
 .items .w-cod { width: 6.5rem; } .items .w-desc { width: 16rem; } .items .w-uni { width: 3.5rem; } .items .w-num { width: 6rem; }
 .items select[name=item_tipo_igv] { width: 9rem; }

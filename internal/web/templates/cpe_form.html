@@ -52,35 +52,11 @@
     </div>
   </fieldset>
 
-  <div class="wide table-wrap">
-  <table class="grid items" id="items">
-    <thead><tr><th>Producto</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th><th class="num">Valor unit. sin IGV</th><th class="num">Desc.</th><th>Tipo IGV</th>
-      <th class="num">ISC</th><th class="num">ICBPER</th><th>Anticipo</th><th>Cuenta</th><th class="num">Total</th><th></th></tr></thead>
-    <tbody>
-    {{range $v.Items}}
-      <tr>
-        <td><input name="item_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"><input type="hidden" name="item_codigo_sunat" value="{{.CodigoSunat}}"></td>
-        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="250" class="w-desc" aria-label="Descripción"></td>
-        <td><input name="item_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
-        <td><input name="item_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
-        <td><input name="item_valor" value="{{.ValorUnitario}}" inputmode="decimal" class="num w-num" aria-label="Valor unitario"></td>
-        <td><input name="item_descuento" value="{{.Descuento}}" inputmode="decimal" class="num w-num" aria-label="Descuento"></td>
-        <td><select name="item_tipo_igv" aria-label="Tipo de IGV">{{$it := .}}{{range $d.TiposIGV}}<option value="{{.Codigo}}" {{if and (not $it.TipoIVAP) (eq .Codigo $it.TipoIGV)}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}
-          <option value="ivap17" {{if eq .TipoIVAP 17}}selected{{end}}>IVAP gravado</option><option value="ivap101" {{if eq .TipoIVAP 101}}selected{{end}}>IVAP gratuito</option></select></td>
-        <td><input name="item_isc" value="{{.ISC}}" inputmode="decimal" class="num w-num" aria-label="ISC"><select name="item_tipo_isc" aria-label="Tipo de ISC"><option value="0"></option><option value="1" {{if eq .TipoISC 1}}selected{{end}}>1</option><option value="2" {{if eq .TipoISC 2}}selected{{end}}>2</option><option value="3" {{if eq .TipoISC 3}}selected{{end}}>3</option></select></td>
-        <td><input name="item_bolsas" value="{{.ImpuestoBolsas}}" inputmode="decimal" class="num w-num" aria-label="Impuesto a las bolsas"></td>
-        <td><select name="item_anticipo" aria-label="Regulariza anticipo"><option value="no">no</option><option value="si" {{if .AnticipoRegularizacion}}selected{{end}}>sí</option></select>
-          <input name="item_anticipo_serie" value="{{.AnticipoSerie}}" maxlength="4" class="w-uni" placeholder="serie" aria-label="Serie del anticipo"><input name="item_anticipo_numero" value="{{if .AnticipoNumero}}{{.AnticipoNumero}}{{end}}" class="w-uni" placeholder="nro" aria-label="Número del anticipo"></td>
-        <td><input name="item_cuenta" value="{{.CuentaVentas}}" inputmode="numeric" class="w-cod" aria-label="Cuenta de ventas"></td>
-        <td class="num item-total">{{.Total}}</td>
-        <td><button type="button" class="link quitar" aria-label="Quitar ítem">✕</button></td>
-      </tr>
-    {{end}}
-    </tbody>
-  </table>
-  </div>
-  <datalist id="dl-productos"></datalist>
-  <div class="wide actions-inline"><button type="button" id="agregar-item">Agregar ítem</button></div>
+  {{if $d.Plantillas}}<div class="wide inline-form" id="usar-plantilla">
+    <label>Plantilla de venta <select aria-label="Plantilla de venta">{{range $d.Plantillas}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+    <button type="button">Cargar ítems</button> <small class="muted">reemplaza los ítems del comprobante</small>
+  </div>{{end}}
+  {{template "cpe_items" $d}}
 
   <label>Descuento global <input name="descuento_global" value="{{$v.DescuentoGlobal}}" inputmode="decimal" class="num"></label>
   <label>Otros cargos <input name="otros_cargos" value="{{$v.TotalOtrosCargos}}" inputmode="decimal" class="num"></label>

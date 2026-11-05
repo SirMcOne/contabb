@@ -274,3 +274,80 @@ func TestAlquileresRender(t *testing.T) {
 		t.Error("contrato en borrador: missing the split or the activation")
 	}
 }
+
+func TestPlantillasRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []cpe.Item{{Unidad: "ZZ", Descripcion: "ALQUILER LOCAL", Cantidad: "1", ValorUnitario: "1000", TipoIGV: 1}}
+	pl := []facturacion.Plantilla{{ID: 3, Nombre: "ALQUILER MENSUAL", Items: items, Modificado: time.Now()}}
+	v := cpe.Comprobante{Tipo: cpe.Factura, Serie: "F001", Moneda: "PEN", Items: items}
+	paginas := map[string]map[string]any{
+		"cpe_plantillas": {"Lista": pl},
+		"cpe_plantilla":  {"ID": int64(3), "Nombre": "ALQUILER MENSUAL", "V": cpe.Comprobante{Items: items}, "TiposIGV": cpe.TiposIGV},
+		"cpe_form":       {"ID": int64(0), "V": v, "Series": []facturacion.Serie{{Serie: "F001", Tipo: cpe.Factura, Activo: true}}, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Plantillas": pl},
+		"cpe_ver":        {"D": &facturacion.Documento{ID: 9, Estado: "aceptado", Datos: v}, "Tipos": cpe.NombreTipo},
+	}
+	want := map[string][]string{
+		"cpe_plantillas": {"ALQUILER MENSUAL", "ALQUILER LOCAL", "/cpe/nuevo?plantilla=3"},
+		"cpe_plantilla":  {`value="ALQUILER MENSUAL"`, `value="ALQUILER LOCAL"`, "/plantillas/3/eliminar"},
+		"cpe_form":       {`id="usar-plantilla"`, `<option value="3">ALQUILER MENSUAL</option>`, `value="ALQUILER LOCAL"`},
+		"cpe_ver":        {"/cpe/9/copiar", "/cpe/9/plantilla"},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+}
+
+func TestOrdenesRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := cpe.Comprobante{FechaEmision: "2026-11-04", ClienteTipoDoc: "6", ClienteDoc: "20101710913", ClienteNombre: "CLIENTE", Moneda: "PEN",
+		Items: []cpe.Item{{Unidad: "NIU", Descripcion: "CAJAS", Cantidad: "2", ValorUnitario: "50", TipoIGV: 1}}}
+	cpe.Calcular(&v)
+	fecha := time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
+	pend := facturacion.Orden{ID: 5, Numero: 12, Fecha: fecha, Datos: v, Estado: facturacion.OrdenPendiente}
+	canje := facturacion.Orden{ID: 6, Numero: 13, Fecha: fecha, Datos: v, Estado: facturacion.OrdenEnCanje, CpeID: 9, Cpe: "F001-borrador"}
+	paginas := map[string]map[string]any{
+		"ordenes":         {"Lista": []facturacion.Orden{pend, canje}, "Hoy": "2026-11-05"},
+		"orden_ver":       {"O": canje, "Hoy": "2026-11-05"},
+		"orden_form":      {"ID": int64(5), "V": v, "TiposIGV": cpe.TiposIGV},
+		"orden_impresion": {"O": pend, "C": facturacion.Config{}, "Letras": "CIENTO DIECIOCHO CON 00/100 SOLES"},
+		"cpe_ver":         {"D": &facturacion.Documento{ID: 9, Estado: "borrador", Datos: v}, "Tipos": cpe.NombreTipo, "Ordenes": []facturacion.Orden{canje}},
+	}
+	want := map[string][]string{
+		"ordenes":         {"OV-000012", `name="orden" value="5"`, "/cpe/9", "en canje"},
+		"orden_ver":       {"OV-000013", "F001-borrador", "emítalo para completar el canje"},
+		"orden_form":      {`value="CAJAS"`, `name="cliente_doc" value="20101710913"`},
+		"orden_impresion": {"ORDEN DE VENTA", "OV-000012", "no es un comprobante de pago", "118.00"},
+		"cpe_ver":         {"/ordenes/6", "OV-000013"},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	// an order in exchange cannot be picked again
+	var b strings.Builder
+	s.pages["ordenes"].Execute(&b, page{S: &session{EsAdmin: true}, Data: paginas["ordenes"]})
+	if strings.Contains(b.String(), `name="orden" value="6"`) {
+		t.Error("order in exchange offered for exchange")
+	}
+}

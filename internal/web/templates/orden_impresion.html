@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$o := .Data.O}}{{$v := $o.Datos}}{{$t := $v.Totales}}{{$c := .Data.C}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/ordenes/{{$o.ID}}">← Volver</a></div>
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+      <p>{{$c.RazonSocial}}<br>{{$c.Direccion}}{{if $c.Distrito}} - {{$c.Distrito}} - {{$c.Provincia}} - {{$c.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$c.RUC}}</p>
+      <p><strong>ORDEN DE VENTA</strong></p>
+      <p><strong>{{$o.Codigo}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
+    <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}}{{if $v.ClienteDoc}} · {{if eq $v.ClienteTipoDoc "6"}}RUC{{else if eq $v.ClienteTipoDoc "1"}}DNI{{else}}Doc.{{end}} {{$v.ClienteDoc}}{{end}}</dd></div>
+    {{if $v.ClienteDireccion}}<div class="wide"><dt>Dirección</dt><dd>{{$v.ClienteDireccion}}</dd></div>{{end}}
+    <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+  </dl>
+  <table class="grid">
+    <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Precio unit.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $v.Items}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Descripcion}}</td><td class="num">{{.PrecioUnitario}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <div class="imp-pie">
+    <div>
+      <p>SON: {{.Data.Letras}}</p>
+      {{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+      <p><strong>Documento interno: no es un comprobante de pago.</strong> Solicite su factura o boleta electrónica.</p>
+    </div>
+    <dl class="imp-tot">
+      <dt>IGV</dt><dd>{{$t.IGV}}</dd>
+      <dt><strong>Importe total</strong></dt><dd><strong>{{$v.Moneda}} {{$t.Total}}</strong></dd>
+    </dl>
+  </div>
+</article>
+{{end}}

@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>{{if $d.ID}}Plantilla de venta{{else}}Nueva plantilla de venta{{end}}</h1>
+<form method="post" action="/plantillas" id="plantilla" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$d.ID}}">
+  <label class="wide">Nombre <input name="nombre" value="{{$d.Nombre}}" maxlength="100" required></label>
+  <label class="wide">Observaciones <input name="observaciones" value="{{$d.V.Observaciones}}" maxlength="1000"></label>
+  {{template "cpe_items" $d}}
+  <div class="actions wide">
+    <button class="primary">Guardar</button>
+    {{if $d.ID}}<a class="button" href="/cpe/nuevo?plantilla={{$d.ID}}">Usar en un comprobante</a>{{end}}
+    <a href="/plantillas">Volver</a>
+  </div>
+</form>
+{{if $d.ID}}<form method="post" action="/plantillas/{{$d.ID}}/eliminar" data-confirm="¿Eliminar la plantilla {{$d.Nombre}}?">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>{{end}}
+{{end}}

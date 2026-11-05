@@ -242,8 +242,13 @@ func (s *Server) cpeVer(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	ordenes, err := s.fac.OrdenesDeCPE(r.Context(), sess(r).EmpresaID, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.render(w, r, "cpe_ver", page{Title: "Comprobante electrónico", S: sess(r), Active: "cpe", Data: map[string]any{
-		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas, "Guias": guias}})
+		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas, "Guias": guias, "Ordenes": ordenes}})
 }
 
 // cpeForm shows a new voucher (optionally copying another one) or a draft.
@@ -258,6 +263,14 @@ func (s *Server) cpeForm(w http.ResponseWriter, r *http.Request) {
 	origen := r.PathValue("id")
 	if origen == "" {
 		origen = r.URL.Query().Get("copiar")
+	}
+	if pid, _ := strconv.ParseInt(r.URL.Query().Get("plantilla"), 10, 64); pid != 0 && origen == "" {
+		p, err := s.fac.Plantilla(r.Context(), se.EmpresaID, pid)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		v.Items, v.Observaciones = p.Items, p.Observaciones
 	}
 	if origen != "" {
 		oid, _ := strconv.ParseInt(origen, 10, 64)
@@ -292,8 +305,9 @@ func (s *Server) renderCPEForm(w http.ResponseWriter, r *http.Request, id int64,
 		b, _ := json.MarshalIndent(v.Extra, "", "  ")
 		extra = string(b)
 	}
+	plantillas, _ := s.fac.Plantillas(r.Context(), se.EmpresaID)
 	s.render(w, r, "cpe_form", page{Title: "Comprobante electrónico", S: se, Active: "cpe", Errors: errs, Data: map[string]any{
-		"ID": id, "V": v, "Series": series, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Extra": extra,
+		"ID": id, "V": v, "Series": series, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Extra": extra, "Plantillas": plantillas,
 	}})
 }
 
@@ -433,6 +447,23 @@ func (s *Server) cpeAccion(w http.ResponseWriter, r *http.Request, id int64, acc
 	case "correo":
 		err = s.fac.EnviarCorreo(r.Context(), se.EmpresaID, id, r.FormValue("para"))
 		msg = "Comprobante enviado a " + r.FormValue("para") + "."
+	case "copiar":
+		var nuevo int64
+		nuevo, err = s.fac.Copiar(r.Context(), se.EmpresaID, se.UsuarioID, id, fechaConsulta(r).Format("2006-01-02"))
+		if m, ok := msgError(err); ok {
+			// a copy that is no longer valid (an inactive series…) is corrected in the form
+			setFlash(w, "No se pudo guardar la copia: "+m+". Corríjala y guárdela.")
+			http.Redirect(w, r, "/cpe/nuevo?copiar="+strconv.FormatInt(id, 10), http.StatusSeeOther)
+			return
+		}
+		if err == nil {
+			msg, destino = "Copia guardada como borrador.", "/cpe/"+strconv.FormatInt(nuevo, 10)+"/editar"
+		}
+	case "plantilla":
+		var pid int64
+		if pid, err = s.fac.PlantillaDeCPE(r.Context(), se.EmpresaID, id); err == nil {
+			msg, destino = "Plantilla creada; revise su nombre y sus ítems.", "/plantillas/"+strconv.FormatInt(pid, 10)
+		}
 	case "desprogramar":
 		err = s.fac.Desprogramar(r.Context(), se.EmpresaID, id)
 		msg = "Se canceló el envío programado."

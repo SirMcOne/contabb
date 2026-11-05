@@ -18,7 +18,11 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   detracción, percepción, retención, crédito en cuotas, guías); envío por el OSE NUBEFACT, consulta y anulación;
   asiento de provisión automático que alimenta el registro de ventas y el PLE (si no se generó al emitir, se genera o
   actualiza después desde el comprobante); envío programado a una fecha y hora (dentro del plazo de SUNAT); los
-  comprobantes emitidos en el ambiente de pruebas se pueden eliminar con su asiento; catálogo de productos y series.
+  comprobantes emitidos en el ambiente de pruebas se pueden eliminar con su asiento; catálogo de productos y series;
+  copia de un comprobante a un borrador nuevo y plantillas de venta (ítems con nombre que se cargan al emitir, creadas
+  a mano o desde un comprobante); órdenes de venta (recibos internos numerados, sin envío a SUNAT ni asiento) que se
+  canjean, una o varias del mismo cliente, por una factura o boleta en borrador y vuelven a quedar por canjear si el
+  comprobante se elimina, se anula o se rechaza.
   Las credenciales se guardan cifradas con `CONTABB_CLAVE_MAESTRA`.
 - Envío directo a SUNAT (sin OSE): XML UBL 2.1 firmado con el certificado de la empresa, envío al billService con el
   usuario secundario SOL, CDR, XML y hash guardados, representación impresa con QR. Probado contra SUNAT beta
