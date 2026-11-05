@@ -326,10 +326,28 @@ const (
 	RCE  = "rce"
 )
 
+// TicketPendiente is the error of a SIRE proposal SUNAT has not finished
+// preparing: the ticket can be checked again later instead of asking for
+// a new one.
+type TicketPendiente struct {
+	Ticket string
+	Estado string // SUNAT's description of the process, if it gave one
+}
+
+func (e *TicketPendiente) Error() string {
+	m := "SUNAT aún prepara la propuesta (ticket " + e.Ticket
+	if e.Estado != "" {
+		m += ", estado: " + e.Estado
+	}
+	return m + "); vuelva a consultar en unos minutos"
+}
+
 // Propuesta downloads the SIRE proposal of a period (yyyymm) as SUNAT
 // gives it (a .zip with the .txt). SUNAT prepares the file behind a
-// ticket, which is checked until the file is ready.
-func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo string) ([]byte, error) {
+// ticket, which is checked until the file is ready; given a ticket from
+// an earlier request, it checks that one instead of asking for a new one.
+// A ticket still in process is a *TicketPendiente.
+func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo, ticket string) ([]byte, error) {
 	if len(periodo) != 6 {
 		return nil, &Error{0, "periodo inválido " + periodo}
 	}
@@ -357,21 +375,12 @@ func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo
 		req.Header.Set("Authorization", "Bearer "+t)
 		return c.hacer(req, out)
 	}
-	var ticket struct {
-		NumTicket string `json:"numTicket"`
-	}
-	if err := get(pedir, &ticket); err != nil {
-		var e *Error
-		if errors.As(err, &e) && e.Estado == http.StatusUnauthorized {
-			// the token was issued, so the client and password are right:
-			// the SOL user lacks access to the SIRE
-			return nil, &Error{e.Estado, "SUNAT aceptó las credenciales pero no autorizó el SIRE al usuario SOL " + strings.TrimPrefix(cr.Usuario, cr.RUC) +
-				": en SUNAT Operaciones en Línea asígnele el perfil del SIRE (Gestión de usuarios secundarios) o use un usuario que lo tenga"}
+	reusado := ticket != ""
+	if !reusado {
+		var err error
+		if ticket, err = pedirTicket(get, pedir, cr); err != nil {
+			return nil, err
 		}
-		return nil, err
-	}
-	if ticket.NumTicket == "" {
-		return nil, &Error{0, "no entregó el ticket de la propuesta"}
 	}
 	type archivo struct {
 		Nombre string `json:"nomArchivoReporte"`
@@ -379,6 +388,8 @@ func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo
 		Tipo2  string `json:"codTipoArchivoReporte"`
 	}
 	var listo *archivo
+	var estadoSunat string
+	visto := false
 	for i := 0; i < c.Intentos && listo == nil; i++ {
 		if i > 0 {
 			select {
@@ -395,23 +406,27 @@ func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo
 				ArchivoReporte   []archivo `json:"archivoReporte"`
 			} `json:"registros"`
 		}
-		q := url.Values{"perIni": {periodo}, "perFin": {periodo}, "page": {"1"}, "perPage": {"20"}, "numTicket": {ticket.NumTicket}}
+		q := url.Values{"perIni": {periodo}, "perFin": {periodo}, "page": {"1"}, "perPage": {"20"}, "numTicket": {ticket}}
 		if err := get(base+"rvierce/gestionprocesosmasivos/web/masivo/consultaestadotickets?"+q.Encode(), &estado); err != nil {
 			return nil, err
 		}
 		for _, r := range estado.Registros {
-			if r.NumTicket != "" && r.NumTicket != ticket.NumTicket {
+			if r.NumTicket != "" && r.NumTicket != ticket {
 				continue
 			}
+			visto, estadoSunat = true, r.DesEstadoProceso
 			if len(r.ArchivoReporte) > 0 && r.ArchivoReporte[0].Nombre != "" {
 				listo = &r.ArchivoReporte[0]
 			} else if strings.Contains(strings.ToLower(r.DesEstadoProceso), "error") {
-				return nil, &Error{0, "el ticket " + ticket.NumTicket + " terminó con error: " + r.DesEstadoProceso}
+				return nil, &Error{0, "el ticket " + ticket + " terminó con error: " + r.DesEstadoProceso}
 			}
 		}
 	}
 	if listo == nil {
-		return nil, &Error{0, "SUNAT aún prepara la propuesta (ticket " + ticket.NumTicket + "); vuelva a intentar en unos minutos"}
+		if reusado && !visto {
+			return nil, &Error{0, "SUNAT ya no muestra el ticket " + ticket + " del periodo " + periodo}
+		}
+		return nil, &TicketPendiente{Ticket: ticket, Estado: estadoSunat}
 	}
 	tipo := listo.Tipo
 	if tipo == "" {
@@ -436,4 +451,25 @@ func (c *Cliente) Propuesta(ctx context.Context, cr Credenciales, libro, periodo
 		return nil, &Error{res.StatusCode, mensaje(data)}
 	}
 	return data, nil
+}
+
+// pedirTicket asks SUNAT to prepare a SIRE proposal and returns its ticket.
+func pedirTicket(get func(string, any) error, pedir string, cr Credenciales) (string, error) {
+	var ticket struct {
+		NumTicket string `json:"numTicket"`
+	}
+	if err := get(pedir, &ticket); err != nil {
+		var e *Error
+		if errors.As(err, &e) && e.Estado == http.StatusUnauthorized {
+			// the token was issued, so the client and password are right:
+			// the SOL user lacks access to the SIRE
+			return "", &Error{e.Estado, "SUNAT aceptó las credenciales pero no autorizó el SIRE al usuario SOL " + strings.TrimPrefix(cr.Usuario, cr.RUC) +
+				": en SUNAT Operaciones en Línea asígnele el perfil del SIRE (Gestión de usuarios secundarios) o use un usuario que lo tenga"}
+		}
+		return "", err
+	}
+	if ticket.NumTicket == "" {
+		return "", &Error{0, "no entregó el ticket de la propuesta"}
+	}
+	return ticket.NumTicket, nil
 }

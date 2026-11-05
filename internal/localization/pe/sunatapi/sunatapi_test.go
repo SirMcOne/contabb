@@ -56,10 +56,15 @@ func sunatFalsa(t *testing.T) (*Cliente, *[]string) {
 			w.Write([]byte(`<html><head><title>401 Authorization Required</title><script src="/x.js"></script></head></html>`))
 			return
 		}
+		vistos = append(vistos, "pedido")
 		w.Write([]byte(`{"numTicket":"20260300000042"}`))
 	})
 	mux.HandleFunc("GET "+base+"rvierce/gestionprocesosmasivos/web/masivo/consultaestadotickets", func(w http.ResponseWriter, r *http.Request) {
 		checks++
+		if r.URL.Query().Get("numTicket") == "20260300000099" {
+			w.Write([]byte(`{"registros":[]}`))
+			return
+		}
 		if checks == 1 {
 			w.Write([]byte(`{"registros":[{"numTicket":"20260300000042","codEstadoProceso":"02","desEstadoProceso":"En proceso","archivoReporte":[]}]}`))
 			return
@@ -109,27 +114,50 @@ func TestValidar(t *testing.T) {
 func TestPropuesta(t *testing.T) {
 	c, vistos := sunatFalsa(t)
 	cr := Credenciales{ClientID: "cid", ClientSecret: "sec", RUC: "20100070970", Usuario: "MODDATOS", Clave: "x"}
-	data, err := c.Propuesta(context.Background(), cr, RCE, "202610")
+	data, err := c.Propuesta(context.Background(), cr, RCE, "202610", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(data) != "PK-zip" {
 		t.Errorf("file %q", data)
 	}
-	want := []string{"usuario=20100070970MODDATOS", "LE2010007097020261000080400021112.zip 01 080000"}
+	want := []string{"usuario=20100070970MODDATOS", "pedido", "LE2010007097020261000080400021112.zip 01 080000"}
 	if strings.Join(*vistos, "\n") != strings.Join(want, "\n") {
 		t.Errorf("requests %q", *vistos)
 	}
-	if _, err := c.Propuesta(context.Background(), Credenciales{ClientID: "cid", ClientSecret: "sec"}, RCE, "202610"); err == nil {
+	if _, err := c.Propuesta(context.Background(), Credenciales{ClientID: "cid", ClientSecret: "sec"}, RCE, "202610", ""); err == nil {
 		t.Error("SIRE without SOL user accepted")
 	}
 	// a token for a user without the SIRE profile: SUNAT's HTML 401
 	cr.Usuario = "SINSIRE"
-	if _, err := c.Propuesta(context.Background(), cr, RCE, "202610"); err == nil || !strings.Contains(err.Error(), "perfil del SIRE") ||
+	if _, err := c.Propuesta(context.Background(), cr, RCE, "202610", ""); err == nil || !strings.Contains(err.Error(), "perfil del SIRE") ||
 		!strings.Contains(err.Error(), "usuario SOL SINSIRE") {
 		t.Errorf("user without SIRE: %v", err)
 	}
 	if m := mensaje([]byte(`<html><head><title>429 Too Many Requests</title><script>x</script></head></html>`)); m != "429 Too Many Requests" {
 		t.Errorf("HTML message %q", m)
+	}
+}
+
+func TestPropuestaTicketPendiente(t *testing.T) {
+	c, vistos := sunatFalsa(t)
+	c.Intentos = 1
+	ctx := context.Background()
+	cr := Credenciales{ClientID: "cid", ClientSecret: "sec", RUC: "20100070970", Usuario: "MODDATOS", Clave: "x"}
+	_, err := c.Propuesta(ctx, cr, RCE, "202610", "")
+	pend, ok := err.(*TicketPendiente)
+	if !ok || pend.Ticket != "20260300000042" || pend.Estado != "En proceso" {
+		t.Fatalf("pending ticket: %v", err)
+	}
+	// checking the same ticket later asks for no new proposal
+	data, err := c.Propuesta(ctx, cr, RCE, "202610", pend.Ticket)
+	if err != nil || string(data) != "PK-zip" {
+		t.Fatalf("reused ticket: %q %v", data, err)
+	}
+	if n := strings.Count(strings.Join(*vistos, " "), "pedido"); n != 1 {
+		t.Errorf("%d proposals asked for, want 1", n)
+	}
+	if _, err := c.Propuesta(ctx, cr, RCE, "202610", "20260300000099"); err == nil || !strings.Contains(err.Error(), "ya no muestra") {
+		t.Errorf("unknown ticket: %v", err)
 	}
 }

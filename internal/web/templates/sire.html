@@ -4,10 +4,16 @@
 <p class="muted">contabb compara la propuesta del SIRE con el registro; no envía nada a SUNAT. Puede traerla directamente de SUNAT
   con las credenciales de la API (Facturación → Configuración) o subir el archivo descargado de SUNAT Operaciones en Línea
   (SIRE → {{if eq $d.Libro "ventas"}}RVIE{{else}}RCE{{end}} → Descargar propuesta), en .txt o .zip.</p>
+{{with $d.Ticket}}
+<p class="flash" role="status">SUNAT aún prepara la propuesta del ticket <span class="code">{{.Ticket}}</span>, pedido el
+  {{.Pedido.Format "02/01/2006 15:04"}}{{if .Estado}}; estado al {{.Consultado.Format "02/01/2006 15:04"}}: <strong>{{.Estado}}</strong>{{end}}.
+  Al descargar se consulta ese ticket en lugar de pedir una propuesta nueva.</p>
+{{end}}
 <form method="post" class="inline-form">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <input type="hidden" name="origen" value="sunat">
-  <button class="primary">Descargar de SUNAT y comparar</button>
+  <button class="primary">{{if $d.Ticket}}Consultar el ticket y comparar{{else}}Descargar de SUNAT y comparar{{end}}</button>
+  {{if $d.Ticket}}<button name="nuevo" value="1">Pedir una propuesta nueva</button>{{end}}
 </form>
 <form method="post" enctype="multipart/form-data" class="inline-form">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">

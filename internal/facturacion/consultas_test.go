@@ -3,6 +3,7 @@ package facturacion
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -152,5 +153,58 @@ func TestValidarRegistros(t *testing.T) {
 	*vistos = nil
 	if res, _ := s.ValidarRegistros(ctx, emp, "C", 2026, 10); res.Consultados != 1 || len(*vistos) != 1 {
 		t.Errorf("second run %+v %q", res, *vistos)
+	}
+}
+
+func TestPropuestaSIRETicket(t *testing.T) {
+	s, _, ctx, emp := setup(t)
+	pedidos, listo := 0, false
+	base := "/v1/contribuyente/migeigv/libros/"
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/clientessol/cid/oauth2/token/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"access_token":"tok"}`))
+	})
+	mux.HandleFunc("GET "+base+"rce/propuesta/web/propuesta/202610/exportacioncomprobantepropuesta", func(w http.ResponseWriter, r *http.Request) {
+		pedidos++
+		w.Write([]byte(fmt.Sprintf(`{"numTicket":"2026030000000%d"}`, pedidos)))
+	})
+	mux.HandleFunc("GET "+base+"rvierce/gestionprocesosmasivos/web/masivo/consultaestadotickets", func(w http.ResponseWriter, r *http.Request) {
+		tk := r.URL.Query().Get("numTicket")
+		if !listo {
+			w.Write([]byte(`{"registros":[{"numTicket":"` + tk + `","desEstadoProceso":"En proceso","archivoReporte":[]}]}`))
+			return
+		}
+		w.Write([]byte(`{"registros":[{"numTicket":"` + tk + `","desEstadoProceso":"Terminado",
+			"archivoReporte":[{"codTipoAchivoReporte":"01","nomArchivoReporte":"` + tk + `.zip"}]}]}`))
+	})
+	mux.HandleFunc("GET "+base+"rvierce/gestionprocesosmasivos/web/masivo/archivoreporte", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.URL.Query().Get("nomArchivoReporte")))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	s.api.Seguridad, s.api.SIRE, s.api.Espera, s.api.Intentos = srv.URL, srv.URL, time.Millisecond, 2
+	if err := s.GuardarConfig(ctx, Config{EmpresaID: emp, APIClientID: "cid", SolUsuario: "MODDATOS"},
+		Credenciales{APISecreto: "sec", ClaveSOL: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := s.PropuestaSIRE(ctx, emp, "C", 2026, 10, false); err == nil || !strings.Contains(err.Error(), "20260300000001") {
+			t.Fatalf("check %d: %v", i, err)
+		}
+	}
+	tk, err := s.TicketPendienteSIRE(ctx, emp, "C", 2026, 10)
+	if err != nil || tk == nil || tk.Ticket != "20260300000001" || tk.Estado != "En proceso" || pedidos != 1 {
+		t.Fatalf("stored ticket %+v %v, %d proposals asked for", tk, err, pedidos)
+	}
+	listo = true
+	data, err := s.PropuestaSIRE(ctx, emp, "C", 2026, 10, false)
+	if err != nil || string(data) != "20260300000001.zip" {
+		t.Fatalf("download: %q %v", data, err)
+	}
+	if tk, _ := s.TicketPendienteSIRE(ctx, emp, "C", 2026, 10); tk != nil {
+		t.Errorf("ticket kept after the download: %+v", tk)
+	}
+	if data, err := s.PropuestaSIRE(ctx, emp, "C", 2026, 10, true); err != nil || string(data) != "20260300000002.zip" {
+		t.Errorf("new proposal: %q %v", data, err)
 	}
 }

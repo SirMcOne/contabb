@@ -167,6 +167,12 @@ func (s *Server) registrosSIRE(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	data := map[string]any{"Libro": key, "Nombre": lb.Nombre, "Mes": max(se.Mes, 1)}
+	// the ticket SUNAT is still preparing, read after any download attempt
+	ticket := func() {
+		if t, err := s.fac.TicketPendienteSIRE(r.Context(), se.EmpresaID, lb.Code, se.Anio, max(se.Mes, 1)); err == nil && t != nil {
+			data["Ticket"] = t
+		}
+	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 		var raw []byte
@@ -174,11 +180,13 @@ func (s *Server) registrosSIRE(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("origen") == "sunat" {
 			// downloaded from the SIRE API with the company's credentials
 			var err error
-			if raw, err = s.fac.PropuestaSIRE(r.Context(), se.EmpresaID, lb.Code, se.Anio, max(se.Mes, 1)); err != nil {
+			if raw, err = s.fac.PropuestaSIRE(r.Context(), se.EmpresaID, lb.Code, se.Anio, max(se.Mes, 1),
+				r.FormValue("nuevo") == "1"); err != nil {
 				msg, ok := msgError(err)
 				if !ok {
 					msg = err.Error()
 				}
+				ticket()
 				s.render(w, r, "sire", page{Title: "Comparar con SIRE", S: se, Active: "reg-" + key, Data: data, Errors: []string{msg}})
 				return
 			}
@@ -214,6 +222,7 @@ func (s *Server) registrosSIRE(w http.ResponseWriter, r *http.Request) {
 		data["Registro"] = len(docs)
 		data["C"] = cmp
 	}
+	ticket()
 	s.render(w, r, "sire", page{Title: "Comparar con SIRE", S: se, Active: "reg-" + key, Data: data})
 }
 

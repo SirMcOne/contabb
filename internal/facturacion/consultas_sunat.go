@@ -2,9 +2,12 @@ package facturacion
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
 	"contabb/internal/localization/pe/sunatapi"
@@ -52,9 +55,39 @@ func errorSUNAT(err error) error {
 	return err
 }
 
+// TicketSIRE is a SIRE proposal SUNAT was still preparing when last checked.
+type TicketSIRE struct {
+	Ticket             string
+	Estado             string
+	Pedido, Consultado time.Time
+}
+
+// vigenciaTicket is how long a pending ticket is checked again before a
+// new proposal is asked for.
+const vigenciaTicket = 3 * 24 * time.Hour
+
+// TicketPendienteSIRE returns the pending ticket of the month's proposal,
+// if there is one still in force.
+func (s *Service) TicketPendienteSIRE(ctx context.Context, empresa int, libro string, anio, mes int) (*TicketSIRE, error) {
+	var t TicketSIRE
+	err := s.pool.QueryRow(ctx, `SELECT ticket, estado, pedido, consultado FROM sire_tickets
+		WHERE empresa_id=$1 AND libro=$2 AND periodo=$3 AND pedido > now() - $4::interval`,
+		empresa, libro, fmt.Sprintf("%04d%02d", anio, mes), fmt.Sprintf("%d seconds", int(vigenciaTicket.Seconds()))).
+		Scan(&t.Ticket, &t.Estado, &t.Pedido, &t.Consultado)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 // PropuestaSIRE downloads the month's SIRE proposal of the sales (libro
-// "V") or purchases ("C") register, as SUNAT gives it.
-func (s *Service) PropuestaSIRE(ctx context.Context, empresa int, libro string, anio, mes int) ([]byte, error) {
+// "V") or purchases ("C") register, as SUNAT gives it. A ticket SUNAT is
+// still preparing is kept and checked on the next call instead of asking
+// for a new proposal, unless nuevo is set.
+func (s *Service) PropuestaSIRE(ctx context.Context, empresa int, libro string, anio, mes int, nuevo bool) ([]byte, error) {
 	cr, err := s.credencialesAPI(ctx, empresa)
 	if err != nil {
 		return nil, err
@@ -63,7 +96,34 @@ func (s *Service) PropuestaSIRE(ctx context.Context, empresa int, libro string, 
 	if libro == "C" {
 		l = sunatapi.RCE
 	}
-	data, err := s.api.Propuesta(ctx, cr, l, fmt.Sprintf("%04d%02d", anio, mes))
+	periodo := fmt.Sprintf("%04d%02d", anio, mes)
+	var ticket string
+	if !nuevo {
+		t, err := s.TicketPendienteSIRE(ctx, empresa, libro, anio, mes)
+		if err != nil {
+			return nil, err
+		}
+		if t != nil {
+			ticket = t.Ticket
+		}
+	}
+	data, err := s.api.Propuesta(ctx, cr, l, periodo, ticket)
+	var pend *sunatapi.TicketPendiente
+	if errors.As(err, &pend) {
+		if _, err := s.pool.Exec(ctx, `INSERT INTO sire_tickets (empresa_id, libro, periodo, ticket, estado) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (empresa_id, libro, periodo) DO UPDATE SET estado=EXCLUDED.estado, consultado=now(),
+				pedido=CASE WHEN sire_tickets.ticket = EXCLUDED.ticket THEN sire_tickets.pedido ELSE now() END, ticket=EXCLUDED.ticket`,
+			empresa, libro, periodo, pend.Ticket, pend.Estado); err != nil {
+			return nil, err
+		}
+		return nil, contab.ValidationError{pend.Error()}
+	}
+	// done, failed or no longer known to SUNAT: the next call asks anew
+	if err == nil || ticket != "" {
+		if _, err := s.pool.Exec(ctx, `DELETE FROM sire_tickets WHERE empresa_id=$1 AND libro=$2 AND periodo=$3`, empresa, libro, periodo); err != nil {
+			return nil, err
+		}
+	}
 	return data, errorSUNAT(err)
 }
 
