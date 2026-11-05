@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "facturar"}}
+<h1>Pendientes de envío a SUNAT</h1>
+<p class="muted">Comprobantes firmados y aún no enviados (envío directo a SUNAT). SUNAT los recibe hasta {{.Data.Plazo}} días calendario
+  después de la fecha de emisión. Se envían tal como se firmaron, uno por uno y en orden de emisión; el que no se pueda enviar sigue aquí.
+  El asiento se genera cuando SUNAT recibe el comprobante.</p>
+{{if $d.Dias}}
+<form method="post" action="/cpe/por-enviar" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th></th><th>Comprobante</th><th>Número</th><th>Cliente</th><th class="num">Total</th><th>Último intento</th></tr></thead>
+    {{range $i, $dia := $d.Dias}}
+    <tbody>
+      <tr class="title"><td><input type="checkbox" data-marcar-dia="{{$i}}" checked aria-label="Marcar los del {{fecha $dia.Fecha}}"></td>
+        <td colspan="5">Emitidos el {{fecha $dia.Fecha}} · enviar hasta el {{fecha $dia.Limite}}
+          {{if lt $dia.Restantes 0}}<span class="badge void">plazo vencido</span>{{else if eq $dia.Restantes 0}}<span class="badge void">último día</span>{{else}}<small class="muted">quedan {{$dia.Restantes}} días</small>{{end}}</td></tr>
+      {{range $dia.Lista}}<tr>
+        <td><input type="checkbox" name="cpe" value="{{.ID}}" data-dia="{{$i}}" checked aria-label="Enviar {{.Serie}}-{{.Numero}}"></td>
+        <td>{{index $d.Tipos .Tipo}}</td>
+        <td class="code"><a href="/cpe/{{.ID}}">{{.Serie}}-{{.Numero}}</a></td>
+        <td><span class="code">{{.ClienteDoc}}</span> {{.ClienteNombre}}</td>
+        <td class="num">{{.Moneda}} {{.Total}}</td>
+        <td>{{if .Descripcion}}<small class="warn">{{.Descripcion}}</small>{{end}}</td>
+      </tr>{{end}}
+    </tbody>
+    {{end}}
+  </table>
+  </div>
+  {{if $puede}}<div class="inline-form"><button class="primary" data-confirm-click="¿Enviar a SUNAT los comprobantes marcados?">Enviar los marcados</button>
+    <small class="muted">{{$d.Total}} por enviar</small></div>{{end}}
+</form>
+{{else}}<p class="empty">No hay comprobantes firmados pendientes de envío.</p>{{end}}
+{{end}}

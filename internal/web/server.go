@@ -106,6 +106,11 @@ var funcs = template.FuncMap{
 	// catalogo names a code of a SUNAT catalogue
 	"catalogo": func(cat []gre.Opcion, codigo string) string { return gre.Nombre(cat, codigo) },
 	"add":      func(a, b int) int { return a + b },
+	// limiteEnvio is the last day to send a voucher issued on a YYYY-MM-DD date
+	"limiteEnvio": func(fecha string) time.Time {
+		t, _ := time.Parse("2006-01-02", fecha)
+		return facturacion.LimiteEnvio(t)
+	},
 	// texto renders the model's light Markdown (bold, bullets, paragraphs)
 	// after escaping every HTML character it may contain.
 	"texto": func(s string) template.HTML {
@@ -264,6 +269,8 @@ func (s *Server) routes() {
 	s.handle("POST /plantillas", s.plantillaGuardar, "facturar")
 	s.handle("POST /plantillas/{id}/eliminar", s.plantillaEliminar, "facturar")
 	s.handle("GET /api/plantillas/{id}", s.apiPlantilla, "facturar")
+	s.handle("GET /cpe/por-enviar", s.cpePorEnviar, accesoLibre)
+	s.handle("POST /cpe/por-enviar", s.cpeEnviarLote, "facturar")
 	s.handle("GET /cpe/{id}", s.cpeVer, accesoLibre)
 	s.handle("GET /cpe/{id}/editar", s.cpeForm, "facturar")
 	s.handle("POST /cpe", s.cpeGuardar, "facturar")

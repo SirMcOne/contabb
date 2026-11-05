@@ -8,8 +8,12 @@
         <a class="button" href="/cpe/{{$d.ID}}/editar">Modificar</a>
         <form method="post" action="/cpe/{{$d.ID}}/emitir" class="inline" data-confirm="¿Emitir {{$v.Serie}}? El comprobante se enviará a SUNAT.">
           <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Emitir</button></form>
+        {{if eq .Data.Canal "sunat"}}<form method="post" action="/cpe/{{$d.ID}}/firmar" class="inline" data-confirm="¿Firmar {{$v.Serie}} sin enviarlo? Queda numerado y no se puede modificar; envíelo a SUNAT dentro del plazo.">
+          <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button title="Numera y firma el comprobante para imprimirlo; se envía después">Firmar sin enviar</button></form>{{end}}
         {{if not $v.Numero}}<form method="post" action="/cpe/{{$d.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el borrador?">
           <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{else if eq $d.Estado "firmado"}}
+        <form method="post" action="/cpe/{{$d.ID}}/enviar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Enviar a SUNAT</button></form>
       {{else}}
         <form method="post" action="/cpe/{{$d.ID}}/consultar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Consultar estado</button></form>
         {{if $d.EsPrueba}}<form method="post" action="/cpe/{{$d.ID}}/eliminar" class="inline" data-confirm="¿Eliminar {{$v.Serie}}-{{$v.Numero}}{{if $d.ComprobanteID}} y su asiento{{end}}? Fue enviado al ambiente de pruebas.">
@@ -30,6 +34,7 @@
     {{if $d.CDR}}<a class="button" href="{{$d.CDR}}" target="_blank" rel="noopener">CDR</a>{{end}}
   </div>
 </div>
+{{if eq $d.Estado "firmado"}}<p class="flash" role="status">Firmado y aún no enviado a SUNAT: envíelo hasta el {{fecha (limiteEnvio $v.FechaEmision)}} (Facturación → Pendientes de envío).</p>{{end}}
 {{with .Data.Ordenes}}<p>Canje de {{range $i, $o := .}}{{if $i}}, {{end}}<a class="code" href="/ordenes/{{$o.ID}}">{{$o.Codigo}}</a>{{end}}{{if eq $d.Estado "borrador"}}: al emitirlo quedan canjeadas; si elimina el borrador vuelven a estar por canjear{{end}}.</p>{{end}}
 {{if $d.Descripcion}}<p class="{{if eq $d.Estado "rechazado"}}flash{{else}}muted{{end}}">{{if $d.Codigo}}SUNAT {{$d.Codigo}}: {{end}}{{$d.Descripcion}}</p>{{end}}
 {{if and $v.Numero (ne $d.Estado "borrador") (ne $d.Estado "rechazado") (.S.Puede "facturar")}}

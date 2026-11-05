@@ -40,10 +40,11 @@
     <a href="/registros/compras" {{if eq $a "reg-compras"}}aria-current="page"{{end}}>Registro de compras</a>
     <a href="/registros/ventas" {{if eq $a "reg-ventas"}}aria-current="page"{{end}}>Registro de ventas</a>
   </details>
-  {{if .S.EsPeru}}<details class="grupo" data-grupo="facturacion" {{if or (eq $a "cpe") (eq $a "ordenes") (eq $a "cpe-plantillas") (eq $a "guias") (eq $a "productos") (eq $a "fac-config")}}open{{end}}>
+  {{if .S.EsPeru}}<details class="grupo" data-grupo="facturacion" {{if or (eq $a "cpe") (eq $a "cpe-por-enviar") (eq $a "ordenes") (eq $a "cpe-plantillas") (eq $a "guias") (eq $a "productos") (eq $a "fac-config")}}open{{end}}>
     <summary>Facturación</summary>
     <a href="/cpe" {{if eq $a "cpe"}}aria-current="page"{{end}}>Comprobantes electrónicos</a>
     {{if .S.Puede "facturar"}}<a href="/cpe/nuevo">Nuevo comprobante electrónico</a>{{end}}
+    <a href="/cpe/por-enviar" {{if eq $a "cpe-por-enviar"}}aria-current="page"{{end}}>Pendientes de envío</a>
     <a href="/ordenes" {{if eq $a "ordenes"}}aria-current="page"{{end}}>Órdenes de venta</a>
     <a href="/plantillas" {{if eq $a "cpe-plantillas"}}aria-current="page"{{end}}>Plantillas de venta</a>
     <a href="/guias" {{if eq $a "guias"}}aria-current="page"{{end}}>Guías de remisión</a>

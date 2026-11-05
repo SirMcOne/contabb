@@ -113,6 +113,13 @@
     });
   });
 
+  // a day's box marks or clears that day's vouchers to send
+  document.querySelectorAll("[data-marcar-dia]").forEach(function (c) {
+    c.addEventListener("change", function () {
+      document.querySelectorAll("[data-dia='" + c.dataset.marcarDia + "']").forEach(function (x) { x.checked = c.checked; });
+    });
+  });
+
   // electronic voucher form: item rows, catalogue and live totals
   // item rows of a voucher or sales template: catalogue, add, remove, load
   function filasItems(form, calcular) {

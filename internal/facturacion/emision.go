@@ -19,6 +19,7 @@ import (
 // Voucher states.
 const (
 	Borrador      = "borrador"
+	Firmado       = "firmado"   // direct channel: numbered and signed, to be sent within SUNAT's term
 	Pendiente     = "pendiente" // received by the OSE, SUNAT has not answered yet
 	Aceptado      = "aceptado"
 	Rechazado     = "rechazado"
@@ -301,27 +302,9 @@ func (s *Service) Emitir(ctx context.Context, empresa, usuario int, id int64) (s
 	if d.Estado != Borrador {
 		return "", contab.ValidationError{"el comprobante ya fue enviado"}
 	}
-	v := d.Datos
-	if v.Numero == 0 {
-		// numbering is committed before sending, so a number is never given twice
-		err := s.pool.QueryRow(ctx, `UPDATE series SET ultimo = ultimo + 1 WHERE empresa_id=$1 AND serie=$2 AND tipo=$3 AND activo RETURNING ultimo`,
-			empresa, v.Serie, v.Tipo).Scan(&v.Numero)
-		if err != nil {
-			return "", contab.ValidationError{"la serie " + v.Serie + " no está habilitada"}
-		}
-		datos, _ := json.Marshal(v)
-		if _, err := s.pool.Exec(ctx, `UPDATE cpe SET numero=$3, datos=$4, modificado=now() WHERE id=$1 AND empresa_id=$2`, id, empresa, v.Numero, datos); err != nil {
-			return "", err
-		}
-	}
-	// the environment stays with the voucher; sending by hand cancels the schedule
-	if _, err := s.pool.Exec(ctx, `UPDATE cpe SET ambiente=$3, envio_programado=NULL, programado_por=NULL WHERE id=$1 AND empresa_id=$2`,
-		id, empresa, cfg.Ambiente); err != nil {
+	v, err := s.numerar(ctx, empresa, id, cfg, d.Datos)
+	if err != nil {
 		return "", err
-	}
-	v.EnviarCliente = v.EnviarCliente || cfg.EnviarCliente
-	if v.FormatoPDF == "" {
-		v.FormatoPDF = cfg.FormatoPDF
 	}
 	res, err := canal.Emitir(ctx, &v)
 	if err != nil {
@@ -335,6 +318,38 @@ func (s *Service) Emitir(ctx context.Context, empresa, usuario int, id int64) (s
 			return "", fmt.Errorf("no se emitió: %w", err)
 		}
 	}
+	return s.enviado(ctx, empresa, usuario, id, cfg, v, res)
+}
+
+// numerar gives a draft its number (if it has none) and records the
+// environment it goes to; issuing by hand cancels a scheduled sending.
+func (s *Service) numerar(ctx context.Context, empresa int, id int64, cfg Config, v cpe.Comprobante) (cpe.Comprobante, error) {
+	if v.Numero == 0 {
+		// numbering is committed before sending, so a number is never given twice
+		err := s.pool.QueryRow(ctx, `UPDATE series SET ultimo = ultimo + 1 WHERE empresa_id=$1 AND serie=$2 AND tipo=$3 AND activo RETURNING ultimo`,
+			empresa, v.Serie, v.Tipo).Scan(&v.Numero)
+		if err != nil {
+			return v, contab.ValidationError{"la serie " + v.Serie + " no está habilitada"}
+		}
+		datos, _ := json.Marshal(v)
+		if _, err := s.pool.Exec(ctx, `UPDATE cpe SET numero=$3, datos=$4, modificado=now() WHERE id=$1 AND empresa_id=$2`, id, empresa, v.Numero, datos); err != nil {
+			return v, err
+		}
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE cpe SET ambiente=$3, envio_programado=NULL, programado_por=NULL WHERE id=$1 AND empresa_id=$2`,
+		id, empresa, cfg.Ambiente); err != nil {
+		return v, err
+	}
+	v.EnviarCliente = v.EnviarCliente || cfg.EnviarCliente
+	if v.FormatoPDF == "" {
+		v.FormatoPDF = cfg.FormatoPDF
+	}
+	return v, nil
+}
+
+// enviado records the channel's answer to a voucher sent and, when it is
+// accepted or pending, posts its provision entry and mails the customer.
+func (s *Service) enviado(ctx context.Context, empresa, usuario int, id int64, cfg Config, v cpe.Comprobante, res Resultado) (string, error) {
 	if err := s.registrar(ctx, empresa, id, cfg.Canal, res); err != nil {
 		return "", err
 	}

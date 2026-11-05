@@ -351,3 +351,39 @@ func TestOrdenesRender(t *testing.T) {
 		t.Error("order in exchange offered for exchange")
 	}
 }
+
+func TestPorEnviarRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fecha := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
+	p := facturacion.PorEnviar{ID: 4, Tipo: cpe.Factura, Serie: "F001", Numero: 8, Fecha: fecha, ClienteDoc: "20101710913", ClienteNombre: "CLIENTE",
+		Moneda: "PEN", Total: "118.00", Descripcion: "No se envió: sin conexión"}
+	dias := []*diaPorEnviar{{Fecha: fecha, Limite: p.Limite(), Restantes: 0, Lista: []facturacion.PorEnviar{p}}}
+	v := cpe.Comprobante{Tipo: cpe.Factura, Serie: "F001", Numero: 8, FechaEmision: "2026-11-03", Moneda: "PEN"}
+	paginas := map[string]map[string]any{
+		"cpe_por_enviar": {"Dias": dias, "Total": 1, "Tipos": cpe.NombreTipo, "Plazo": facturacion.PlazoEnvio},
+		"cpe_ver":        {"D": &facturacion.Documento{ID: 4, Estado: facturacion.Firmado, Datos: v, TieneXML: true}, "Tipos": cpe.NombreTipo, "Canal": "sunat"},
+		"cpe_form":       {"ID": int64(0), "V": v, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Canal": "sunat"},
+	}
+	want := map[string][]string{
+		"cpe_por_enviar": {"F001-8", `name="cpe" value="4"`, "06/11/2026", "último día", "sin conexión"},
+		"cpe_ver":        {"/cpe/4/enviar", "envíelo hasta el 06/11/2026", "Representación impresa"},
+		"cpe_form":       {`value="firmar"`},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+		if nombre == "cpe_ver" && strings.Contains(b.String(), "/cpe/4/consultar") {
+			t.Error("cpe_ver: an unsent voucher offers to query SUNAT")
+		}
+	}
+}

@@ -233,9 +233,9 @@ func (s *Server) cpeVer(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	var ctaVentas string
+	var ctaVentas, canal string
 	if cfg, err := s.fac.Config(r.Context(), sess(r).EmpresaID); err == nil {
-		ctaVentas = cfg.CtaVentas
+		ctaVentas, canal = cfg.CtaVentas, cfg.Canal
 	}
 	guias, err := s.fac.GuiasDeCPE(r.Context(), sess(r).EmpresaID, id)
 	if err != nil {
@@ -248,7 +248,7 @@ func (s *Server) cpeVer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "cpe_ver", page{Title: "Comprobante electrónico", S: sess(r), Active: "cpe", Data: map[string]any{
-		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas, "Guias": guias, "Ordenes": ordenes}})
+		"D": d, "Tipos": cpe.NombreTipo, "CtaVentas": ctaVentas, "Guias": guias, "Ordenes": ordenes, "Canal": canal}})
 }
 
 // cpeForm shows a new voucher (optionally copying another one) or a draft.
@@ -306,8 +306,12 @@ func (s *Server) renderCPEForm(w http.ResponseWriter, r *http.Request, id int64,
 		extra = string(b)
 	}
 	plantillas, _ := s.fac.Plantillas(r.Context(), se.EmpresaID)
+	var canal string
+	if cfg, err := s.fac.Config(r.Context(), se.EmpresaID); err == nil {
+		canal = cfg.Canal
+	}
 	s.render(w, r, "cpe_form", page{Title: "Comprobante electrónico", S: se, Active: "cpe", Errors: errs, Data: map[string]any{
-		"ID": id, "V": v, "Series": series, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Extra": extra, "Plantillas": plantillas,
+		"ID": id, "V": v, "Series": series, "Tipos": cpe.NombreTipo, "TiposIGV": cpe.TiposIGV, "Extra": extra, "Plantillas": plantillas, "Canal": canal,
 	}})
 }
 
@@ -397,8 +401,8 @@ func (s *Server) cpeGuardar(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	if r.FormValue("accion") == "emitir" {
-		s.cpeAccion(w, r, id, "emitir")
+	if a := r.FormValue("accion"); a == "emitir" || a == "firmar" {
+		s.cpeAccion(w, r, id, a)
 		return
 	}
 	setFlash(w, "Borrador guardado.")
@@ -427,6 +431,15 @@ func (s *Server) cpeAccion(w http.ResponseWriter, r *http.Request, id int64, acc
 		msg, err = s.fac.Emitir(r.Context(), se.EmpresaID, se.UsuarioID, id)
 		if err == nil && msg == "" {
 			msg = "Comprobante emitido."
+		}
+	case "firmar":
+		if err = s.fac.Firmar(r.Context(), se.EmpresaID, id); err == nil {
+			msg = "Comprobante firmado: puede imprimirlo y entregarlo. Envíelo a SUNAT dentro del plazo desde Pendientes de envío."
+		}
+	case "enviar":
+		msg, err = s.fac.Enviar(r.Context(), se.EmpresaID, se.UsuarioID, id)
+		if err == nil && msg == "" {
+			msg = "Comprobante enviado."
 		}
 	case "consultar":
 		msg, err = s.fac.Consultar(r.Context(), se.EmpresaID, se.UsuarioID, id)

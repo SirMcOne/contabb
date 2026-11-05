@@ -113,6 +113,7 @@
 
   <div class="actions wide">
     <button class="primary" name="accion" value="emitir" data-confirm-click="¿Emitir el comprobante? Se enviará a SUNAT.">Guardar y emitir</button>
+    {{if eq $d.Canal "sunat"}}<button name="accion" value="firmar" data-confirm-click="¿Firmar el comprobante sin enviarlo? Queda numerado y se envía a SUNAT después, dentro del plazo.">Guardar y firmar sin enviar</button>{{end}}
     <button name="accion" value="guardar">Guardar borrador</button>
     <a href="/cpe">Cancelar</a>
   </div>

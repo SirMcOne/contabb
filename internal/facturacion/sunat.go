@@ -69,6 +69,15 @@ func (s *Service) canalSunat(c Config) (Canal, error) {
 }
 
 func (k canalSunat) Emitir(ctx context.Context, v *cpe.Comprobante) (Resultado, error) {
+	res, err := k.Firmar(ctx, v)
+	if err != nil {
+		return Resultado{}, err
+	}
+	return k.EnviarFirmado(ctx, v, res.XMLFirmado, res.Hash)
+}
+
+// Firmar builds the voucher's UBL XML and signs it, without sending it.
+func (k canalSunat) Firmar(ctx context.Context, v *cpe.Comprobante) (Resultado, error) {
 	w := *v
 	if w.Detraccion {
 		if k.cuentaDetracciones == "" {
@@ -84,6 +93,11 @@ func (k canalSunat) Emitir(ctx context.Context, v *cpe.Comprobante) (Resultado, 
 	if err != nil {
 		return Resultado{}, err
 	}
+	return Resultado{Estado: Firmado, XMLFirmado: firmado, Hash: hash}, nil
+}
+
+// EnviarFirmado sends a voucher signed before and reads SUNAT's CDR.
+func (k canalSunat) EnviarFirmado(ctx context.Context, v *cpe.Comprobante, firmado []byte, hash string) (Resultado, error) {
 	res := Resultado{XMLFirmado: firmado, Hash: hash}
 	cdr, err := k.cli.EnviarComprobante(ctx, see.Nombre(k.emisor.RUC, v), firmado)
 	var f *see.Fault
