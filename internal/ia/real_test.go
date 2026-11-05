@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"contabb/internal/ayuda"
 	"contabb/internal/db"
 )
 
@@ -64,5 +65,30 @@ func TestPreguntarReal(t *testing.T) {
 	t.Logf("SQL: %s\ncolumnas: %v\nfilas: %d, primera: %v\nresumen: %s", r.SQL, r.Columnas, len(r.Filas), r.Filas[0], r.Resumen)
 	if len(r.Filas) != 12 || r.Resumen == "" {
 		t.Errorf("want 12 months and a summary")
+	}
+}
+
+// TestAyudaReal asks the real model a question about the manuals (the
+// help assistant).
+func TestAyudaReal(t *testing.T) {
+	tok, proyecto := os.Getenv("CONTABB_IA_PRUEBA_TOKEN"), os.Getenv("CONTABB_IA_PROYECTO")
+	if tok == "" || proyecto == "" {
+		t.Skip("sin token de prueba")
+	}
+	b, err := ayuda.Cargar()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &gemini{cfg: Config{Proyecto: proyecto, Region: "global", Modelo: "gemini-3-flash-preview"},
+		http: &http.Client{Timeout: 90 * time.Second}, token: tokenFijo(tok)}
+	for _, p := range []string{"¿Cómo envío por lotes los comprobantes firmados?", "¿Cuál es la capital de Francia?"} {
+		r, err := b.Preguntar(context.Background(), g, p)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		t.Logf("%s\n%s\nfuentes: %d", p, r.Texto, len(r.Fuentes))
+		if r.Texto == "" && len(r.Fuentes) > 0 {
+			t.Errorf("%s: no answer", p)
+		}
 	}
 }

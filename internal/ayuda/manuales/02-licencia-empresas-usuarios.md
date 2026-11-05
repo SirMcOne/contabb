@@ -1,0 +1,63 @@
+# Licencia, empresas y usuarios
+
+Cómo se organiza una licencia, cómo se agregan empresas y cómo se dan accesos a cada usuario.
+
+## La licencia
+
+La **licencia** agrupa a todas las empresas de un cliente de contabb: una empresa sola, un grupo económico o la cartera de un estudio contable. Cada licencia ve únicamente sus propios datos; el aislamiento lo aplica la base de datos, fila por fila, así que ningún usuario puede ver información de otra licencia.
+
+Hay dos planes:
+
+- **MYPE**: todas las funciones contables, de facturación y de activos.
+- **Enterprise**: además, subdominio propio para ingresar y el resumen ejecutivo (CFO virtual) en las consultas con IA.
+
+## Empresas
+
+En **Licencia → Empresas** el administrador ve las empresas de la licencia. Cada empresa tiene su código (por ejemplo `0001`), razón social, RUC y país, y nace con:
+
+- subdiarios, monedas y tipos de documento en las tablas generales;
+- un plan de cuentas **básico**, **intermedio** (PCGE hasta 5 dígitos) o **completo**, que luego se puede ampliar o importar.
+
+Los datos de la empresa activa se modifican en **Empresa** (razón social y RUC).
+
+## Usuarios
+
+En **Licencia → Usuarios** el administrador crea los usuarios y cambia sus claves.
+
+Para cada usuario se indica:
+
+- **Alias**: el nombre con el que ingresa (en mayúsculas).
+- **Nombre**: el nombre completo.
+- **Clave**: al menos 8 caracteres. Al modificar un usuario, deje la clave vacía para conservar la actual.
+- **Administrador**: ve todas las empresas y puede hacerlo todo, incluso administrar usuarios.
+- **Empresas que puede ver**: solo esas aparecen en su barra superior.
+- **Acciones permitidas**: lo que puede hacer en esas empresas.
+
+### Acciones permitidas
+
+| Permiso | Qué permite |
+| --- | --- |
+| Registrar y modificar comprobantes | Asientos contables |
+| Anular comprobantes | Anular asientos y comprobantes electrónicos |
+| Corregir documentos de compras y ventas | Editar a mano el documento del registro |
+| Crear y modificar anexos | Clientes, proveedores y otros auxiliares |
+| Plan de cuentas y tablas generales | Cuentas, subdiarios, centros de costo, etiquetas |
+| Registrar el tipo de cambio | Tipo de cambio diario |
+| Cerrar y reabrir periodos | Cierre mensual |
+| Datos de la empresa | Razón social y RUC |
+| Emitir comprobantes electrónicos | Facturas, boletas, notas, guías, órdenes y plantillas de venta |
+| Configurar facturación, series y productos | Credenciales, series, cuentas de provisión |
+| Activos fijos | Registrar, calcular la depreciación y dar de baja |
+| Letras de cambio | Canjear, cobrar, pagar, descontar, renovar y devengar |
+| Alquileres | Contratos, cronogramas, garantías y adelantos |
+| Consultar con IA | Preguntas en lenguaje natural (se envían a Gemini) |
+
+Un usuario sin un permiso puede consultar la información, pero no registrarla ni modificarla.
+
+## Grupos económicos
+
+Cuando varias empresas de la licencia comparten operaciones, contabb las conecta:
+
+- **Copropiedad de inmuebles**: una unidad puede pertenecer a varias empresas por porcentajes; cada una deprecia y declara solo su parte (ver el manual de Activos fijos).
+- **Alquileres**: un contrato puede tener conceptos que factura cada empresa (ver el manual de Alquileres).
+- La matriz inmobiliaria se **consolida** para el usuario que tiene acceso a todas las copropietarias.

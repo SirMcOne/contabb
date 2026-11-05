@@ -1,0 +1,245 @@
+{{/* public home page for visitors of the main domain: a standalone document, not the app layout */}}
+{{define "content"}}{{end}}
+{{define "sitio"}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>contabb · Contabilidad, facturación electrónica y activos en un solo sistema</title>
+<meta name="description" content="Sistema contable web para empresas y grupos económicos del Perú: contabilidad PCGE bimoneda, facturación electrónica, PLE y SIRE, activos fijos, letras, alquileres e IA.">
+<link rel="stylesheet" href="/static/sitio.css">
+</head>
+<body class="sitio">
+<header class="s-nav">
+  <div class="s-wrap s-nav-in">
+    <a class="s-logo" href="/"><span class="s-logo-mark" aria-hidden="true">c</span>contabb</a>
+    <nav aria-label="Secciones">
+      <a href="#funciones">Funcionalidades</a>
+      <a href="#rubros">Rubros</a>
+      <a href="#tamanos">Empresas y grupos</a>
+      <a href="#seguridad">Seguridad</a>
+    </nav>
+    <a class="s-btn s-btn-sm" href="/login">Ingresar</a>
+  </div>
+</header>
+
+<main>
+<section class="s-hero">
+  <div class="s-wrap s-hero-in">
+    <div class="s-hero-txt">
+      <p class="s-eyebrow">Sistema contable web · hecho para la normativa peruana</p>
+      <h1>Contabilidad, facturación electrónica y activos en un solo sistema</h1>
+      <p class="s-lead">Desde el comprobante de venta hasta el PLE y el SIRE, con activos fijos, letras, alquileres y consultas con inteligencia
+        artificial. Para una empresa o para todo un grupo económico, en cualquier rubro.</p>
+      <div class="s-cta">
+        <a class="s-btn" href="/login">Ingresar al sistema</a>
+        <a class="s-btn s-btn-ghost" href="#funciones">Ver funcionalidades</a>
+      </div>
+      <ul class="s-checks">
+        <li>Sin instalar: funciona en el navegador</li>
+        <li>Varias empresas con un solo usuario</li>
+        <li>Datos aislados por licencia</li>
+      </ul>
+    </div>
+    <div class="s-hero-vis" aria-hidden="true">
+      <div class="s-mock">
+        <div class="s-mock-bar"><span></span><span></span><span></span></div>
+        <div class="s-mock-body">
+          <div class="s-mock-kpis">
+            <div><small>Ventas del mes</small><strong>S/ 248,930</strong><em class="up">+12.4 %</em></div>
+            <div><small>CPE aceptados</small><strong>1,284</strong><em class="up">100 % SUNAT</em></div>
+            <div><small>Por cobrar</small><strong>S/ 86,120</strong><em>32 letras</em></div>
+          </div>
+          <div class="s-mock-chart">
+            <i class="h4"></i><i class="h6"></i><i class="h5"></i><i class="h8"></i><i class="h7"></i><i class="h9"></i><i class="h10"></i><i class="h8"></i>
+          </div>
+          <div class="s-mock-rows">
+            <p><span class="dot ok"></span>F001-1284 · aceptado <b>S/ 3,540.00</b></p>
+            <p><span class="dot ok"></span>Asiento 05-000412 · registro de ventas <b>cuadrado</b></p>
+            <p><span class="dot warn"></span>PLE 14.1 · octubre <b>listo para enviar</b></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="s-strip">
+  <div class="s-wrap s-strip-in">
+    <p><strong>PCGE</strong> plan contable general empresarial</p>
+    <p><strong>CPE · GRE</strong> facturas, boletas, notas y guías</p>
+    <p><strong>PLE · SIRE</strong> libros electrónicos y propuesta</p>
+    <p><strong>NIIF + tributario</strong> dos libros por activo</p>
+  </div>
+</section>
+
+<section id="funciones" class="s-sec">
+  <div class="s-wrap">
+    <header class="s-head">
+      <p class="s-eyebrow">Funcionalidades</p>
+      <h2>Todo lo que el área contable necesita, conectado</h2>
+      <p>Cada operación genera su asiento: lo que se emite, se cobra o se deprecia llega solo a los libros y a los reportes.</p>
+    </header>
+    <div class="s-grid">
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg>
+        <h3>Contabilidad PCGE bimoneda</h3>
+        <p>Plan de cuentas básico, intermedio o completo, importable desde Excel. Asientos en soles y dólares con tipo de cambio de SUNAT,
+          cuentas automáticas de destino, cierre de periodos, libro diario, mayor y balance de comprobación con hoja de trabajo.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg>
+        <h3>Facturación electrónica</h3>
+        <p>Facturas, boletas y notas con todos los casos tributarios: detracción, percepción, anticipos, exportación, IVAP. Por un OSE o
+          directo a SUNAT con firma propia, envío programado o por lotes de días, plantillas, órdenes de venta y envío por correo.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        <h3>Registros, PLE y SIRE</h3>
+        <p>Registro de compras y ventas generado desde los asientos, libros electrónicos PLE, comparación con la propuesta del SIRE
+          descargada por la API de SUNAT y validación masiva de comprobantes ante SUNAT.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>
+        <h3>Activos fijos e inmuebles</h3>
+        <p>Depreciación mensual con libro NIIF y tributario, bajas y retiros parciales, diferencias NIC 12, PLE 7.1. Inmuebles por nivel y
+          unidad con áreas, alícuotas, ventas y reclasificación entre existencias, inversión y uso propio.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM8 10h8M8 14h5"/></svg>
+        <h3>Letras de cambio</h3>
+        <p>Canje de documentos por cronogramas con intereses diferidos y devengo mensual, cartera, cobranza, descuento bancario, protesto
+          y renovación, con reportes de antigüedad y letras por protestar.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2"/></svg>
+        <h3>Alquileres y copropiedad</h3>
+        <p>Contratos sobre una o varias unidades, cronograma prorrateado, garantías y adelantos, facturación de cuotas por empresa y
+          copropiedad entre empresas del grupo: cada RUC deprecia y declara solo su parte.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M6 6l12 12M18 6 6 18"/></svg>
+        <h3>Centros de costo y analítica</h3>
+        <p>Centros de costo jerárquicos con destino propio y etiquetas analíticas por dimensión (proyecto, régimen, sede…) para filtrar y
+          agrupar activos, inmuebles, letras y gastos.</p>
+      </article>
+      <article class="s-card">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 1 7 7c0 3-2 4.5-3 6v2H8v-2c-1-1.5-3-3-3-6a7 7 0 0 1 7-7zM9 21h6"/></svg>
+        <h3>Consultas con IA</h3>
+        <p>Pregunte en lenguaje natural («¿cuánto gastamos en mantenimiento este año por centro de costo?») y obtenga la tabla al
+          instante, en solo lectura. El plan Enterprise añade un resumen ejecutivo de CFO virtual.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="s-sec s-flow">
+  <div class="s-wrap">
+    <header class="s-head">
+      <p class="s-eyebrow">Un solo flujo</p>
+      <h2>Del comprobante al libro electrónico, sin volver a digitar</h2>
+    </header>
+    <ol class="s-steps">
+      <li><span>1</span><h3>Emite</h3><p>Factura, boleta o canje de una orden de venta, con plantillas reutilizables.</p></li>
+      <li><span>2</span><h3>SUNAT responde</h3><p>contabb guarda el XML, el CDR y el estado de cada comprobante.</p></li>
+      <li><span>3</span><h3>Se contabiliza</h3><p>El asiento de provisión y el registro de ventas se generan solos.</p></li>
+      <li><span>4</span><h3>Declara</h3><p>PLE listo y comparación con el SIRE antes de aceptar la propuesta.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="rubros" class="s-sec">
+  <div class="s-wrap">
+    <header class="s-head">
+      <p class="s-eyebrow">Adaptable a cualquier rubro</p>
+      <h2>El mismo sistema, configurado para su negocio</h2>
+      <p>El plan de cuentas, los subdiarios, los centros de costo y las etiquetas se ajustan a la operación; los módulos se usan según
+        lo que la empresa necesita.</p>
+    </header>
+    <div class="s-rubros">
+      <article><h3>Comercio y distribución</h3><p>Facturación masiva, catálogo de productos, guías de remisión, órdenes de venta y letras por cobrar.</p></article>
+      <article><h3>Servicios y profesionales</h3><p>Plantillas de venta para servicios recurrentes, detracciones, centros de costo por área o cliente.</p></article>
+      <article><h3>Inmobiliarias y patrimoniales</h3><p>Inmuebles por unidad, alquileres, garantías, ventas de unidades y propiedades de inversión.</p></article>
+      <article><h3>Industria y manufactura</h3><p>Activos fijos con doble libro, destino de costos a la clase 9 y reparto del gasto por centro.</p></article>
+      <article><h3>Construcción y proyectos</h3><p>Etiquetas por proyecto, centros de costo jerárquicos y seguimiento de letras con contratistas.</p></article>
+      <article><h3>Estudios contables</h3><p>Muchas empresas cliente bajo una licencia, usuarios con empresas y permisos asignados, PLE y SIRE por RUC.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="tamanos" class="s-sec s-alt">
+  <div class="s-wrap">
+    <header class="s-head">
+      <p class="s-eyebrow">Crece con usted</p>
+      <h2>De una MYPE a un grupo económico</h2>
+    </header>
+    <div class="s-planes">
+      <article>
+        <h3>Emprendedores y MYPE</h3>
+        <p class="s-plan-sub">Lo esencial, sin complicaciones</p>
+        <ul>
+          <li>Contabilidad, registros y PLE</li>
+          <li>Facturación electrónica por OSE o directa</li>
+          <li>Consulta de RUC y DNI al registrar clientes</li>
+          <li>Plan de cuentas básico listo para usar</li>
+        </ul>
+      </article>
+      <article class="s-destacado">
+        <h3>Medianas empresas</h3>
+        <p class="s-plan-sub">Control y análisis</p>
+        <ul>
+          <li>Activos fijos NIIF y tributario, NIC 12</li>
+          <li>Letras, centros de costo y etiquetas analíticas</li>
+          <li>Usuarios con permisos por empresa y acción</li>
+          <li>Consultas en lenguaje natural sobre sus datos</li>
+        </ul>
+      </article>
+      <article>
+        <h3>Grupos y corporaciones</h3>
+        <p class="s-plan-sub">Varias empresas, una sola vista</p>
+        <ul>
+          <li>Subdominio propio para la licencia</li>
+          <li>Copropiedad de inmuebles entre empresas</li>
+          <li>Alquileres facturados por cada empresa</li>
+          <li>Resumen ejecutivo con CFO virtual</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="seguridad" class="s-sec">
+  <div class="s-wrap s-seg">
+    <div>
+      <p class="s-eyebrow">Seguridad</p>
+      <h2>Sus datos, solo para usted</h2>
+      <p>Cada licencia ve únicamente sus registros: el aislamiento lo aplica la propia base de datos, fila por fila. Las credenciales de
+        SUNAT, del certificado digital y del correo se guardan cifradas, y las consultas con IA corren en solo lectura y quedan en bitácora.</p>
+    </div>
+    <ul class="s-seg-list">
+      <li><strong>Seguridad por filas</strong> en PostgreSQL para cada licencia</li>
+      <li><strong>Credenciales cifradas</strong> con clave maestra del servidor</li>
+      <li><strong>Permisos</strong> por empresa y por acción para cada usuario</li>
+      <li><strong>Conexión cifrada</strong> HTTPS de extremo a extremo</li>
+    </ul>
+  </div>
+</section>
+
+<section class="s-final">
+  <div class="s-wrap">
+    <h2>Lleve su contabilidad al siguiente nivel</h2>
+    <p>Ingrese con su licencia, o conózcanos para preparar la suya.</p>
+    <a class="s-btn s-btn-light" href="/login">Ingresar al sistema</a>
+  </div>
+</section>
+</main>
+
+<footer class="s-foot">
+  <div class="s-wrap s-foot-in">
+    <p><span class="s-logo-mark" aria-hidden="true">c</span> contabb</p>
+    <p>Sistema contable web para el Perú · © 2026</p>
+  </div>
+</footer>
+</body>
+</html>
+{{end}}

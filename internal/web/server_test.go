@@ -8,6 +8,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
+	"contabb/internal/ayuda"
 	"contabb/internal/contab"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
@@ -385,5 +386,44 @@ func TestPorEnviarRender(t *testing.T) {
 		if nombre == "cpe_ver" && strings.Contains(b.String(), "/cpe/4/consultar") {
 			t.Error("cpe_ver: an unsent voucher offers to query SUNAT")
 		}
+	}
+}
+
+func TestAyudaRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := s.ayuda.Manual("facturacion-electronica")
+	if !ok {
+		t.Fatal("manual missing")
+	}
+	fuentes := s.ayuda.Buscar("¿cómo anulo una factura?", 3)
+	paginas := map[string]map[string]any{
+		"ayuda":        {"Manuales": s.ayuda.Manuales, "Asistente": true, "Pregunta": "¿cómo anulo una factura?", "R": ayuda.Respuesta{Texto: "1. Abra el comprobante **aceptado** [1].", Fuentes: fuentes}},
+		"ayuda_manual": {"M": m, "Manuales": s.ayuda.Manuales},
+	}
+	want := map[string][]string{
+		"ayuda":        {"<strong>aceptado</strong>", fuentes[0].Enlace(), "Primeros pasos", "/ayuda/facturacion-electronica"},
+		"ayuda_manual": {"Facturación electrónica", `href="#anular-un-comprobante"`, `id="anular-un-comprobante"`, "/ayuda/primeros-pasos"},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	// the public site
+	var b strings.Builder
+	if err := s.pages["sitio"].ExecuteTemplate(&b, "sitio", nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(b.String(), "<!doctype html>") || !strings.Contains(b.String(), "/static/sitio.css") || !strings.Contains(b.String(), `href="/login"`) {
+		t.Error("public site")
 	}
 }

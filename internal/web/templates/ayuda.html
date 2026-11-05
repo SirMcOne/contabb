@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Ayuda y manuales</h1>
+<section class="regbox asistente">
+  <form method="post" action="/ayuda" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label class="wide">Pregunte sobre el uso de contabb
+      <input name="pregunta" value="{{$d.Pregunta}}" maxlength="500" required placeholder="¿Cómo anulo una factura? ¿Qué necesito para descargar la propuesta del SIRE?" autofocus></label>
+    <button class="primary">Preguntar</button>
+  </form>
+  <p class="muted">{{if $d.Asistente}}El asistente responde solo con lo que dicen estos manuales y cita las secciones que usó. No consulta sus datos contables
+    (para eso está «Consultar con IA»).{{else}}Se muestran las secciones de los manuales que coinciden con su pregunta.{{end}}</p>
+  {{with $d.Error}}<p class="flash" role="status">{{.}}</p>{{end}}
+  {{with $d.R}}
+    {{if .Texto}}<div class="respuesta">{{texto .Texto}}</div>{{end}}
+    {{if .Fuentes}}
+    <h2>{{if .Texto}}Secciones consultadas{{else}}Secciones relacionadas{{end}}</h2>
+    <ol class="fuentes">
+      {{range .Fuentes}}<li><a href="{{.Enlace}}">{{.Ruta}}</a></li>{{end}}
+    </ol>
+    {{else if $d.Pregunta}}<p class="muted">No encontramos secciones de los manuales sobre esa pregunta. Pruebe con otras palabras o revise la lista de manuales.</p>{{end}}
+  {{end}}
+</section>
+
+<h2>Manuales</h2>
+<div class="manuales">
+  {{range $d.Manuales}}<a class="manual-card" href="/ayuda/{{.Slug}}">
+    <strong>{{.Titulo}}</strong>
+    <span>{{.Resumen}}</span>
+  </a>{{end}}
+</div>
+{{end}}

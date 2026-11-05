@@ -100,6 +100,10 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
   Se activa con `CONTABB_IA_PROYECTO` (y opcionalmente `CONTABB_IA_REGION`, `CONTABB_IA_MODELO`, `CONTABB_IA_CREDENCIALES`
   con la clave de una cuenta de servicio) o con `CONTABB_IA_CLAVE` (Gemini API).
+- Sitio público en la raíz del dominio principal (en el subdominio de una licencia, la raíz lleva al ingreso) y, dentro
+  del sistema, «Ayuda y manuales»: manuales en Markdown incluidos en el ejecutable (`internal/ayuda/manuales`) y un
+  asistente RAG que busca las secciones más cercanas a la pregunta (BM25 sobre el texto en español) y hace que Gemini
+  responda solo con ellas, citándolas; sin IA configurada muestra las secciones encontradas.
 - Registro de compras y registro de ventas:
   - el documento se genera solo al grabar comprobantes de subdiarios de compras o ventas, y se puede corregir a mano;
   - exporta a Excel (CSV);

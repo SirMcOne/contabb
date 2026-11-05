@@ -9,7 +9,11 @@ import (
 )
 
 // UsarIA enables questions in natural language.
-func (s *Server) UsarIA(m ia.Modelo) { s.ia = ia.New(s.pool, m) }
+// UsarIA enables the natural-language questions and the help assistant.
+func (s *Server) UsarIA(m ia.Modelo) {
+	s.ia = ia.New(s.pool, m)
+	s.ayudaModelo = m
+}
 
 func (s *Server) iaForm(w http.ResponseWriter, r *http.Request) {
 	if s.ia == nil {

@@ -1,0 +1,13 @@
+{{define "content"}}
+{{$m := .Data.M}}
+<p class="no-print"><a href="/ayuda">← Ayuda y manuales</a></p>
+<div class="manual-layout">
+  <aside class="manual-toc no-print" aria-label="Contenido del manual">
+    <strong>Contenido</strong>
+    <ul>{{range $m.Secciones}}<li class="nivel-{{.Nivel}}"><a href="#{{.ID}}">{{.Titulo}}</a></li>{{end}}</ul>
+    <strong>Otros manuales</strong>
+    <ul>{{range .Data.Manuales}}{{if ne .Slug $m.Slug}}<li><a href="/ayuda/{{.Slug}}">{{.Titulo}}</a></li>{{end}}{{end}}</ul>
+  </aside>
+  <article class="manual">{{$m.HTML}}</article>
+</div>
+{{end}}

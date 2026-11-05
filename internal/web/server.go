@@ -21,6 +21,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
+	"contabb/internal/ayuda"
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/decolecta"
@@ -50,6 +51,9 @@ type Server struct {
 	etq   *etiquetas.Service
 	alq   *alquileres.Service
 	ia    *ia.Service // optional: questions in natural language
+
+	ayuda       *ayuda.Biblioteca // user manuals
+	ayudaModelo ayuda.Modelo      // optional: the help assistant's model
 	// cajaLista tells whether credentials can be stored (master key set).
 	cajaLista bool
 	// correoGlobal is the server's mail account (CONTABB_SMTP_*).
@@ -163,6 +167,10 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.etq = etiquetas.New(pool)
 	s.alq = alquileres.New(pool, s.svc)
 	s.prepararFacturacion()
+	var err error
+	if s.ayuda, err = ayuda.Cargar(); err != nil {
+		return nil, fmt.Errorf("manuales: %w", err)
+	}
 	names, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -190,7 +198,20 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /login", s.login)
 
 	s.handle("POST /logout", s.logout, accesoLibre)
-	s.handle("GET /{$}", s.inicio, accesoLibre)
+	// the root is the public site for visitors on the main domain, the
+	// login on a licence's subdomain and the dashboard once signed in
+	panel := s.autenticado(s.inicio, accesoLibre)
+	s.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := s.loadSession(r); err == nil {
+			panel(w, r)
+			return
+		}
+		if _, _, ok := s.licenciaDeHost(r); ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		s.sitio(w, r)
+	})
 	s.handle("POST /contexto", s.cambiarContexto, accesoLibre)
 
 	s.handle("GET /cuentas", s.cuentas, accesoLibre)
@@ -255,6 +276,9 @@ func (s *Server) routes() {
 	s.handle("GET /api/productos", s.apiProductos, accesoLibre)
 	s.handle("GET /cpe", s.cpeLista, accesoLibre)
 	s.handle("GET /cpe/nuevo", s.cpeForm, "facturar")
+	s.handle("GET /ayuda", s.ayudaIndice, accesoLibre)
+	s.handle("POST /ayuda", s.ayudaIndice, accesoLibre)
+	s.handle("GET /ayuda/{manual}", s.ayudaManual, accesoLibre)
 	s.handle("GET /ordenes", s.ordenesLista, accesoLibre)
 	s.handle("GET /ordenes/nueva", s.ordenForm, "facturar")
 	s.handle("GET /ordenes/{id}", s.ordenVer, accesoLibre)

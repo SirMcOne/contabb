@@ -22,6 +22,7 @@
     <input name="anio" type="number" min="1990" max="2100" value="{{.S.Anio}}" aria-label="Año" data-autosubmit>
   </form>
   <div class="user">
+    <a href="/ayuda" title="Manuales y asistente de ayuda">Ayuda</a>
     <span title="{{.S.Licencia}}">{{.S.Alias}}</span>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="link">Salir</button></form>
   </div>
@@ -97,6 +98,7 @@
     <a href="/empresas" {{if eq $a "empresas"}}aria-current="page"{{end}}>Empresas</a>
     <a href="/usuarios" {{if eq $a "usuarios"}}aria-current="page"{{end}}>Usuarios</a>
   </details>{{end}}
+  <a class="nav-ayuda" href="/ayuda" {{if eq $a "ayuda"}}aria-current="page"{{end}}>Ayuda y manuales</a>
 </nav>
 {{end}}
 <main {{if .S}}class="with-nav"{{end}}>

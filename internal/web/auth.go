@@ -114,7 +114,13 @@ func randomToken() string {
 // session's CSRF token. The request context carries the session's licence,
 // so the database only returns that licence's rows.
 func (s *Server) handle(pattern string, h http.HandlerFunc, acceso string) {
-	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc(pattern, s.autenticado(h, acceso))
+}
+
+// autenticado wraps a handler with the session, permission and CSRF checks
+// of handle.
+func (s *Server) autenticado(h http.HandlerFunc, acceso string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		se, err := s.loadSession(r)
 		if err != nil {
 			if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -138,14 +144,14 @@ func (s *Server) handle(pattern string, h http.HandlerFunc, acceso string) {
 		// pages that work on a company need one selected
 		if se.EmpresaID == 0 && r.URL.Path != "/" && r.URL.Path != "/contexto" && r.URL.Path != "/logout" &&
 			!strings.HasPrefix(r.URL.Path, "/tipos-cambio") && !strings.HasPrefix(r.URL.Path, "/usuarios") &&
-			!strings.HasPrefix(r.URL.Path, "/empresas") {
+			!strings.HasPrefix(r.URL.Path, "/empresas") && !strings.HasPrefix(r.URL.Path, "/ayuda") {
 			setFlash(w, "Seleccione una empresa.")
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
 		ctx := context.WithValue(db.ConLicencia(r.Context(), se.LicenciaID), ctxKey{}, se)
 		h(w, r.WithContext(ctx))
-	})
+	}
 }
 
 // licenciaDeHost resolves the licence of a corporate subdomain

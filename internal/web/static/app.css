@@ -222,3 +222,33 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h2 { margin: 0; }
 input.invalid { border-color: var(--warn); }
 .asiento-cuentas { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
+
+/* help: assistant and manuals */
+.asistente .respuesta { background: var(--flash); border-radius: 8px; padding: 12px 16px; margin: 12px 0; line-height: 1.55; }
+.asistente h2 { font-size: 1rem; margin: 12px 0 4px; }
+.fuentes { margin: 0; padding-left: 1.4em; }
+.manuales { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.manual-card { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  color: var(--text); text-decoration: none; }
+.manual-card:hover { border-color: var(--accent); }
+.manual-card span { color: var(--muted); font-size: .9em; }
+.manual-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; align-items: start; }
+.manual-toc { position: sticky; top: 16px; font-size: .9em; max-height: calc(100vh - 32px); overflow: auto; }
+.manual-toc ul { list-style: none; margin: 4px 0 16px; padding: 0; }
+.manual-toc li { margin: 4px 0; }
+.manual-toc .nivel-3 { padding-left: 12px; }
+.manual { max-width: 860px; line-height: 1.6; }
+.manual h1 { margin-top: 0; }
+.manual h2 { margin-top: 1.8em; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.manual h3 { margin-top: 1.4em; }
+.manual h2, .manual h3 { scroll-margin-top: 12px; }
+.manual table { border-collapse: collapse; margin: 12px 0; width: 100%; }
+.manual th, .manual td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+.manual th { background: var(--title-row); }
+.manual blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--warn); background: var(--row-alt); }
+.manual code { background: var(--row-alt); padding: 1px 4px; border-radius: 4px; }
+.nav-ayuda { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+@media (max-width: 900px) {
+  .manual-layout { grid-template-columns: 1fr; }
+  .manual-toc { position: static; max-height: none; }
+}
