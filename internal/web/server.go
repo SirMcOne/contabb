@@ -196,6 +196,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /login", s.loginForm)
 	s.mux.HandleFunc("POST /login", s.login)
+	s.mux.HandleFunc("POST /contacto", s.contacto)
 
 	s.handle("POST /logout", s.logout, accesoLibre)
 	// the root is the public site for visitors on the main domain, the

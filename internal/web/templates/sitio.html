@@ -19,9 +19,18 @@
       <a href="#tamanos">Empresas y grupos</a>
       <a href="#seguridad">Seguridad</a>
     </nav>
-    <a class="s-btn s-btn-sm" href="/login">Ingresar</a>
+    <div class="s-nav-acc">
+      <a class="s-btn s-btn-sm s-btn-ghost" href="#contacto" data-contacto>Solicitar demo</a>
+      <a class="s-btn s-btn-sm" href="/login">Ingresar</a>
+    </div>
   </div>
 </header>
+{{if .Enviado}}
+<div id="gracias" class="s-aviso" role="status">
+  <div class="s-wrap"><strong>¡Gracias! Recibimos su solicitud.</strong> En breve le enviaremos a su correo los datos de acceso a la versión
+    demo: la licencia, el usuario y la clave.</div>
+</div>
+{{end}}
 
 <main>
 <section class="s-hero">
@@ -32,7 +41,7 @@
       <p class="s-lead">Desde el comprobante de venta hasta el PLE y el SIRE, con activos fijos, letras, alquileres y consultas con inteligencia
         artificial. Para una empresa o para todo un grupo económico, en cualquier rubro.</p>
       <div class="s-cta">
-        <a class="s-btn" href="/login">Ingresar al sistema</a>
+        <a class="s-btn" href="#contacto" data-contacto>Solicitar una demostración</a>
         <a class="s-btn s-btn-ghost" href="#funciones">Ver funcionalidades</a>
       </div>
       <ul class="s-checks">
@@ -228,8 +237,11 @@
 <section class="s-final">
   <div class="s-wrap">
     <h2>Lleve su contabilidad al siguiente nivel</h2>
-    <p>Ingrese con su licencia, o conózcanos para preparar la suya.</p>
-    <a class="s-btn s-btn-light" href="/login">Ingresar al sistema</a>
+    <p>Pruebe la versión demo o ingrese con su licencia.</p>
+    <div class="s-cta s-cta-centro">
+      <a class="s-btn s-btn-light" href="#contacto" data-contacto>Solicitar una demostración</a>
+      <a class="s-btn s-btn-outline" href="/login">Ingresar al sistema</a>
+    </div>
   </div>
 </section>
 </main>
@@ -238,8 +250,42 @@
   <div class="s-wrap s-foot-in">
     <p><span class="s-logo-mark" aria-hidden="true">c</span> contabb</p>
     <p>Sistema contable web para el Perú · © 2026</p>
+    <p class="s-dev">Desarrollado por <a href="https://nteccorp.com" target="_blank" rel="noopener">nteccorp.com</a></p>
   </div>
 </footer>
+
+<dialog id="contacto" class="s-modal" aria-labelledby="contacto-titulo" {{if .Error}}open{{end}}>
+  <form method="post" action="/contacto" class="s-form">
+    <header>
+      <h2 id="contacto-titulo">Solicite una demostración</h2>
+      <button type="button" class="s-cerrar" data-cerrar aria-label="Cerrar">×</button>
+    </header>
+    <p class="s-form-nota">Le enviaremos a su correo los datos de acceso a la <strong>versión demo</strong> (licencia, usuario y clave) para que
+      pruebe contabb con datos de ejemplo.</p>
+    {{with .Error}}<p class="s-form-error" role="alert">{{.}}</p>{{end}}
+    <label>Nombre y apellido
+      <input name="nombre" value="{{.C.Nombre}}" required maxlength="120" autocomplete="name"></label>
+    <label>Correo electrónico
+      <input name="correo" type="email" value="{{.C.Correo}}" required maxlength="200" autocomplete="email"></label>
+    <fieldset>
+      <legend>Teléfono <small>(opcional)</small></legend>
+      <div class="s-tel">
+        <select name="pais" aria-label="País">
+          {{range .Paises}}<option value="{{.Codigo}}"{{if eq .Codigo $.C.Pais}} selected{{end}}>{{.Nombre}} ({{.Prefijo}})</option>{{end}}
+        </select>
+        <input name="telefono" type="tel" value="{{.C.Telefono}}" maxlength="20" autocomplete="tel-national" inputmode="tel" aria-label="Número de teléfono">
+      </div>
+    </fieldset>
+    <label><span>Mensaje <small>(opcional)</small></span>
+      <textarea name="mensaje" rows="3" maxlength="2000" placeholder="Cuéntenos sobre su empresa o lo que necesita">{{.C.Mensaje}}</textarea></label>
+    <label class="s-trampa" aria-hidden="true">No llenar <input name="web" tabindex="-1" autocomplete="off"></label>
+    <div class="s-form-acc">
+      <button type="button" class="s-btn s-btn-ghost" data-cerrar>Cancelar</button>
+      <button class="s-btn">Enviar solicitud</button>
+    </div>
+  </form>
+</dialog>
+<script src="/static/sitio.js"></script>
 </body>
 </html>
 {{end}}

@@ -16,6 +16,7 @@ import (
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
+	"contabb/internal/plataforma"
 )
 
 // New registers every route and parses every template; conflicting
@@ -420,10 +421,23 @@ func TestAyudaRender(t *testing.T) {
 	}
 	// the public site
 	var b strings.Builder
-	if err := s.pages["sitio"].ExecuteTemplate(&b, "sitio", nil); err != nil {
+	if err := s.pages["sitio"].ExecuteTemplate(&b, "sitio", sitioData{Paises: plataforma.Paises, C: plataforma.Contacto{Pais: "PE"}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(b.String(), "<!doctype html>") || !strings.Contains(b.String(), "/static/sitio.css") || !strings.Contains(b.String(), `href="/login"`) {
-		t.Error("public site")
+	for _, w := range []string{"/static/sitio.css", `href="/login"`, `href="https://nteccorp.com"`, `action="/contacto"`,
+		`<option value="PE" selected>Perú (&#43;51)</option>`, "versión demo"} {
+		if !strings.Contains(b.String(), w) {
+			t.Errorf("public site: missing %q", w)
+		}
+	}
+	if !strings.HasPrefix(b.String(), "<!doctype html>") || strings.Contains(b.String(), "gracias") || strings.Contains(b.String(), "role=\"alert\"") {
+		t.Error("public site: a notice without a request")
+	}
+	b.Reset()
+	if err := s.pages["sitio"].ExecuteTemplate(&b, "sitio", sitioData{Paises: plataforma.Paises, Error: "indique su nombre"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "indique su nombre") || !strings.Contains(b.String(), `aria-labelledby="contacto-titulo" open`) {
+		t.Error("public site: the rejected request is not shown")
 	}
 }
