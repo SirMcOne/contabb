@@ -104,6 +104,12 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   del sistema, «Ayuda y manuales»: manuales en Markdown incluidos en el ejecutable (`internal/ayuda/manuales`) y un
   asistente RAG que busca las secciones más cercanas a la pregunta (BM25 sobre el texto en español) y hace que Gemini
   responda solo con ellas, citándolas; sin IA configurada muestra las secciones encontradas.
+- «Solicitar una demostración» en el sitio: guarda la solicitud y, si está configurado, envía al visitante los datos de
+  la licencia demo y avisa al dueño.
+- Consola de la plataforma (`/plataforma`, solo en el dominio principal) para el dueño del sistema, con usuarios y
+  sesiones propios: licencias (datos comerciales, suspensión, administrador), pagos con la fecha hasta la que está
+  pagada cada licencia, seguimiento de las solicitudes de demo y la cuenta de correo de la plataforma (clave cifrada
+  en la base) con el texto del correo de la demo. Trabaja con el rol dueño de la base; el rol de la web no ve sus tablas.
 - Registro de compras y registro de ventas:
   - el documento se genera solo al grabar comprobantes de subdiarios de compras o ventas, y se puede corregir a mano;
   - exporta a Excel (CSV);
@@ -135,6 +141,7 @@ plan con que nace la empresa. Para agregar un país se implementa `localization.
 | `contabb licencia -codigo L -nombre "..." [-subdominio S -plan enterprise]` | Crea o modifica una licencia (código y subdominio: hasta 8 letras minúsculas o números) |
 | `contabb usuario -licencia L -alias X [-admin]` | Crea un usuario de la licencia o cambia su clave (la pide por teclado) |
 | `contabb empresa -licencia L -codigo 0001 -nombre "..." [-ruc R]` | Crea una empresa con subdiarios, monedas, tipos de documento y un plan de cuentas básico |
+| `contabb plataforma -correo C [-nombre N]` | Crea un usuario de la consola de la plataforma o cambia su clave (mínimo 12 caracteres, la pide por teclado) |
 | `contabb migrar` | Aplica el esquema de base de datos (también se hace al arrancar) |
 
 La configuración se lee de `.env` o del entorno: `CONTABB_DATABASE_URL` (rol dueño: migraciones y
@@ -155,6 +162,12 @@ el administrador de una licencia, en la VM:
 
 ```bash
 sudo bash -c 'set -a; . /etc/contabb/contabb.env; cd /opt/contabb; ./contabb usuario -licencia L -alias ADMIN -admin'
+```
+
+y, para el usuario de la consola de la plataforma:
+
+```bash
+sudo bash -c 'set -a; . /etc/contabb/contabb.env; cd /opt/contabb; ./contabb plataforma -correo su@correo.com -nombre "Su nombre"'
 ```
 
 ## Desarrollo

@@ -1,0 +1,82 @@
+{{define "content"}}
+{{$d := .Data}}{{$l := $d.L}}
+<p><a href="/plataforma/licencias">← Licencias</a></p>
+<div class="titlebar">
+  <h1>{{if $l.ID}}Licencia {{$l.Codigo}}{{else}}Nueva licencia{{end}}</h1>
+  {{if $l.ID}}<span>{{if $l.Activo}}{{template "situacion" (dict "L" $l "Hoy" $d.Hoy)}}{{else}}<span class="estado-rechazado">Suspendida</span>{{end}}
+    · {{$l.Empresas}} empresas · {{$l.Usuarios}} usuarios</span>{{end}}
+</div>
+{{if $d.Contacto}}<p class="muted">Se crea a partir de una <a href="/plataforma/contactos/{{$d.Contacto}}">solicitud de demo</a>, que quedará atendida.</p>{{end}}
+
+<form method="post" action="/plataforma/licencias" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <input type="hidden" name="id" value="{{$l.ID}}">
+  <input type="hidden" name="contacto" value="{{$d.Contacto}}">
+  <label>Código <input name="codigo" value="{{$l.Codigo}}" maxlength="8" pattern="[a-z0-9]{1,8}" required autocapitalize="none"
+    title="De 1 a 8 letras minúsculas o números"></label>
+  <label>Nombre <input name="nombre" value="{{$l.Nombre}}" maxlength="120" required></label>
+  <label>Subdominio <input name="subdominio" value="{{$l.Subdominio}}" maxlength="8" pattern="[a-z0-9]{1,8}" autocapitalize="none"
+    placeholder="opcional"></label>
+  <label>Plan <select name="plan">{{range $d.Planes}}<option {{if eq . $l.Plan}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>RUC <input name="ruc" value="{{$l.RUC}}" maxlength="15"></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $l.Activo}}checked{{end}}> Activa (sin marcar, nadie de la licencia puede ingresar)</label>
+  <label>Contacto <input name="contacto_nombre" value="{{$l.ContactoNombre}}" maxlength="120"></label>
+  <label>Correo del contacto <input name="contacto_correo" type="email" value="{{$l.ContactoCorreo}}" maxlength="200"></label>
+  <label>Teléfono del contacto <input name="contacto_telefono" value="{{$l.ContactoFono}}" maxlength="30"></label>
+  <label>Cuota <input name="cuota" value="{{amt $l.Cuota}}" inputmode="decimal" class="num"></label>
+  <label>Moneda <select name="moneda">{{range $d.Monedas}}<option {{if eq . $l.Moneda}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Periodicidad <select name="periodicidad">{{range $d.Periodicidades}}<option {{if eq . $l.Periodicidad}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Pagada hasta <input name="vence" type="date" value="{{isop $l.Vence}}"></label>
+  <label class="wide">Notas <textarea name="notas" rows="3">{{$l.Notas}}</textarea></label>
+  <div class="actions wide"><button class="primary">{{if $l.ID}}Guardar{{else}}Crear licencia{{end}}</button></div>
+</form>
+
+{{if $l.ID}}
+<h2>Usuarios</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Alias</th><th>Nombre</th><th>Acceso</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Usuarios}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code">{{.Alias}}</td><td>{{.Nombre}}</td><td>{{if .EsAdmin}}<strong>Administrador</strong>{{else}}usuario{{end}}</td>
+    <td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td>
+  </tr>{{else}}<tr><td colspan="4" class="empty">La licencia aún no tiene usuarios: cree su administrador.</td></tr>{{end}}</tbody>
+</table></div>
+<details class="regbox" {{if not $d.Usuarios}}open{{end}}>
+  <summary>Crear administrador o restablecer su clave</summary>
+  <p class="muted">El administrador crea luego las empresas y los demás usuarios desde el sistema. Si el alias ya existe, se le asigna esta clave
+    y queda como administrador.</p>
+  <form method="post" action="/plataforma/licencias/{{$l.ID}}/admin" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+    <label>Alias <input name="alias" maxlength="10" value="ADMIN" required></label>
+    <label>Nombre <input name="nombre" maxlength="60"></label>
+    <label>Clave <input name="clave" type="password" minlength="8" autocomplete="new-password" required></label>
+    <button>Guardar administrador</button>
+  </form>
+</details>
+
+<h2 id="pagos">Pagos</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Periodo</th><th class="num">Importe</th><th>Medio</th><th>Referencia</th><th>Registró</th><th></th></tr></thead>
+  <tbody>{{range $d.Pagos}}<tr>
+    <td>{{fecha .Fecha}}</td><td>{{fecha .Desde}} – {{fecha .Hasta}}</td><td class="num">{{.Moneda}} {{amt0 .Importe}}</td>
+    <td>{{.Medio}}</td><td>{{.Referencia}}{{with .Notas}}<br><small class="muted">{{.}}</small>{{end}}</td><td>{{.Usuario}}</td>
+    <td><form method="post" action="/plataforma/pagos/{{.ID}}/eliminar" data-confirm="¿Eliminar este pago?">
+      <input type="hidden" name="csrf" value="{{$.P.CSRF}}"><button class="link danger">Eliminar</button></form></td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">Sin pagos registrados.</td></tr>{{end}}</tbody>
+</table></div>
+{{$p := $d.Pago}}
+<form method="post" action="/plataforma/licencias/{{$l.ID}}/pagos" class="form-grid regbox">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <strong class="wide">Registrar un pago</strong>
+  <label>Fecha del pago <input name="fecha" type="date" value="{{iso $p.Fecha}}" required></label>
+  <label>Desde <input name="desde" type="date" value="{{iso $p.Desde}}" required></label>
+  <label>Hasta <input name="hasta" type="date" value="{{iso $p.Hasta}}" required></label>
+  <label>Importe <input name="importe" value="{{amt $p.Importe}}" inputmode="decimal" class="num" required></label>
+  <label>Moneda <select name="moneda">{{range $d.Monedas}}<option {{if eq . $p.Moneda}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Medio <input name="medio" maxlength="60" placeholder="transferencia, Yape, depósito…"></label>
+  <label>Referencia <input name="referencia" maxlength="80" placeholder="n.° de operación"></label>
+  <label class="wide">Notas <input name="notas" maxlength="300"></label>
+  <p class="muted wide">Al registrarlo, la licencia queda pagada al menos hasta la fecha «Hasta».</p>
+  <div class="actions wide"><button class="primary">Registrar pago</button></div>
+</form>
+{{end}}
+{{end}}

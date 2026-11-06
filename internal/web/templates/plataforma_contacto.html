@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}
+<p><a href="/plataforma/contactos">← Solicitudes de demo</a></p>
+<div class="titlebar"><h1>{{$c.Nombre}}</h1>{{template "estado_contacto" $c.Estado}}</div>
+<dl class="facts">
+  <div><dt>Correo</dt><dd><a href="mailto:{{$c.Correo}}">{{$c.Correo}}</a></dd></div>
+  <div><dt>Teléfono</dt><dd>{{if $c.Telefono}}{{$c.Telefono}}{{else}}<span class="muted">no indicó</span>{{end}}</dd></div>
+  <div><dt>Recibida</dt><dd>{{fecha $c.Creado}} {{$c.Creado.Format "15:04"}}</dd></div>
+  <div><dt>Datos de la demo</dt><dd>{{if $c.DemoEnviado}}<span class="estado-aceptado">enviados el {{fechap $c.DemoEnviado}}</span>{{else if $c.DemoError}}<span class="estado-rechazado">no se enviaron</span>{{else}}<span class="muted">no enviados</span>{{end}}</dd></div>
+  {{with $c.DemoError}}<div class="wide"><dt>Error del envío</dt><dd>{{.}}</dd></div>{{end}}
+  <div class="wide"><dt>Mensaje</dt><dd>{{if $c.Mensaje}}{{texto $c.Mensaje}}{{else}}<span class="muted">sin mensaje</span>{{end}}</dd></div>
+  {{if $c.LicenciaID}}<div class="wide"><dt>Licencia</dt><dd><a href="/plataforma/licencias/{{$c.LicenciaID}}">{{$c.Licencia}}</a></dd></div>{{end}}
+</dl>
+
+<div class="actions">
+  {{if $d.PuedeDemo}}<form method="post" action="/plataforma/contactos/{{$c.ID}}/demo" {{if $c.DemoEnviado}}data-confirm="Ya se le enviaron los datos. ¿Enviarlos otra vez?"{{end}}>
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}"><button>{{if $c.DemoEnviado}}Reenviar{{else}}Enviar{{end}} datos de la demo</button></form>
+  {{else}}<span class="muted">Para enviar los datos de la demo, <a href="/plataforma/correo">configure el correo y la demo</a>.</span>{{end}}
+  {{if not $c.LicenciaID}}<a class="button" href="/plataforma/licencias/nueva?contacto={{$c.ID}}">Crear licencia para este cliente</a>{{end}}
+</div>
+
+<h2>Seguimiento</h2>
+<form method="post" action="/plataforma/contactos/{{$c.ID}}" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <label>Estado <select name="estado">{{range $d.Estados}}<option value="{{.}}" {{if eq . $c.Estado}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label class="wide">Notas <textarea name="notas" rows="5" placeholder="Llamadas, acuerdos, próximos pasos…">{{$c.Notas}}</textarea></label>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{end}}

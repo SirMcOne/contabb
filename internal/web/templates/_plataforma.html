@@ -1,0 +1,3 @@
+{{/* payment state of a licence */}}
+{{define "situacion"}}{{$s := .L.Situacion .Hoy}}{{if eq $s "vencida"}}<span class="estado-rechazado">Vencida</span>{{else if eq $s "por-vencer"}}<span class="estado-prueba">Por vencer</span>{{else if eq $s "al-dia"}}<span class="estado-aceptado">Al día</span>{{else}}<span class="muted">Sin fecha</span>{{end}}{{end}}
+{{define "estado_contacto"}}{{if eq . "nuevo"}}<span class="estado-prueba">Nuevo</span>{{else if eq . "atendido"}}<span class="estado-aceptado">Atendido</span>{{else}}<span class="muted">Descartado</span>{{end}}{{end}}

@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Resumen de la plataforma</h1>
+{{if not $d.Correo}}<p class="flash">Aún no hay una cuenta de correo: las solicitudes de demo se guardan, pero no se envía nada.
+  <a href="/plataforma/correo">Configurar el correo</a></p>{{end}}
+<div class="cards">
+  <a class="card" href="/plataforma/licencias"><span class="num">{{$d.R.Activas}}</span><span>licencias activas</span></a>
+  <a class="card" href="/plataforma/licencias"><span class="num">{{$d.R.Vencidas}}</span><span>vencidas</span></a>
+  <a class="card" href="/plataforma/licencias"><span class="num">{{$d.R.PorVencer}}</span><span>vencen en los próximos 7 días</span></a>
+  <a class="card" href="/plataforma/contactos?estado=nuevo"><span class="num">{{$d.R.ContactosNuevos}}</span><span>solicitudes de demo nuevas</span></a>
+  <a class="card" href="/plataforma/pagos"><span class="num small">{{range $i, $m := $d.R.CobradoMes}}{{if $i}} · {{end}}{{$m.Moneda}} {{amt0 $m.Importe}}{{else}}—{{end}}</span><span>cobrado este mes</span></a>
+</div>
+
+<h2>Licencias que requieren atención</h2>
+{{if $d.Atencion}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Licencia</th><th>Nombre</th><th>Contacto</th><th>Vence</th><th>Situación</th><th class="num">Cuota</th></tr></thead>
+  <tbody>{{range $d.Atencion}}<tr>
+    <td class="code"><a href="/plataforma/licencias/{{.ID}}">{{.Codigo}}</a></td><td>{{.Nombre}}</td>
+    <td>{{.ContactoNombre}}{{with .ContactoCorreo}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}</td>
+    <td>{{fechap .Vence}}</td><td>{{template "situacion" (dict "L" . "Hoy" $d.Hoy)}}</td><td class="num">{{.Moneda}} {{amt .Cuota}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">Ninguna licencia activa está vencida ni por vencer.</p>{{end}}
+
+<h2>Solicitudes de demo nuevas</h2>
+{{if $d.Nuevos}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Demo</th></tr></thead>
+  <tbody>{{range $d.Nuevos}}<tr>
+    <td>{{fecha .Creado}}</td><td><a href="/plataforma/contactos/{{.ID}}">{{.Nombre}}</a></td><td>{{.Correo}}</td><td>{{.Telefono}}</td>
+    <td>{{if .DemoEnviado}}<span class="estado-aceptado">enviada</span>{{else if .DemoError}}<span class="estado-rechazado">falló</span>{{else}}<span class="muted">no enviada</span>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">No hay solicitudes nuevas.</p>{{end}}
+{{end}}

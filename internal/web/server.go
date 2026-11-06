@@ -31,6 +31,7 @@ import (
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
+	"contabb/internal/plataforma"
 )
 
 //go:embed templates/*.html
@@ -51,6 +52,8 @@ type Server struct {
 	etq   *etiquetas.Service
 	alq   *alquileres.Service
 	ia    *ia.Service // optional: questions in natural language
+
+	pla *plataforma.Service // the owner's console and the demo requests
 
 	ayuda       *ayuda.Biblioteca // user manuals
 	ayudaModelo ayuda.Modelo      // optional: the help assistant's model
@@ -91,6 +94,19 @@ var funcs = template.FuncMap{
 	"prec0": func(p money.Precise) string { return p.Display() },
 	"rate":  func(r money.Rate) string { return r.Display() },
 	"fecha": func(t time.Time) string { return fmtDate(t) },
+	// fechap and isop take an optional date
+	"fechap": func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return fmtDate(*t)
+	},
+	"isop": func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.Format("2006-01-02")
+	},
 	"iso": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -110,6 +126,16 @@ var funcs = template.FuncMap{
 	// catalogo names a code of a SUNAT catalogue
 	"catalogo": func(cat []gre.Opcion, codigo string) string { return gre.Nombre(cat, codigo) },
 	"add":      func(a, b int) int { return a + b },
+	// dict builds the data of a sub-template from key, value pairs
+	"dict": func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			if k, ok := kv[i].(string); ok {
+				m[k] = kv[i+1]
+			}
+		}
+		return m
+	},
 	// limiteEnvio is the last day to send a voucher issued on a YYYY-MM-DD date
 	"limiteEnvio": func(fecha string) time.Time {
 		t, _ := time.Parse("2006-01-02", fecha)
@@ -166,6 +192,8 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.let = letras.New(pool, s.svc)
 	s.etq = etiquetas.New(pool)
 	s.alq = alquileres.New(pool, s.svc)
+	// the server installs the owner's connection with UsarPlataforma
+	s.pla = plataforma.New(pool, nil)
 	s.prepararFacturacion()
 	var err error
 	if s.ayuda, err = ayuda.Cargar(); err != nil {
@@ -197,6 +225,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /login", s.loginForm)
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("POST /contacto", s.contacto)
+	s.rutasPlataforma()
 
 	s.handle("POST /logout", s.logout, accesoLibre)
 	// the root is the public site for visitors on the main domain, the
@@ -398,6 +427,7 @@ func securityHeaders(h http.Handler) http.Handler {
 type page struct {
 	Title    string
 	S        *session
+	P        *plataforma.Sesion // signed in to the platform console
 	Flash    string
 	Errors   []string
 	Data     any
@@ -422,9 +452,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.IA = s.ia != nil
 	if p.S != nil {
 		p.Empresas, _ = s.empresas(r.Context(), p.S)
-		if p.Flash == "" {
-			p.Flash = popFlash(w, r)
-		}
+	}
+	if (p.S != nil || p.P != nil) && p.Flash == "" {
+		p.Flash = popFlash(w, r)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if len(p.Errors) > 0 {

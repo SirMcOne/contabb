@@ -1,22 +1,31 @@
-// Package plataforma holds what belongs to the platform rather than to a
-// licence: the demo requests left on the public site.
 package plataforma
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/mail"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Contacto is a demo request from the public site.
 type Contacto struct {
+	ID                                          int
 	Nombre, Correo, Pais, Telefono, Mensaje, IP string
+	Estado, Notas                               string
+	LicenciaID                                  *int
+	Licencia                                    string // code of the licence it became
+	DemoEnviado                                 *time.Time
+	DemoError                                   string
+	Creado                                      time.Time
 }
+
+// Estados of a request, in the order they are offered.
+var EstadosContacto = []string{"nuevo", "atendido", "descartado"}
 
 // Pais is a country offered for the phone number.
 type Pais struct{ Codigo, Nombre, Prefijo string }
@@ -83,12 +92,57 @@ func (c *Contacto) Normalizar() error {
 	return nil
 }
 
-// RegistrarContacto validates and saves a demo request.
-func RegistrarContacto(ctx context.Context, pool *pgxpool.Pool, c Contacto) error {
+// RegistrarContacto validates and saves a demo request and returns its id.
+func (s *Service) RegistrarContacto(ctx context.Context, c Contacto) (int, error) {
 	if err := c.Normalizar(); err != nil {
-		return err
+		return 0, err
 	}
-	_, err := pool.Exec(ctx, `INSERT INTO contactos (nombre, correo, pais, telefono, mensaje, ip) VALUES ($1, $2, $3, $4, $5, $6)`,
-		c.Nombre, c.Correo, c.Pais, c.Telefono, c.Mensaje, c.IP)
+	var id int
+	err := s.pool.QueryRow(ctx, `INSERT INTO contactos (nombre, correo, pais, telefono, mensaje, ip) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		c.Nombre, c.Correo, c.Pais, c.Telefono, c.Mensaje, c.IP).Scan(&id)
+	return id, err
+}
+
+const contactoCols = `c.id, c.nombre, c.correo, c.pais, c.telefono, c.mensaje, c.ip, c.estado, c.notas, c.licencia_id,
+	COALESCE(l.codigo, ''), c.demo_enviado, c.demo_error, c.creado FROM contactos c LEFT JOIN licencias l ON l.id = c.licencia_id`
+
+func scanContacto(row interface{ Scan(...any) error }) (Contacto, error) {
+	var c Contacto
+	err := row.Scan(&c.ID, &c.Nombre, &c.Correo, &c.Pais, &c.Telefono, &c.Mensaje, &c.IP, &c.Estado, &c.Notas, &c.LicenciaID,
+		&c.Licencia, &c.DemoEnviado, &c.DemoError, &c.Creado)
+	return c, err
+}
+
+// Contactos lists the requests, newest first; estado "" lists them all.
+func (s *Service) Contactos(ctx context.Context, estado string) ([]Contacto, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+contactoCols+` WHERE $1 = '' OR c.estado = $1 ORDER BY c.creado DESC LIMIT 500`, estado)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Contacto
+	for rows.Next() {
+		c, err := scanContacto(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) Contacto(ctx context.Context, id int) (Contacto, error) {
+	return scanContacto(s.pool.QueryRow(ctx, `SELECT `+contactoCols+` WHERE c.id = $1`, id))
+}
+
+// SeguirContacto changes a request's state and notes.
+func (s *Service) SeguirContacto(ctx context.Context, id int, estado, notas string) error {
+	if !slices.Contains(EstadosContacto, estado) {
+		return fmt.Errorf("estado inválido: %q", estado)
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE contactos SET estado = $2, notas = $3 WHERE id = $1`, id, estado, strings.TrimSpace(notas))
+	if err == nil && tag.RowsAffected() == 0 {
+		err = errors.New("la solicitud no existe")
+	}
 	return err
 }

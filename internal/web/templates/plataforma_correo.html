@@ -1,0 +1,47 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}
+<h1>Correo de la plataforma y demo</h1>
+{{if not $d.Caja}}<p class="flash">El servidor no tiene CONTABB_CLAVE_MAESTRA: no se pueden guardar las claves.</p>{{end}}
+<form method="post" action="/plataforma/correo" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <fieldset class="wide form-grid">
+    <legend>Cuenta de correo que envía</legend>
+    <p class="muted wide">Desde esta cuenta salen los datos de la demo y los avisos. La clave se guarda cifrada en la base de datos, no en el
+      código. Con Gmail o Google Workspace use smtp.gmail.com, puerto 465 y una contraseña de aplicación.</p>
+    <label>Servidor SMTP <input name="smtp_servidor" value="{{$c.SMTPServidor}}" placeholder="smtp.gmail.com" autocapitalize="none"></label>
+    <label>Puerto <input name="smtp_puerto" type="number" min="1" max="65535" value="{{$c.SMTPPuerto}}"></label>
+    <label>Usuario <input name="smtp_usuario" value="{{$c.SMTPUsuario}}" autocomplete="off" autocapitalize="none"></label>
+    <label>Clave <input name="smtp_clave" type="password" autocomplete="new-password"
+      placeholder="{{if $c.TieneSMTPClave}}guardada · vacío = no cambiar{{end}}"></label>
+    <label>Remitente <input name="smtp_remitente" type="email" value="{{$c.SMTPRemitente}}" placeholder="ventas@nteccorp.com"></label>
+    <label>Nombre del remitente <input name="smtp_nombre" value="{{$c.SMTPNombre}}"></label>
+    <label class="wide">Avisarme de cada solicitud en <input name="aviso_correo" type="email" value="{{$c.AvisoCorreo}}"
+      placeholder="su correo; vacío = sin aviso"></label>
+  </fieldset>
+
+  <fieldset class="wide form-grid">
+    <legend>Correo con los datos de la demo</legend>
+    <label class="check wide"><input type="checkbox" name="demo_activo" {{if $c.DemoActivo}}checked{{end}}> Enviar los datos automáticamente
+      a cada persona que solicite una demostración</label>
+    <label>Licencia de la demo <input name="demo_licencia" value="{{$c.DemoLicencia}}" maxlength="8" autocapitalize="none"></label>
+    <label>Usuario de la demo <input name="demo_usuario" value="{{$c.DemoUsuario}}" maxlength="10"></label>
+    <label>Clave de la demo <input name="demo_clave" type="password" autocomplete="new-password"
+      placeholder="{{if $c.TieneDemoClave}}guardada · vacío = no cambiar{{end}}"></label>
+    <label>Dirección de ingreso <input name="demo_url" value="{{$c.DemoURL}}"></label>
+    <p class="muted wide">La clave que escriba aquí se asigna también al usuario de la demo, así el correo y el ingreso siempre coinciden. El
+      usuario debe existir en la licencia y no ser su administrador. Use una licencia solo para la demo: todos los visitantes la comparten
+      y ven lo que hay en ella.</p>
+    <label class="wide">Asunto <input name="demo_asunto" value="{{$c.DemoAsunto}}" maxlength="150"></label>
+    <label class="wide">Mensaje <textarea name="demo_mensaje" rows="14">{{$c.DemoMensaje}}</textarea></label>
+    <p class="muted wide">Se reemplazan {nombre}, {url}, {licencia}, {usuario} y {clave}.</p>
+  </fieldset>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{if $c.SMTPServidor}}
+<form method="post" action="/plataforma/correo/prueba" class="actions">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <button>Enviar un correo de prueba</button>
+  <span class="muted">a {{if $c.AvisoCorreo}}{{$c.AvisoCorreo}}{{else}}{{$c.SMTPRemitente}}{{end}}</span>
+</form>
+{{end}}
+{{end}}

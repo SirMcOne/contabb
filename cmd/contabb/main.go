@@ -3,6 +3,7 @@
 //	contabb migrar                   aplica el esquema de base de datos
 //	contabb licencia -codigo L -nombre "..." [-subdominio S -plan enterprise]   crea o modifica una licencia
 //	contabb usuario -licencia L -alias X [-admin]   crea o resetea un usuario (pide la clave por stdin)
+//	contabb plataforma -correo C [-nombre N]   crea o resetea un usuario de la consola (pide la clave por stdin)
 //	contabb empresa -licencia L -codigo 0001 -nombre "..." [-ruc R]   crea una empresa con tablas y plan básicos
 //	contabb servir                   inicia el servidor web
 package main
@@ -28,6 +29,7 @@ import (
 	"contabb/internal/ia"
 	_ "contabb/internal/localization/pe" // registers Peru
 	"contabb/internal/password"
+	"contabb/internal/plataforma"
 	"contabb/internal/secreto"
 	"contabb/internal/web"
 )
@@ -107,6 +109,17 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Println("Usuario guardado.")
+	case "plataforma":
+		fs := flag.NewFlagSet("plataforma", flag.ExitOnError)
+		correo := fs.String("correo", "", "correo con el que ingresa a la consola")
+		nombre := fs.String("nombre", "", "nombre")
+		fs.Parse(os.Args[2:])
+		fmt.Fprint(os.Stderr, "Clave (mínimo 12 caracteres): ")
+		pw, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err := plataforma.New(pool, nil).GuardarUsuario(ctx, *correo, *nombre, strings.TrimRight(pw, "\r\n")); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Usuario de la consola guardado. Ingrese en /plataforma.")
 	case "empresa":
 		fs := flag.NewFlagSet("empresa", flag.ExitOnError)
 		lic := fs.String("licencia", "", "código de la licencia")
@@ -150,6 +163,8 @@ func main() {
 			log.Print("sin CONTABB_CLAVE_MAESTRA: no se podrán guardar credenciales de facturación")
 		}
 		srv.UsarClaveMaestra(caja)
+		// the platform console writes licences: it needs the owner's role
+		srv.UsarPlataforma(plataforma.New(pool, caja))
 		if cfg.SMTPServidor != "" {
 			puerto, _ := strconv.Atoi(cfg.SMTPPuerto)
 			srv.UsarCorreo(correo.Config{Servidor: cfg.SMTPServidor, Puerto: puerto, Usuario: cfg.SMTPUsuario,
@@ -182,6 +197,6 @@ func conLicencia(ctx context.Context, pool *pgxpool.Pool, codigo string) context
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "uso: contabb migrar | licencia -codigo L -nombre N | usuario -licencia L -alias X [-admin] | empresa -licencia L -codigo C -nombre N | servir")
+	fmt.Fprintln(os.Stderr, "uso: contabb migrar | licencia -codigo L -nombre N | usuario -licencia L -alias X [-admin] | empresa -licencia L -codigo C -nombre N | plataforma -correo C | servir")
 	os.Exit(2)
 }

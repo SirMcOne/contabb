@@ -1,0 +1,11 @@
+{{define "content"}}
+<section class="login">
+  <h1>contabb</h1>
+  <p class="muted">Consola de la plataforma</p>
+  <form method="post" action="/plataforma/ingreso" class="stack">
+    <label>Correo <input name="correo" type="email" value="{{.Data.Correo}}" autocomplete="username" required autofocus></label>
+    <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Ingresar</button>
+  </form>
+</section>
+{{end}}

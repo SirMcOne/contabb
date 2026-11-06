@@ -101,7 +101,24 @@
   <a class="nav-ayuda" href="/ayuda" {{if eq $a "ayuda"}}aria-current="page"{{end}}>Ayuda y manuales</a>
 </nav>
 {{end}}
-<main {{if .S}}class="with-nav"{{end}}>
+{{if .P}}
+<header class="top">
+  <a class="brand" href="/plataforma">contabb · plataforma</a>
+  <div class="user">
+    <span>{{.P.Nombre}}</span>
+    <form method="post" action="/plataforma/salir"><input type="hidden" name="csrf" value="{{.P.CSRF}}"><button class="link">Salir</button></form>
+  </div>
+</header>
+<nav class="side" aria-label="Consola de la plataforma">
+  {{$a := .Active}}
+  <a href="/plataforma" {{if eq $a "inicio"}}aria-current="page"{{end}}>Resumen</a>
+  <a href="/plataforma/licencias" {{if eq $a "licencias"}}aria-current="page"{{end}}>Licencias</a>
+  <a href="/plataforma/pagos" {{if eq $a "pagos"}}aria-current="page"{{end}}>Pagos</a>
+  <a href="/plataforma/contactos" {{if eq $a "contactos"}}aria-current="page"{{end}}>Solicitudes de demo</a>
+  <a href="/plataforma/correo" {{if eq $a "correo"}}aria-current="page"{{end}}>Correo y demo</a>
+</nav>
+{{end}}
+<main {{if or .S .P}}class="with-nav"{{end}}>
   {{if .Flash}}<p class="flash" role="status">{{.Flash}}</p>{{end}}
   {{if .Errors}}<div class="errors" role="alert"><strong>Revise lo siguiente:</strong><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
   {{template "content" .}}

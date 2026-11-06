@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>Pagos de las licencias</h1>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Licencia</th><th>Periodo</th><th class="num">Importe</th><th>Medio</th><th>Referencia</th><th>Registró</th></tr></thead>
+  <tbody>{{range .Data.Lista}}<tr>
+    <td>{{fecha .Fecha}}</td><td class="code"><a href="/plataforma/licencias/{{.LicenciaID}}#pagos">{{.Licencia}}</a></td>
+    <td>{{fecha .Desde}} – {{fecha .Hasta}}</td><td class="num">{{.Moneda}} {{amt0 .Importe}}</td><td>{{.Medio}}</td>
+    <td>{{.Referencia}}</td><td>{{.Usuario}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">Aún no hay pagos. Se registran desde cada licencia.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}

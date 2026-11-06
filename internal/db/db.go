@@ -140,7 +140,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 
 // GrantApp gives AppRole access to the tables, when the role exists. It
 // runs after Migrate so new tables are covered too; licencias stays
-// read-only for the web server.
+// read-only for the web server and the platform tables are out of its reach.
 func GrantApp(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `DO $$
 	BEGIN
@@ -148,6 +148,8 @@ func GrantApp(ctx context.Context, pool *pgxpool.Pool) error {
 			GRANT USAGE ON SCHEMA public TO `+AppRole+`;
 			GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO `+AppRole+`;
 			REVOKE INSERT, UPDATE, DELETE ON licencias, schema_migrations, ubigeos FROM `+AppRole+`;
+			-- the platform console works through the owner's connection
+			REVOKE ALL ON contactos, licencia_pagos, plataforma_usuarios, plataforma_sesiones, plataforma_config FROM `+AppRole+`;
 			GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO `+AppRole+`;
 		END IF;
 	END $$`)

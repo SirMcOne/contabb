@@ -116,10 +116,13 @@ func (s *Server) contacto(w http.ResponseWriter, r *http.Request) {
 		s.renderSitio(w, http.StatusTooManyRequests, sitioData{C: c, Error: "Recibimos varias solicitudes desde su conexión; inténtelo más tarde."})
 		return
 	}
-	if err := plataforma.RegistrarContacto(r.Context(), s.pool, c); err != nil {
+	id, err := s.pla.RegistrarContacto(r.Context(), c)
+	if err != nil {
 		log.Printf("contacto: %v", err)
 		s.renderSitio(w, http.StatusInternalServerError, sitioData{C: c, Error: "No pudimos registrar su solicitud; inténtelo nuevamente."})
 		return
 	}
+	// the demo data and the owner's notice go out in the background
+	go s.pla.Atender(id)
 	http.Redirect(w, r, "/?contacto=ok#gracias", http.StatusSeeOther)
 }

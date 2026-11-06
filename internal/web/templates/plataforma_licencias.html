@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar"><h1>Licencias</h1><a class="primary button" href="/plataforma/licencias/nueva">Nueva licencia</a></div>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Código</th><th>Nombre</th><th>Plan</th><th>Contacto</th><th class="num">Empresas</th><th class="num">Usuarios</th>
+    <th class="num">Cuota</th><th>Vence</th><th>Situación</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code"><a href="/plataforma/licencias/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.Nombre}}{{with .Subdominio}}<br><small class="muted">{{.}}.{{$d.Dominio}}</small>{{end}}</td>
+    <td>{{.Plan}}</td>
+    <td>{{.ContactoNombre}}{{with .ContactoCorreo}}<br><small><a href="mailto:{{.}}">{{.}}</a></small>{{end}}</td>
+    <td class="num">{{.Empresas}}</td><td class="num">{{.Usuarios}}</td>
+    <td class="num">{{if .Cuota}}{{.Moneda}} {{amt .Cuota}}<br><small class="muted">{{.Periodicidad}}</small>{{end}}</td>
+    <td>{{fechap .Vence}}</td>
+    <td>{{if .Activo}}{{template "situacion" (dict "L" . "Hoy" $d.Hoy)}}{{else}}<span class="estado-rechazado">Suspendida</span>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="9" class="empty">No hay licencias.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
