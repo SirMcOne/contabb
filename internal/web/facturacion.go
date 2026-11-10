@@ -18,6 +18,7 @@ import (
 	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/see"
+	"contabb/internal/planilla"
 	"contabb/internal/secreto"
 
 	"rsc.io/qr"
@@ -26,6 +27,7 @@ import (
 // UsarClaveMaestra enables storing invoicing credentials.
 func (s *Server) UsarClaveMaestra(caja *secreto.Caja) {
 	s.fac = facturacion.New(s.pool, s.svc, caja)
+	s.pln = planilla.New(s.pool, caja)
 	s.cajaLista = caja != nil
 	s.prepararFacturacion()
 }

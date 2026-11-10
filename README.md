@@ -95,6 +95,22 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   electrónico por contrato (factura o boleta según el documento del inquilino, con los días del mes parcial), en borrador
   o emitido de inmediato; si se anula o se rechaza, sus cuotas vuelven a quedar por facturar. El cálculo de depreciación
   avisa (sin bloquear) cuando una copropietaria deprecia su cuota de una unidad sin participar en un contrato vigente.
+- Trabajadores (Perú, primera fase de planillas): ficha de cada trabajador con los datos que pide el T-Registro
+  (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
+  remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
+  tablas paramétricas de SUNAT y la legislación vigente (no menos de la RMV en jornada completa, SIS solo en
+  microempresa, CUSPP en el SPP). Las cuentas de sueldo y CTS se guardan cifradas. Cada trabajador tiene su anexo de
+  tipo T para la 41. Los cambios de tipo de trabajador, salud, pensión o SCTR abren periodos con fecha; el cese cierra
+  los periodos con su motivo (tabla 17) y se puede anular mientras no se informe. Derechohabientes con el documento que
+  acredita el vínculo. Archivos de carga masiva del T-Registro (RP_RUC.ide, .tra, .per, .est, .cta y RD_..._ALTA/BAJA)
+  con solo las novedades por informar, que se marcan como informadas cuando SUNAT las acepta. Configuración por
+  empresa: régimen laboral, establecimiento, subdiario y mapa de cuentas del PCGE (62, 40 y 41). Permisos
+  `planilla_ver` (ver remuneraciones) y `planilla`.
+- Legislación laboral común a todas las empresas del país: tablas paramétricas de la Planilla Electrónica de SUNAT,
+  valores con fecha de vigencia (UIT, RMV, EsSalud, ONP, asignación familiar, sobretiempo, bonificación extraordinaria,
+  deducciones de quinta), tasas de las AFP por mes de devengue con la remuneración máxima asegurable, regímenes con sus
+  beneficios (gratificación, CTS, vacaciones, asignación familiar, indemnización, utilidades), tramos de quinta categoría
+  y feriados. Se consulta en «Legislación laboral» y solo se modifica desde la consola de la plataforma.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -109,7 +125,7 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
 - Consola de la plataforma (`/plataforma`, solo en el dominio principal) para el dueño del sistema, con usuarios y
   sesiones propios: licencias (datos comerciales, suspensión, administrador), pagos con la fecha hasta la que está
   pagada cada licencia, seguimiento de las solicitudes de demo y la cuenta de correo de la plataforma (clave cifrada
-  en la base) con el texto del correo de la demo. Trabaja con el rol dueño de la base; el rol de la web no ve sus tablas.
+  en la base) con el texto del correo de la demo, y la legislación laboral. Trabaja con el rol dueño de la base; el rol de la web no ve sus tablas.
 - Registro de compras y registro de ventas:
   - el documento se genera solo al grabar comprobantes de subdiarios de compras o ventas, y se puede corregir a mano;
   - exporta a Excel (CSV);
@@ -188,11 +204,13 @@ internal/localization/pe/cpe/        comprobantes electrónicos: modelo y cálcu
 internal/localization/pe/gre/        guías de remisión remitente: modelo y validación
 internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
 internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
+internal/localization/pe/tregistro.go archivos de carga masiva del T-Registro (Anexo 3 de la Planilla Electrónica)
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras
 internal/alquileres/         contratos de alquiler multiempresa, cronograma, garantías y adelantos, estado comercial
+internal/planilla/           trabajadores, derechohabientes, periodos del T-Registro y legislación laboral por país
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

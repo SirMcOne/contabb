@@ -49,6 +49,8 @@ var Permisos = []struct{ Clave, Descripcion string }{
 	{"activos", "Activos fijos: registrar, calcular la depreciación y dar de baja"},
 	{"letras", "Letras de cambio: canjear, cobrar, pagar, descontar, renovar y devengar intereses"},
 	{"alquileres", "Alquileres: contratos, cronogramas, garantías y adelantos"},
+	{"planilla_ver", "Ver trabajadores, sus remuneraciones y la configuración de planillas"},
+	{"planilla", "Registrar trabajadores, derechohabientes y ceses, y configurar planillas"},
 	{"ia", "Consultar con IA (las respuestas se envían a Gemini)"},
 }
 
@@ -92,6 +94,10 @@ func (s *session) EsPeru() bool { return s.Pais == "" || s.Pais == "PE" }
 
 // Puede reports whether the user may perform an action.
 func (s *session) Puede(permiso string) bool {
+	// whoever manages the payroll also sees it
+	if permiso == "planilla_ver" && slices.Contains(s.Permisos, "planilla") {
+		return true
+	}
 	return s.EsAdmin || slices.Contains(s.Permisos, permiso)
 }
 

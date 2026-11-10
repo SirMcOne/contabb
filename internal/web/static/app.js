@@ -54,7 +54,14 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j.error) { info.className = "warn"; info.textContent = j.error; return; }
-          if (target) target.value = j.nombre;
+          // a form with the surnames apart fills each part (DNI)
+          var pat = input.dataset.consultaPaterno && input.form.querySelector("[name=" + input.dataset.consultaPaterno + "]");
+          var mat = input.dataset.consultaMaterno && input.form.querySelector("[name=" + input.dataset.consultaMaterno + "]");
+          if (pat && j.nombres) {
+            pat.value = j.ap_paterno || "";
+            if (mat) mat.value = j.ap_materno || "";
+            if (target) target.value = j.nombres;
+          } else if (target) target.value = j.nombre;
           var dir = input.dataset.consultaDireccion && input.form.querySelector("[name=" + input.dataset.consultaDireccion + "]");
           if (dir && j.direccion) dir.value = j.direccion;
           var ubi = input.dataset.consultaUbigeo && input.form.querySelector("[name=" + input.dataset.consultaUbigeo + "]");
@@ -105,6 +112,40 @@
     });
     input.addEventListener("change", mostrar);
     mostrar();
+  });
+
+  // occupation of SUNAT's table 30: search by name, show the name of the code
+  document.querySelectorAll("input[data-ocupacion]").forEach(function (input) {
+    var dl = document.getElementById(input.getAttribute("list"));
+    var nombre = input.parentNode.querySelector("[data-ocupacion-nombre]");
+    var vistos = {}, espera;
+    function buscar(q) {
+      return fetch("/api/ocupaciones?q=" + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (l) {
+        dl.innerHTML = "";
+        (l || []).forEach(function (o) {
+          vistos[o.codigo] = o.nombre;
+          var op = document.createElement("option");
+          op.value = o.codigo;
+          op.label = o.nombre;
+          op.textContent = o.nombre;
+          dl.appendChild(op);
+        });
+      });
+    }
+    input.addEventListener("input", function () {
+      var q = input.value.trim();
+      clearTimeout(espera);
+      if (q.length < 3) return;
+      espera = setTimeout(function () { buscar(q); }, 200);
+    });
+    input.addEventListener("change", function () {
+      var c = input.value.trim();
+      if (vistos[c]) { nombre.textContent = vistos[c]; nombre.className = "muted"; return; }
+      buscar(c).then(function () {
+        nombre.textContent = vistos[c] || "elija una ocupación de la lista";
+        nombre.className = vistos[c] ? "muted" : "warn";
+      });
+    });
   });
 
   document.querySelectorAll("[data-confirm-click]").forEach(function (b) {

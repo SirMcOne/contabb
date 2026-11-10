@@ -1,0 +1,46 @@
+{{/* select of a payroll table: N name, L options, V value, Vacio adds an empty option */}}
+{{define "sel"}}<select name="{{.N}}" {{if .Req}}required{{end}}>{{if .Vacio}}<option value="">—</option>{{end}}
+  {{$v := .V}}{{range .L}}<option value="{{.Clave}}" {{if eq .Clave $v}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>{{end}}
+
+{{/* the labour legislation in force: values, pension funds, regimes, income tax brackets and holidays */}}
+{{define "legislacion"}}{{$l := .}}
+<h2>Valores legales vigentes al {{fecha $l.Fecha}}</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Concepto</th><th class="num">Valor</th><th>Unidad</th><th>Desde</th></tr></thead>
+  <tbody>{{range $l.Vigentes}}<tr><td>{{.Nombre}}</td><td class="num">{{tasa .Valor}}</td><td>{{.Unidad}}</td><td>{{fecha .Desde}}</td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Sistema privado de pensiones</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>AFP</th><th class="num">Aporte %</th><th class="num">Prima de seguro %</th><th class="num">Comisión flujo %</th>
+    <th class="num">Comisión mixta %</th><th class="num">Comisión anual sobre saldo %</th><th class="num">Remuneración máxima asegurable</th><th>Desde</th></tr></thead>
+  <tbody>{{range $l.AFP}}<tr><td>{{.Nombre}}</td><td class="num">{{tasa .Aporte}}</td><td class="num">{{tasa .Prima}}</td>
+    <td class="num">{{tasa .ComisionFlujo}}</td><td class="num">{{tasa .ComisionMixta}}</td><td class="num">{{tasa .ComisionSaldo}}</td>
+    <td class="num">{{amt0 .Tope}}</td><td>{{fecha .Desde}}</td></tr>{{else}}<tr><td colspan="8" class="empty">Sin tasas vigentes.</td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Regímenes laborales</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Régimen</th><th class="num">Gratificación</th><th class="num">CTS (días/año)</th><th class="num">Vacaciones (días)</th>
+    <th>Asignación familiar</th><th>Indemnización por despido</th><th>Utilidades</th></tr></thead>
+  <tbody>{{range $l.Regimenes}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td><span class="code">{{.Codigo}}</span> {{.Nombre}}{{with .Notas}}<br><small class="muted">{{.}}</small>{{end}}</td>
+    <td class="num">{{if .Gratificacion}}{{tasa .Gratificacion}} sueldo{{else}}—{{end}}</td><td class="num">{{if .CTSDias}}{{.CTSDias}}{{else}}—{{end}}</td>
+    <td class="num">{{.VacacionesDias}}</td><td>{{if .AsignacionFamiliar}}Sí{{else}}No{{end}}</td>
+    <td>{{if .IndemnizacionDias}}{{.IndemnizacionDias}} días por año, tope {{.IndemnizacionTope}}{{else}}—{{end}}</td>
+    <td>{{if .Utilidades}}Sí{{else}}No{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Renta de quinta categoría</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Renta neta anual</th><th class="num">Tasa %</th></tr></thead>
+  <tbody>{{$prev := ""}}{{range $i, $t := $l.Quinta}}<tr><td>{{if $t.HastaUIT}}{{if $i}}Más de {{$prev}} {{else}}Hasta {{end}}{{if $i}}hasta {{end}}{{tasa $t.HastaUIT}} UIT{{else}}Más de {{$prev}} UIT{{end}}</td>
+    <td class="num">{{tasa $t.Tasa}}</td></tr>{{$prev = tasa $t.HastaUIT}}{{end}}</tbody>
+</table></div>
+
+<h2>Feriados de {{$l.Fecha.Year}}</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Feriado</th></tr></thead>
+  <tbody>{{range $l.Feriados}}<tr><td>{{fecha .Fecha}}</td><td>{{.Descripcion}}</td></tr>{{else}}<tr><td colspan="2" class="empty">Sin feriados registrados.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}

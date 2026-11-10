@@ -77,6 +77,13 @@
     <a href="/letras/reportes/antiguedad" {{if eq $a "letras-reportes"}}aria-current="page"{{end}}>Reportes</a>
     <a href="/letras/config" {{if eq $a "letras-config"}}aria-current="page"{{end}}>Configuración</a>
   </details>{{end}}
+  {{if and .S.EsPeru (.S.Puede "planilla_ver")}}<details class="grupo" data-grupo="trabajadores" {{if or (eq $a "trabajadores") (eq $a "planilla-tregistro") (eq $a "planilla-config") (eq $a "planilla-legislacion")}}open{{end}}>
+    <summary>Trabajadores</summary>
+    <a href="/trabajadores" {{if eq $a "trabajadores"}}aria-current="page"{{end}}>Trabajadores</a>
+    <a href="/planilla/t-registro" {{if eq $a "planilla-tregistro"}}aria-current="page"{{end}}>T-Registro</a>
+    <a href="/planilla/config" {{if eq $a "planilla-config"}}aria-current="page"{{end}}>Configuración</a>
+    <a href="/planilla/legislacion" {{if eq $a "planilla-legislacion"}}aria-current="page"{{end}}>Legislación laboral</a>
+  </details>{{end}}
   <details class="grupo" data-grupo="reportes" {{if or (eq $a "diario") (eq $a "mayor") (eq $a "balance") (eq $a "ia")}}open{{end}}>
     <summary>Libros y reportes</summary>
     <a href="/reportes/diario" {{if eq $a "diario"}}aria-current="page"{{end}}>Libro diario</a>
@@ -116,6 +123,7 @@
   <a href="/plataforma/pagos" {{if eq $a "pagos"}}aria-current="page"{{end}}>Pagos</a>
   <a href="/plataforma/contactos" {{if eq $a "contactos"}}aria-current="page"{{end}}>Solicitudes de demo</a>
   <a href="/plataforma/correo" {{if eq $a "correo"}}aria-current="page"{{end}}>Correo y demo</a>
+  <a href="/plataforma/legislacion" {{if eq $a "legislacion"}}aria-current="page"{{end}}>Legislación laboral</a>
 </nav>
 {{end}}
 <main {{if or .S .P}}class="with-nav"{{end}}>

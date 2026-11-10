@@ -1,0 +1,108 @@
+{{define "content"}}
+{{$d := .Data}}{{$l := $d.L}}
+<div class="titlebar"><h1>Legislación laboral (Perú)</h1></div>
+<p class="muted">Rige para todas las licencias. Cada valor tiene una fecha desde la que se aplica: registre el nuevo con su fecha y el anterior
+  queda para los periodos pasados.</p>
+
+<h2>Valores legales</h2>
+<form method="post" action="/plataforma/legislacion/parametro" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <label>Concepto <select name="clave">{{range $d.Defs}}<option value="{{.Clave}}">{{.Nombre}} ({{.Unidad}})</option>{{end}}</select></label>
+  <label>Desde <input name="desde" type="date" required></label>
+  <label>Valor <input name="valor" inputmode="decimal" class="num" required></label>
+  <button class="primary">Registrar</button>
+</form>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Concepto</th><th>Desde</th><th class="num">Valor</th><th>Unidad</th><th></th></tr></thead>
+  <tbody>{{range $l.Historia}}<tr><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td class="num">{{tasa .Valor}}</td><td>{{.Unidad}}</td>
+    <td><form method="post" action="/plataforma/legislacion/parametro-eliminar" data-confirm="¿Eliminar este valor?">
+      <input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="clave" value="{{.Clave}}">
+      <input type="hidden" name="desde" value="{{iso .Desde}}"><button class="link danger">Eliminar</button></form></td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Tasas de las AFP</h2>
+<p class="muted">Publicadas por la SBS para cada mes de devengue; la remuneración máxima asegurable cambia cada trimestre.</p>
+<form method="post" action="/plataforma/legislacion/afp" class="form-grid regbox">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <label>AFP <select name="codigo">{{range $d.AFPs}}<option value="{{.Clave}}">{{.Abreviada}}</option>{{end}}</select></label>
+  <label>Desde el mes <input name="desde" type="month" required></label>
+  <label>Aporte % <input name="aporte" value="10" inputmode="decimal" class="num" required></label>
+  <label>Prima de seguro % <input name="prima" inputmode="decimal" class="num" required></label>
+  <label>Comisión sobre el flujo % <input name="comision_flujo" inputmode="decimal" class="num" required></label>
+  <label>Comisión mixta sobre la remuneración % <input name="comision_mixta" value="0" inputmode="decimal" class="num" required></label>
+  <label>Comisión anual sobre el saldo % <input name="comision_saldo" inputmode="decimal" class="num" required></label>
+  <label>Remuneración máxima asegurable <input name="tope" inputmode="decimal" class="num" required></label>
+  <div class="actions wide"><button class="primary">Registrar tasas</button></div>
+</form>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>AFP</th><th>Desde</th><th class="num">Aporte</th><th class="num">Prima</th><th class="num">Flujo</th><th class="num">Mixta</th>
+    <th class="num">Saldo</th><th class="num">Tope</th><th></th></tr></thead>
+  <tbody>{{range $l.AFPs}}<tr><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td class="num">{{tasa .Aporte}}</td><td class="num">{{tasa .Prima}}</td>
+    <td class="num">{{tasa .ComisionFlujo}}</td><td class="num">{{tasa .ComisionMixta}}</td><td class="num">{{tasa .ComisionSaldo}}</td>
+    <td class="num">{{amt0 .Tope}}</td>
+    <td><form method="post" action="/plataforma/legislacion/afp-eliminar" data-confirm="¿Eliminar estas tasas?">
+      <input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="codigo" value="{{.Codigo}}">
+      <input type="hidden" name="desde" value="{{iso .Desde}}"><button class="link danger">Eliminar</button></form></td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Regímenes laborales</h2>
+{{range $l.Regimenes}}
+<details class="regbox">
+  <summary><span class="code">{{.Codigo}}</span> {{.Nombre}}{{if not .Activo}} (inactivo){{end}}</summary>
+  <form method="post" action="/plataforma/legislacion/regimen" class="form-grid">
+    <input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="codigo" value="{{.Codigo}}">
+    <label class="wide">Nombre <input name="nombre" value="{{.Nombre}}" maxlength="80" required></label>
+    <label>Gratificación (remuneraciones) <input name="gratificacion" value="{{tasa .Gratificacion}}" inputmode="decimal" class="num"></label>
+    <label>CTS (días por año) <input name="cts_dias" type="number" min="0" max="60" value="{{.CTSDias}}"></label>
+    <label>Vacaciones (días) <input name="vacaciones_dias" type="number" min="0" max="60" value="{{.VacacionesDias}}"></label>
+    <label>Indemnización (días por año) <input name="indemnizacion_dias" type="number" min="0" value="{{.IndemnizacionDias}}"></label>
+    <label>Tope de la indemnización (días) <input name="indemnizacion_tope" type="number" min="0" value="{{.IndemnizacionTope}}"></label>
+    <div class="wide checks">
+      <label class="check"><input type="checkbox" name="asignacion_familiar" {{if .AsignacionFamiliar}}checked{{end}}> Asignación familiar</label>
+      <label class="check"><input type="checkbox" name="utilidades" {{if .Utilidades}}checked{{end}}> Participación en utilidades</label>
+      <label class="check"><input type="checkbox" name="calculo_especial" {{if .CalculoEspecial}}checked{{end}}> Beneficios con cálculo propio</label>
+      <label class="check"><input type="checkbox" name="activo" {{if .Activo}}checked{{end}}> Disponible para las empresas</label>
+    </div>
+    <label class="wide">Notas <input name="notas" value="{{.Notas}}" maxlength="300"></label>
+    <div class="actions wide"><button class="primary">Guardar régimen</button></div>
+  </form>
+</details>
+{{end}}
+<details class="regbox">
+  <summary>Agregar un régimen de la tabla 33</summary>
+  <form method="post" action="/plataforma/legislacion/regimen" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+    <label class="wide">Régimen <select name="codigo">{{range $d.TablaRegimenes}}{{if index .Extra "privado"}}<option value="{{.Clave}}">{{.Clave}} · {{.Descripcion}}</option>{{end}}{{end}}</select></label>
+    <label class="wide">Nombre <input name="nombre" maxlength="80" required></label>
+    <label>Gratificación (remuneraciones) <input name="gratificacion" value="1" inputmode="decimal" class="num"></label>
+    <label>CTS (días por año) <input name="cts_dias" type="number" min="0" max="60" value="30"></label>
+    <label>Vacaciones (días) <input name="vacaciones_dias" type="number" min="0" max="60" value="30"></label>
+    <label>Indemnización (días por año) <input name="indemnizacion_dias" type="number" min="0" value="45"></label>
+    <label>Tope de la indemnización (días) <input name="indemnizacion_tope" type="number" min="0" value="360"></label>
+    <div class="wide checks">
+      <label class="check"><input type="checkbox" name="asignacion_familiar" checked> Asignación familiar</label>
+      <label class="check"><input type="checkbox" name="utilidades" checked> Participación en utilidades</label>
+      <label class="check"><input type="checkbox" name="calculo_especial"> Beneficios con cálculo propio</label>
+      <label class="check"><input type="checkbox" name="activo" checked> Disponible para las empresas</label>
+    </div>
+    <label class="wide">Notas <input name="notas" maxlength="300"></label>
+    <div class="actions wide"><button class="primary">Agregar régimen</button></div>
+  </form>
+</details>
+
+<h2>Feriados de {{$l.Fecha.Year}}</h2>
+<form class="filters" method="get"><label>Año de la fecha <input name="fecha" type="date" value="{{iso $l.Fecha}}"></label><button>Ver</button></form>
+<form method="post" action="/plataforma/legislacion/feriado" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <label>Fecha <input name="fecha" type="date" required></label>
+  <label>Feriado <input name="descripcion" maxlength="80" required></label>
+  <button class="primary">Agregar feriado</button>
+</form>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Feriado</th><th></th></tr></thead>
+  <tbody>{{range $l.Feriados}}<tr><td>{{fecha .Fecha}}</td><td>{{.Descripcion}}</td>
+    <td><form method="post" action="/plataforma/legislacion/feriado-eliminar" data-confirm="¿Eliminar este feriado?">
+      <input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="fecha" value="{{iso .Fecha}}">
+      <button class="link danger">Eliminar</button></form></td></tr>{{else}}<tr><td colspan="3" class="empty">Sin feriados.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}

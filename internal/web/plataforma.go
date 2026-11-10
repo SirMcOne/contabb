@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"contabb/internal/money"
+	"contabb/internal/planilla"
 	"contabb/internal/plataforma"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,10 @@ func psess(r *http.Request) *plataforma.Sesion {
 
 // UsarPlataforma gives the console the owner's connection.
 func (s *Server) UsarPlataforma(p *plataforma.Service) { s.pla = p }
+
+// UsarLegislacion lets the console change the labour legislation, which
+// the web server's own role can only read.
+func (s *Server) UsarLegislacion(p *planilla.Service) { s.leg = p }
 
 func (s *Server) rutasPlataforma() {
 	s.mux.HandleFunc("GET /plataforma/ingreso", s.soloDominio(s.plaIngresoForm))
@@ -54,6 +59,8 @@ func (s *Server) rutasPlataforma() {
 	p("GET /plataforma/correo", s.plaCorreo)
 	p("POST /plataforma/correo", s.plaCorreoGuardar)
 	p("POST /plataforma/correo/prueba", s.plaCorreoPrueba)
+	p("GET /plataforma/legislacion", s.plaLegislacion)
+	p("POST /plataforma/legislacion/{que}", s.plaLegislacionGuardar)
 }
 
 // soloDominio hides the console on licence subdomains.

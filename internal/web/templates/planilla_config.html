@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cfg}}
+<div class="titlebar"><h1>Configuración de planillas</h1></div>
+{{if not $c.Guardada}}<p class="flash">Aún no se guardó la configuración: las cuentas mostradas son sugerencias del plan de cuentas.</p>{{end}}
+<form method="post" action="/planilla/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Régimen laboral de la empresa <select name="regimen">{{range $d.Regimenes}}<option value="{{.Codigo}}" {{if eq .Codigo $c.Regimen}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label>Periodicidad de la planilla {{template "sel" (dict "N" "periodicidad" "L" $d.Periodicidades "V" $c.Periodicidad)}}</label>
+  <label>Establecimiento en el RUC <input name="establecimiento" value="{{$c.Establecimiento}}" maxlength="4" inputmode="numeric" pattern="[0-9]{4}"
+    title="Código del establecimiento donde laboran los trabajadores; 0000 es el domicilio fiscal"></label>
+  <label>Subdiario de los asientos <select name="subdiario"><option value="">—</option>
+    {{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <h2 class="wide">Mapa de cuentas (PCGE)</h2>
+  <p class="muted wide">Gastos de personal en la 62 y obligaciones en la 40 y la 41. Los asientos de la planilla, de las provisiones de gratificación,
+    vacaciones y CTS, y de sus pagos usarán estas cuentas; la 41 se lleva por trabajador con el anexo de tipo T que se crea al registrarlo.</p>
+  {{range $d.Cuentas}}<label>{{.Nombre}} ({{.Sugerida}}) <input name="{{.Campo}}" value="{{deref .Valor}}" inputmode="numeric" placeholder="{{.Sugerida}}01"></label>{{end}}
+  {{if .S.Puede "planilla"}}<div class="actions wide"><button class="primary">Guardar configuración</button></div>{{end}}
+</form>
+<p class="muted">Los valores legales (UIT, RMV, tasas de EsSalud, ONP y AFP), los regímenes y los feriados son comunes a todas las empresas:
+  vea la <a href="/planilla/legislacion">legislación laboral vigente</a>.</p>
+{{end}}

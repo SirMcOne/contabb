@@ -1,0 +1,10 @@
+{{define "content"}}
+<div class="titlebar"><h1>Legislación laboral del Perú</h1></div>
+<form class="filters" method="get">
+  <label>Vigente al <input name="fecha" type="date" value="{{iso .Data.L.Fecha}}"></label>
+  <button>Consultar</button>
+</form>
+<p class="muted">Valores comunes a todas las empresas, actualizados por el administrador de la plataforma conforme a las normas (UIT, remuneración
+  mínima, tasas de la SBS cada trimestre). Las tablas de códigos son las tablas paramétricas de la Planilla Electrónica de SUNAT.</p>
+{{template "legislacion" .Data.L}}
+{{end}}

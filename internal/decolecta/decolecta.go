@@ -89,6 +89,10 @@ type Persona struct {
 	Ubigeo    string `json:"ubigeo,omitempty"`    // RUC: district code
 	Estado    string `json:"estado,omitempty"`    // RUC: ACTIVO, BAJA…
 	Condicion string `json:"condicion,omitempty"` // RUC: HABIDO, NO HABIDO…
+	// DNI: the name in parts, for forms that keep them apart
+	Nombres   string `json:"nombres,omitempty"`
+	ApPaterno string `json:"ap_paterno,omitempty"`
+	ApMaterno string `json:"ap_materno,omitempty"`
 }
 
 // RUC looks up a taxpayer in SUNAT.
@@ -132,7 +136,8 @@ func (c *Client) DNI(ctx context.Context, numero string) (Persona, error) {
 	if nombre == "" {
 		nombre = strings.TrimSpace(r.FullName)
 	}
-	return Persona{Documento: r.Numero, Nombre: nombre}, nil
+	return Persona{Documento: r.Numero, Nombre: nombre, Nombres: strings.TrimSpace(r.Nombres), ApPaterno: strings.TrimSpace(r.Paterno),
+		ApMaterno: strings.TrimSpace(r.Materno)}, nil
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {

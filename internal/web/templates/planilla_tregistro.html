@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar"><h1>T-Registro</h1></div>
+<p class="muted">Altas, cambios y bajas de trabajadores, sus periodos y derechohabientes que aún no se informaron. Descargue los archivos,
+  valídelos con el PVS T-Registro de SUNAT y suba el .zip que este genera en SOL: Mi RUC y Otros Registros › T-Registro › Carga masiva.
+  Cuando SUNAT los acepte, márquelos como informados.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Documento</th><th>Trabajador</th><th>Datos</th><th>Periodos</th><th>Derechohabientes</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr>
+    <td class="code">{{.NumeroDoc}}</td><td><a href="/trabajadores/{{.ID}}">{{.NombreCompleto}}</a></td>
+    <td>{{if .Datos}}{{if .TregInformado.IsZero}}Alta{{else}}Actualización{{end}}{{else if not .Activo}}Baja{{end}}</td>
+    <td>{{range .Periodos}}{{periodo .Tipo}}{{if not .Fin.IsZero}} (hasta {{fecha .Fin}}){{end}}<br>{{end}}</td>
+    <td>{{range .Derechohabientes}}{{.NombreCompleto}}{{if not .Baja.IsZero}} (baja){{end}}<br>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="5" class="empty">No hay novedades por informar.</td></tr>{{end}}</tbody>
+</table></div>
+{{if and $d.Lista (.S.Puede "planilla")}}
+<div class="actions">
+  <a class="button primary" href="/planilla/t-registro/archivo">Descargar archivos</a>
+  <form method="post" action="/planilla/t-registro/informado" data-confirm="¿SUNAT aceptó la carga de estas novedades?">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <input type="hidden" name="hasta" value="{{$d.Hasta}}">
+    {{range $d.Lista}}<input type="hidden" name="trabajador" value="{{.ID}}">{{range .Periodos}}<input type="hidden" name="periodo" value="{{.ID}}">{{end}}
+    {{range .Derechohabientes}}<input type="hidden" name="dh" value="{{.ID}}">{{end}}{{end}}
+    <button>Marcar como informados</button>
+  </form>
+</div>
+{{end}}
+{{end}}

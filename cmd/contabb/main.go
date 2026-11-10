@@ -29,6 +29,7 @@ import (
 	"contabb/internal/ia"
 	_ "contabb/internal/localization/pe" // registers Peru
 	"contabb/internal/password"
+	"contabb/internal/planilla"
 	"contabb/internal/plataforma"
 	"contabb/internal/secreto"
 	"contabb/internal/web"
@@ -165,6 +166,7 @@ func main() {
 		srv.UsarClaveMaestra(caja)
 		// the platform console writes licences: it needs the owner's role
 		srv.UsarPlataforma(plataforma.New(pool, caja))
+		srv.UsarLegislacion(planilla.New(pool, nil))
 		if cfg.SMTPServidor != "" {
 			puerto, _ := strconv.Atoi(cfg.SMTPPuerto)
 			srv.UsarCorreo(correo.Config{Servidor: cfg.SMTPServidor, Puerto: puerto, Usuario: cfg.SMTPUsuario,

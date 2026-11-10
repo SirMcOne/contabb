@@ -31,6 +31,7 @@ import (
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
+	"contabb/internal/planilla"
 	"contabb/internal/plataforma"
 )
 
@@ -51,9 +52,11 @@ type Server struct {
 	let   *letras.Service
 	etq   *etiquetas.Service
 	alq   *alquileres.Service
+	pln   *planilla.Service
 	ia    *ia.Service // optional: questions in natural language
 
 	pla *plataforma.Service // the owner's console and the demo requests
+	leg *planilla.Service   // the labour legislation, kept from the console
 
 	ayuda       *ayuda.Biblioteca // user manuals
 	ayudaModelo ayuda.Modelo      // optional: the help assistant's model
@@ -93,7 +96,20 @@ var funcs = template.FuncMap{
 	},
 	"prec0": func(p money.Precise) string { return p.Display() },
 	"rate":  func(r money.Rate) string { return r.Display() },
-	"fecha": func(t time.Time) string { return fmtDate(t) },
+	// tasa shows a rate or a legal value without trailing zeros (5500, 1.37)
+	"tasa": func(r money.Rate) string { return strings.TrimSuffix(strings.TrimRight(r.String(), "0"), ".") },
+	// opcion names a code of a payroll table
+	"opcion": func(list []planilla.Opcion, clave string) string {
+		for _, o := range list {
+			if o.Clave == clave {
+				return o.Descripcion
+			}
+		}
+		return clave
+	},
+	"periodo": planilla.NombrePeriodo,
+	"deref":   func(s *string) string { return *s },
+	"fecha":   func(t time.Time) string { return fmtDate(t) },
 	// fechap and isop take an optional date
 	"fechap": func(t *time.Time) string {
 		if t == nil {
@@ -192,8 +208,10 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.let = letras.New(pool, s.svc)
 	s.etq = etiquetas.New(pool)
 	s.alq = alquileres.New(pool, s.svc)
+	s.pln = planilla.New(pool, nil)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
+	s.leg = planilla.New(pool, nil)
 	s.prepararFacturacion()
 	var err error
 	if s.ayuda, err = ayuda.Cargar(); err != nil {
@@ -385,6 +403,22 @@ func (s *Server) routes() {
 	s.handle("POST /alquileres", s.contratoGuardar, "alquileres")
 	s.handle("GET /alquileres/{id}", s.contratoForm, accesoLibre)
 	s.handle("POST /alquileres/{id}/{accion}", s.contratoOperacion, "alquileres")
+
+	s.handle("GET /trabajadores", s.trabajadoresLista, permPlanillaVer)
+	s.handle("GET /trabajadores/nuevo", s.trabajadorForm, permPlanilla)
+	s.handle("POST /trabajadores", s.trabajadorGuardar, permPlanilla)
+	s.handle("GET /trabajadores/{id}", s.trabajadorForm, permPlanillaVer)
+	s.handle("POST /trabajadores/{id}/cese", s.trabajadorCese, permPlanilla)
+	s.handle("POST /trabajadores/{id}/cese/anular", s.trabajadorCeseAnular, permPlanilla)
+	s.handle("POST /trabajadores/{id}/derechohabientes", s.derechohabienteAgregar, permPlanilla)
+	s.handle("POST /trabajadores/{id}/derechohabientes/{dh}/baja", s.derechohabienteBaja, permPlanilla)
+	s.handle("GET /planilla/config", s.planillaConfig, permPlanillaVer)
+	s.handle("POST /planilla/config", s.planillaConfigGuardar, permPlanilla)
+	s.handle("GET /planilla/legislacion", s.planillaLegislacion, accesoLibre)
+	s.handle("GET /planilla/t-registro", s.tregistro, permPlanillaVer)
+	s.handle("GET /planilla/t-registro/archivo", s.tregistroArchivo, permPlanilla)
+	s.handle("POST /planilla/t-registro/informado", s.tregistroInformado, permPlanilla)
+	s.handle("GET /api/ocupaciones", s.apiOcupaciones, accesoLibre)
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

@@ -1,0 +1,193 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.T}}{{$c := $d.Cat}}{{$nuevo := not $t.ID}}{{$puede := .S.Puede "planilla"}}
+<p><a href="/trabajadores">← Trabajadores</a></p>
+<div class="titlebar">
+  <h1>{{if $nuevo}}Nuevo trabajador{{else}}{{$t.NombreCompleto}}{{end}}</h1>
+  {{if not $nuevo}}<span>{{if $t.Activo}}Activo desde el {{fecha $t.FechaIngreso}}{{else}}<span class="estado-rechazado">Cesó el {{fecha $t.FechaCese}}</span> ·
+    {{opcion (index $c "motivo_baja") $t.MotivoCese}}{{end}}
+    · {{if $t.TregInformado.IsZero}}<span class="estado-prueba">por dar de alta en el T-Registro</span>{{else if $t.PendienteTRegistro}}<span class="estado-prueba">con cambios por informar</span>{{else}}T-Registro al día{{end}}</span>{{end}}
+</div>
+
+<form method="post" action="/trabajadores" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{if $t.ID}}{{$t.ID}}{{end}}">
+  <fieldset class="wide form-grid">
+    <legend>Identificación</legend>
+    {{if $nuevo}}
+    <label>Tipo de documento {{template "sel" (dict "N" "tipo_doc" "L" (index $c "tipo_documento") "V" $t.TipoDoc "Req" true)}}</label>
+    <label>Número <input name="numero_doc" value="{{$t.NumeroDoc}}" maxlength="15" required autocapitalize="characters"
+      {{if .Consulta}}data-consulta="nombres" data-consulta-paterno="ap_paterno" data-consulta-materno="ap_materno"{{end}}></label>
+    {{else}}
+    <label>Tipo de documento <input value="{{opcion (index $c "tipo_documento") $t.TipoDoc}}" readonly></label>
+    <label>Número <input value="{{$t.NumeroDoc}}" readonly></label>
+    {{end}}
+    <label>País emisor (pasaporte) {{template "sel" (dict "N" "pais_emisor" "L" (index $c "pais_emisor") "V" $t.PaisEmisor "Vacio" true)}}</label>
+    <label>Apellido paterno <input name="ap_paterno" value="{{$t.ApPaterno}}" maxlength="40"></label>
+    <label>Apellido materno <input name="ap_materno" value="{{$t.ApMaterno}}" maxlength="40"></label>
+    <label>Nombres <input name="nombres" value="{{$t.Nombres}}" maxlength="40" required></label>
+    <label>Fecha de nacimiento <input name="fecha_nac" type="date" value="{{iso $t.FechaNac}}" required></label>
+    <label>Sexo <select name="sexo" required><option value="">—</option><option value="1" {{if eq $t.Sexo "1"}}selected{{end}}>Masculino</option>
+      <option value="2" {{if eq $t.Sexo "2"}}selected{{end}}>Femenino</option></select></label>
+    <label>Nacionalidad {{template "sel" (dict "N" "nacionalidad" "L" (index $c "nacionalidad") "V" $t.Nacionalidad)}}</label>
+  </fieldset>
+
+  <fieldset class="wide form-grid">
+    <legend>Contacto y domicilio</legend>
+    <label>Teléfono móvil <input name="telefono" value="{{$t.Telefono}}" maxlength="9" inputmode="numeric" pattern="9[0-9]{8}" required></label>
+    <label>Correo electrónico <input name="correo" type="email" value="{{$t.Correo}}" maxlength="50" required></label>
+    <label>Tipo de vía {{template "sel" (dict "N" "via_tipo" "L" (index $c "via") "V" $t.ViaTipo "Vacio" true)}}</label>
+    <label>Nombre de la vía <input name="via_nombre" value="{{$t.ViaNombre}}" maxlength="20"></label>
+    <label>Número <input name="via_numero" value="{{$t.ViaNumero}}" maxlength="4"></label>
+    <label>Departamento <input name="departamento" value="{{$t.Departamento}}" maxlength="4"></label>
+    <label>Interior <input name="interior" value="{{$t.Interior}}" maxlength="4"></label>
+    <label>Manzana <input name="manzana" value="{{$t.Manzana}}" maxlength="4"></label>
+    <label>Lote <input name="lote" value="{{$t.Lote}}" maxlength="4"></label>
+    <label>Kilómetro <input name="kilometro" value="{{$t.Kilometro}}" maxlength="4"></label>
+    <label>Block <input name="block" value="{{$t.Block}}" maxlength="4"></label>
+    <label>Etapa <input name="etapa" value="{{$t.Etapa}}" maxlength="4"></label>
+    <label>Tipo de zona {{template "sel" (dict "N" "zona_tipo" "L" (index $c "zona") "V" $t.ZonaTipo "Vacio" true)}}</label>
+    <label>Nombre de la zona <input name="zona_nombre" value="{{$t.ZonaNombre}}" maxlength="20"></label>
+    <label>Referencia <input name="referencia" value="{{$t.Referencia}}" maxlength="40"></label>
+    {{template "ubigeo_campo" $t.Ubigeo}}
+  </fieldset>
+
+  <fieldset class="wide form-grid">
+    <legend>Relación laboral</legend>
+    <label>Fecha de ingreso <input name="fecha_ingreso" type="date" value="{{iso $t.FechaIngreso}}" required></label>
+    <label>Régimen laboral <select name="regimen_laboral" required>{{range $d.Regimenes}}<option value="{{.Codigo}}" {{if eq .Codigo $t.RegimenLaboral}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Tipo de trabajador {{template "sel" (dict "N" "tipo_trabajador" "L" (index $c "tipo_trabajador") "V" $t.TipoTrabajador "Req" true)}}</label>
+    <label>Categoría ocupacional {{template "sel" (dict "N" "categoria" "L" (index $c "categoria_ocupacional") "V" $t.Categoria "Vacio" true)}}
+      <small class="muted">No se pide para ejecutivos, obreros ni empleados.</small></label>
+    <label class="wide">Ocupación (tabla 30 de SUNAT)
+      <input name="ocupacion" value="{{$t.Ocupacion}}" list="dl-ocupaciones" maxlength="6" placeholder="escriba la ocupación o su código" required data-ocupacion>
+      <small class="muted" data-ocupacion-nombre>{{$d.Ocupacion}}</small></label>
+    <datalist id="dl-ocupaciones"></datalist>
+    <label>Cargo <input name="cargo" value="{{$t.Cargo}}" maxlength="60"></label>
+    <label>Situación educativa {{template "sel" (dict "N" "situacion_educativa" "L" (index $c "situacion_educativa") "V" $t.SituacionEducativa "Vacio" true "Req" true)}}</label>
+    <label>Tipo de contrato {{template "sel" (dict "N" "tipo_contrato" "L" (index $c "tipo_contrato") "V" $t.TipoContrato "Req" true)}}</label>
+    <label>Fin del contrato <input name="contrato_fin" type="date" value="{{iso $t.ContratoFin}}"></label>
+    <label>Periodicidad de pago {{template "sel" (dict "N" "periodicidad" "L" (index $c "periodicidad") "V" $t.Periodicidad)}}</label>
+    <label>Situación especial {{template "sel" (dict "N" "situacion_especial" "L" (index $c "situacion_especial") "V" $t.SituacionEspecial)}}</label>
+    {{if $d.Centros}}<label>Centro de costo <select name="centro_costo"><option value="">—</option>{{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $t.CentroCosto}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
+    <div class="wide checks">
+      <label class="check"><input type="checkbox" name="jornada_maxima" {{if $t.JornadaMaxima}}checked{{end}}> Sujeto a jornada máxima</label>
+      <label class="check"><input type="checkbox" name="jornada_atipica" {{if $t.JornadaAtipica}}checked{{end}}> Jornada atípica o acumulativa</label>
+      <label class="check"><input type="checkbox" name="horario_nocturno" {{if $t.HorarioNocturno}}checked{{end}}> Horario nocturno</label>
+      <label class="check"><input type="checkbox" name="sindicalizado" {{if $t.Sindicalizado}}checked{{end}}> Sindicalizado</label>
+      <label class="check"><input type="checkbox" name="discapacidad" {{if $t.Discapacidad}}checked{{end}}> Con discapacidad</label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wide form-grid">
+    <legend>Remuneración y pago</legend>
+    <label>Remuneración básica <input name="remuneracion" value="{{if $t.Remuneracion}}{{$t.Remuneracion}}{{end}}" inputmode="decimal" class="num" required></label>
+    <label>Tipo de pago {{template "sel" (dict "N" "tipo_pago" "L" (index $c "tipo_pago") "V" $t.TipoPago)}}</label>
+    <label>Banco de la cuenta de sueldo {{template "sel" (dict "N" "banco" "L" (index $c "entidad_financiera") "V" $t.Banco "Vacio" true)}}</label>
+    <label>Cuenta de sueldo <input name="cuenta" inputmode="numeric" maxlength="20" autocomplete="off"
+      placeholder="{{if $t.CuentaFin}}termina en {{$t.CuentaFin}} · vacío = no cambiar{{else}}solo dígitos{{end}}"></label>
+    <label>Banco de la cuenta CTS {{template "sel" (dict "N" "banco_cts" "L" (index $c "entidad_financiera") "V" $t.BancoCTS "Vacio" true)}}</label>
+    <label>Cuenta CTS <input name="cuenta_cts" inputmode="numeric" maxlength="20" autocomplete="off"
+      placeholder="{{if $t.CuentaCTSFin}}termina en {{$t.CuentaCTSFin}} · vacío = no cambiar{{else}}solo dígitos{{end}}"></label>
+    <label>Convenio de doble tributación {{template "sel" (dict "N" "convenio" "L" (index $c "convenio") "V" $t.Convenio)}}</label>
+    <div class="wide checks">
+      <label class="check"><input type="checkbox" name="asignacion_familiar" {{if $t.AsignacionFamiliar}}checked{{end}}> Percibe asignación familiar</label>
+      <label class="check"><input type="checkbox" name="quinta_exonerada" {{if $t.QuintaExonerada}}checked{{end}}> Rentas de quinta exoneradas (art. 19 e)</label>
+    </div>
+    {{if not $d.Caja}}<p class="muted wide">El servidor no tiene la clave maestra: no se pueden guardar números de cuenta.</p>{{end}}
+  </fieldset>
+
+  <fieldset class="wide form-grid">
+    <legend>Seguridad social</legend>
+    <label>Régimen pensionario {{template "sel" (dict "N" "regimen_pensionario" "L" (index $c "regimen_pensionario") "V" $t.RegimenPensionario "Req" true)}}</label>
+    <label>CUSPP (AFP) <input name="cuspp" value="{{$t.CUSPP}}" maxlength="12" autocapitalize="characters"></label>
+    <label>Comisión de la AFP <select name="comision_afp"><option value="">—</option>
+      <option value="flujo" {{if eq $t.ComisionAFP "flujo"}}selected{{end}}>Sobre el flujo (remuneración)</option>
+      <option value="mixta" {{if eq $t.ComisionAFP "mixta"}}selected{{end}}>Mixta (sobre el saldo)</option></select></label>
+    <label>Régimen de salud {{template "sel" (dict "N" "regimen_salud" "L" (index $c "regimen_salud") "V" $t.RegimenSalud)}}</label>
+    <label>EPS {{template "sel" (dict "N" "eps" "L" (index $c "eps") "V" $t.EPS "Vacio" true)}}</label>
+    <label>SCTR salud <select name="sctr_salud"><option value="">No tiene</option>
+      <option value="1" {{if eq $t.SCTRSalud "1"}}selected{{end}}>EsSalud</option><option value="2" {{if eq $t.SCTRSalud "2"}}selected{{end}}>EPS</option></select></label>
+    <label>SCTR pensión <select name="sctr_pension"><option value="0">No tiene</option>
+      <option value="1" {{if eq $t.SCTRPension "1"}}selected{{end}}>ONP</option><option value="2" {{if eq $t.SCTRPension "2"}}selected{{end}}>Compañía privada</option></select></label>
+  </fieldset>
+
+  {{if and $puede $t.Activo}}
+  {{if not $nuevo}}<label>Los cambios de tipo de trabajador, salud, pensión o SCTR rigen desde <input name="cambio" type="date" value="{{iso $d.Hoy}}"></label>{{end}}
+  <div class="actions wide"><button class="primary">{{if $nuevo}}Registrar trabajador{{else}}Guardar cambios{{end}}</button></div>
+  {{end}}
+</form>
+
+{{if not $nuevo}}
+<h2>Derechohabientes</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Documento</th><th>Apellidos y nombres</th><th>Vínculo</th><th>Nacimiento</th><th>Alta</th><th>Estado</th><th></th></tr></thead>
+  <tbody>{{range $d.DHs}}<tr {{if not .Baja.IsZero}}class="void"{{end}}>
+    <td class="code">{{.NumeroDoc}}</td><td>{{.NombreCompleto}}</td><td>{{opcion (index $c "vinculo_familiar") .Vinculo}}</td>
+    <td>{{fecha .FechaNac}}</td><td>{{fecha .Alta}}</td>
+    <td>{{if not .Baja.IsZero}}Baja el {{fecha .Baja}}{{else if .Informado}}Informado{{else}}<span class="estado-prueba">Por informar</span>{{end}}</td>
+    <td>{{if and $puede .Baja.IsZero}}<form method="post" action="/trabajadores/{{$t.ID}}/derechohabientes/{{.ID}}/baja" class="inline-form"
+      {{if not .Informado}}data-confirm="¿Eliminar este derechohabiente? Aún no se informó."{{end}}>
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}">
+      {{if .Informado}}<input name="fecha" type="date" value="{{iso $d.Hoy}}" aria-label="Fecha de baja">
+      {{template "sel" (dict "N" "motivo" "L" (index $c "motivo_baja_dh") "V" "" "Vacio" true)}}{{end}}
+      <button class="link danger">{{if .Informado}}Dar de baja{{else}}Eliminar{{end}}</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">Sin derechohabientes registrados.</td></tr>{{end}}</tbody>
+</table></div>
+{{if and $puede $t.Activo}}
+<details class="regbox">
+  <summary>Registrar un derechohabiente</summary>
+  <form method="post" action="/trabajadores/{{$t.ID}}/derechohabientes" class="form-grid">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Tipo de documento <select name="dh_tipo_doc"><option value="01">01 · DNI</option><option value="04">04 · Carné de extranjería</option>
+      <option value="07">07 · Pasaporte</option></select></label>
+    <label>Número <input name="dh_numero_doc" maxlength="15" required
+      {{if .Consulta}}data-consulta="dh_nombres" data-consulta-paterno="dh_ap_paterno" data-consulta-materno="dh_ap_materno"{{end}}></label>
+    <label>País emisor (pasaporte) {{template "sel" (dict "N" "dh_pais_emisor" "L" (index $c "pais_emisor") "V" "" "Vacio" true)}}</label>
+    <label>Apellido paterno <input name="dh_ap_paterno" maxlength="40"></label>
+    <label>Apellido materno <input name="dh_ap_materno" maxlength="40"></label>
+    <label>Nombres <input name="dh_nombres" maxlength="40" required></label>
+    <label>Fecha de nacimiento <input name="dh_fecha_nac" type="date" required></label>
+    <label>Sexo <select name="dh_sexo" required><option value="">—</option><option value="1">Masculino</option><option value="2">Femenino</option></select></label>
+    <label>Vínculo {{template "sel" (dict "N" "dh_vinculo" "L" (index $c "vinculo_familiar") "V" "" "Vacio" true "Req" true)}}</label>
+    <label>Documento que acredita el vínculo {{template "sel" (dict "N" "dh_doc_vinculo_tipo" "L" (index $c "acredita_vinculo") "V" "" "Vacio" true)}}</label>
+    <label>Número del documento <input name="dh_doc_vinculo_numero" maxlength="20"></label>
+    <label>Mes de concepción (gestante) <input name="dh_mes_concepcion" maxlength="6" placeholder="mmaaaa" inputmode="numeric"></label>
+    <label>Fecha de alta <input name="dh_alta" type="date" value="{{iso $d.Hoy}}"></label>
+    <p class="muted wide">El hijo menor de edad con DNI no necesita documento de vínculo; el cónyuge, el concubino, la gestante y el hijo mayor
+      incapacitado sí.</p>
+    <div class="actions wide"><button class="primary">Registrar derechohabiente</button></div>
+  </form>
+</details>
+{{end}}
+
+<h2>Periodos en el T-Registro</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Dato</th><th>Valor</th><th>Desde</th><th>Hasta</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Periodos}}<tr>
+    <td>{{periodo .Tipo}}</td>
+    <td>{{if eq .Tipo "1"}}{{if .Valor}}Fin: {{opcion (index $c "motivo_baja") .Valor}}{{end}}{{else if eq .Tipo "2"}}{{opcion (index $c "tipo_trabajador") .Valor}}{{else if eq .Tipo "3"}}{{opcion (index $c "regimen_salud") .Valor}}{{else if eq .Tipo "4"}}{{opcion (index $c "regimen_pensionario") .Valor}}{{else}}{{if eq .Valor "1"}}EsSalud{{else}}EPS{{end}}{{end}}</td>
+    <td>{{fecha .Inicio}}</td><td>{{fecha .Fin}}</td>
+    <td>{{if .Informado}}Informado{{else}}<span class="estado-prueba">Por informar</span>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+
+{{if $puede}}
+{{if $t.Activo}}
+<details class="regbox">
+  <summary>Registrar el cese</summary>
+  <form method="post" action="/trabajadores/{{$t.ID}}/cese" class="inline-form" data-confirm="¿Registrar el cese del trabajador?">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Último día de labores <input name="fecha" type="date" value="{{iso $d.Hoy}}" required></label>
+    <label>Motivo {{template "sel" (dict "N" "motivo" "L" (index $c "motivo_baja") "V" "" "Vacio" true "Req" true)}}</label>
+    <button class="danger">Registrar cese</button>
+  </form>
+  <p class="muted">La liquidación de beneficios sociales se calculará con el módulo de planillas.</p>
+</details>
+{{else}}
+<form method="post" action="/trabajadores/{{$t.ID}}/cese/anular" class="actions" data-confirm="¿Anular el cese? Solo es posible si aún no se informó al T-Registro.">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Anular el cese</button>
+</form>
+{{end}}
+{{end}}
+{{end}}
+{{end}}
