@@ -31,6 +31,7 @@ var Parametros = []DefParametro{
 	{"bonificacion_eps", "Bonificación extraordinaria con EPS", "% de la gratificación"},
 	{"quinta_deduccion_uit", "Deducción de rentas de quinta categoría", "UIT"},
 	{"quinta_gastos_uit", "Deducción adicional por gastos", "UIT"},
+	{"senati", "Contribución al SENATI (actividades industriales)", "%"},
 }
 
 func defParametro(clave string) (DefParametro, bool) {

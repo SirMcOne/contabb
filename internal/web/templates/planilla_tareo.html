@@ -14,7 +14,7 @@
   <div class="table-wrap"><table class="grid tareo">
     <thead><tr><th>Trabajador</th><th class="num">Días</th><th class="num">Faltas</th><th class="num">Vacaciones</th><th class="num">Desc. médico</th>
       <th class="num">Incapacidad</th><th class="num">Maternidad</th><th class="num">Licencia sin goce</th><th class="num">Licencia con goce</th>
-      <th class="num">Horas extra 25 %</th><th class="num">Horas extra 35 %</th><th class="num">Tardanza (min)</th><th class="num">Bonificación</th>
+      <th class="num">Feriados trabajados</th><th class="num">Horas extra 25 %</th><th class="num">Horas extra 35 %</th><th class="num">Tardanza (min)</th><th class="num">Bonificación</th>
       <th class="num">Movilidad</th><th class="num">Subsidio pagado</th><th class="num">Adelanto</th><th class="num">Otros descuentos</th></tr></thead>
     <tbody>{{range $d.Filas}}<tr>
       <td><input type="hidden" name="trabajador" value="{{.TrabajadorID}}"><span class="code">{{.Documento}}</span> {{.Nombre}}</td>
@@ -26,6 +26,7 @@
       <td><input name="maternidad" value="{{if .Maternidad}}{{.Maternidad}}{{end}}" inputmode="numeric" class="num celda" aria-label="Maternidad"></td>
       <td><input name="sin_goce" value="{{if .SinGoce}}{{.SinGoce}}{{end}}" inputmode="numeric" class="num celda" aria-label="Licencia sin goce"></td>
       <td><input name="con_goce" value="{{if .ConGoce}}{{.ConGoce}}{{end}}" inputmode="numeric" class="num celda" aria-label="Licencia con goce"></td>
+      <td><input name="feriados" value="{{if .Feriados}}{{.Feriados}}{{end}}" inputmode="numeric" class="num celda" aria-label="Feriados trabajados"></td>
       <td><input name="extra25" value="{{amt .Extra25}}" inputmode="decimal" class="num celda" aria-label="Horas extra 25 %"></td>
       <td><input name="extra35" value="{{amt .Extra35}}" inputmode="decimal" class="num celda" aria-label="Horas extra 35 %"></td>
       <td><input name="tardanza" value="{{if .TardanzaMinutos}}{{.TardanzaMinutos}}{{end}}" inputmode="numeric" class="num celda" aria-label="Tardanza"></td>
@@ -34,7 +35,7 @@
       <td><input name="subsidio" value="{{amt .Subsidio}}" inputmode="decimal" class="num celda" aria-label="Subsidio"></td>
       <td><input name="adelanto" value="{{amt .Adelanto}}" inputmode="decimal" class="num celda" aria-label="Adelanto"></td>
       <td><input name="otros" value="{{amt .OtrosD}}" inputmode="decimal" class="num celda" aria-label="Otros descuentos"></td>
-    </tr>{{else}}<tr><td colspan="17" class="empty">No hay trabajadores en el mes.</td></tr>{{end}}</tbody>
+    </tr>{{else}}<tr><td colspan="18" class="empty">No hay trabajadores en el mes.</td></tr>{{end}}</tbody>
   </table></div>
   {{if and $d.Filas (.S.Puede "planilla")}}<div class="actions"><button class="primary">Guardar cuadro de horas</button>
     <a class="button" href="/planilla/procesos?anio={{$d.Anio}}&mes={{$d.Mes}}">Ir a planillas</a></div>{{end}}

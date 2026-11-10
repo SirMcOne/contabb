@@ -62,7 +62,7 @@ func (s *Service) Tareos(ctx context.Context, empresa, anio, mes int) ([]FilaTar
 
 func (s *Service) tareosMes(ctx context.Context, empresa, anio, mes int) (map[int64]Tareo, error) {
 	rows, err := s.pool.Query(ctx, `SELECT trabajador_id, faltas, vacaciones, descanso_medico, incapacidad, maternidad, sin_goce, con_goce,
-			horas_extra_25, horas_extra_35, tardanza_minutos, bonificacion, movilidad, subsidio, adelanto, otros_descuentos
+			horas_extra_25, horas_extra_35, tardanza_minutos, bonificacion, movilidad, subsidio, adelanto, otros_descuentos, feriados
 		FROM planilla_tareo WHERE empresa_id=$1 AND anio=$2 AND mes=$3`, empresa, anio, mes)
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (s *Service) tareosMes(ctx context.Context, empresa, anio, mes int) (map[in
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Tareo, error) {
 		var t Tareo
 		err := r.Scan(&t.TrabajadorID, &t.Faltas, &t.Vacaciones, &t.DescansoMedico, &t.Incapacidad, &t.Maternidad, &t.SinGoce, &t.ConGoce,
-			&t.Extra25, &t.Extra35, &t.TardanzaMinutos, &t.Bonificacion, &t.Movilidad, &t.Subsidio, &t.Adelanto, &t.OtrosD)
+			&t.Extra25, &t.Extra35, &t.TardanzaMinutos, &t.Bonificacion, &t.Movilidad, &t.Subsidio, &t.Adelanto, &t.OtrosD, &t.Feriados)
 		return t, err
 	})
 	out := map[int64]Tareo{}
@@ -108,8 +108,10 @@ func (s *Service) GuardarTareos(ctx context.Context, empresa, anio, mes int, fil
 			errs = append(errs, fmt.Sprintf("%s: los días de ausencia suman más que los %d días del mes", t.NombreCompleto(), dias))
 		case f.Faltas < 0 || f.Vacaciones < 0 || f.DescansoMedico < 0 || f.Incapacidad < 0 || f.Maternidad < 0 || f.SinGoce < 0 ||
 			f.ConGoce < 0 || f.Extra25 < 0 || f.Extra35 < 0 || f.TardanzaMinutos < 0 || f.Bonificacion < 0 || f.Movilidad < 0 ||
-			f.Subsidio < 0 || f.Adelanto < 0 || f.OtrosD < 0:
+			f.Subsidio < 0 || f.Adelanto < 0 || f.OtrosD < 0 || f.Feriados < 0:
 			errs = append(errs, t.NombreCompleto()+": los valores no pueden ser negativos")
+		case f.Feriados > dias:
+			errs = append(errs, t.NombreCompleto()+": los feriados trabajados no pueden ser más que los días del mes")
 		case f.DescansoMedico > 20:
 			errs = append(errs, t.NombreCompleto()+": el descanso médico a cargo del empleador es de hasta 20 días; los demás son de incapacidad")
 		}
@@ -125,15 +127,15 @@ func (s *Service) GuardarTareos(ctx context.Context, empresa, anio, mes int, fil
 	for _, f := range filas {
 		if _, err := tx.Exec(ctx, `INSERT INTO planilla_tareo (empresa_id, trabajador_id, anio, mes, faltas, vacaciones, descanso_medico,
 				incapacidad, maternidad, sin_goce, con_goce, horas_extra_25, horas_extra_35, tardanza_minutos, bonificacion, movilidad,
-				subsidio, adelanto, otros_descuentos)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+				subsidio, adelanto, otros_descuentos, feriados)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
 			ON CONFLICT (trabajador_id, anio, mes) DO UPDATE SET faltas=EXCLUDED.faltas, vacaciones=EXCLUDED.vacaciones,
 				descanso_medico=EXCLUDED.descanso_medico, incapacidad=EXCLUDED.incapacidad, maternidad=EXCLUDED.maternidad,
 				sin_goce=EXCLUDED.sin_goce, con_goce=EXCLUDED.con_goce, horas_extra_25=EXCLUDED.horas_extra_25,
 				horas_extra_35=EXCLUDED.horas_extra_35, tardanza_minutos=EXCLUDED.tardanza_minutos, bonificacion=EXCLUDED.bonificacion,
-				movilidad=EXCLUDED.movilidad, subsidio=EXCLUDED.subsidio, adelanto=EXCLUDED.adelanto, otros_descuentos=EXCLUDED.otros_descuentos`,
+				movilidad=EXCLUDED.movilidad, subsidio=EXCLUDED.subsidio, adelanto=EXCLUDED.adelanto, otros_descuentos=EXCLUDED.otros_descuentos, feriados=EXCLUDED.feriados`,
 			empresa, f.TrabajadorID, anio, mes, f.Faltas, f.Vacaciones, f.DescansoMedico, f.Incapacidad, f.Maternidad, f.SinGoce, f.ConGoce,
-			f.Extra25, f.Extra35, f.TardanzaMinutos, f.Bonificacion, f.Movilidad, f.Subsidio, f.Adelanto, f.OtrosD); err != nil {
+			f.Extra25, f.Extra35, f.TardanzaMinutos, f.Bonificacion, f.Movilidad, f.Subsidio, f.Adelanto, f.OtrosD, f.Feriados); err != nil {
 			return err
 		}
 	}
@@ -329,6 +331,30 @@ func (s *Service) gratiPagada(ctx context.Context, trabajador int64, anio, mes i
 	return g, err
 }
 
+// variables is the average regular variable pay (overtime, holidays
+// worked, regular bonuses) of a worker's monthly payrolls from desde to
+// hasta: it counts only when paid in at least 3 of those months, and is
+// their total over the months of the window (D.S. 001-97-TR, art. 19;
+// D.S. 005-2002-TR, art. 3).
+func (s *Service) variables(ctx context.Context, trabajador int64, desde, hasta time.Time) (money.Amount, error) {
+	desde = time.Date(desde.Year(), desde.Month(), 1, 0, 0, 0, 0, time.UTC)
+	meses := (hasta.Year()-desde.Year())*12 + int(hasta.Month()) - int(desde.Month()) + 1
+	if meses <= 0 {
+		return 0, nil
+	}
+	var total money.Amount
+	var conPago int
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(sum(m), 0), count(*) FILTER (WHERE m > 0) FROM (
+			SELECT p.anio, p.mes, sum(l.monto) AS m FROM planilla_boleta_lineas l
+			JOIN planilla_boletas b ON b.id = l.boleta_id JOIN planilla_procesos p ON p.id = b.proceso_id
+			WHERE b.trabajador_id=$1 AND p.tipo='mensual' AND make_date(p.anio, p.mes, 1) BETWEEN $2 AND $3 AND l.concepto = ANY($4)
+			GROUP BY p.anio, p.mes) x`, trabajador, desde, hasta, []string{CExtra25, CExtra35, CFeriado, CBonificacion}).Scan(&total, &conPago)
+	if err != nil || conPago < 3 {
+		return 0, err
+	}
+	return parte(total, 1, int64(meses)), nil
+}
+
 // VacacionesGozadas sums the vacation days a worker took in contabb.
 func (s *Service) VacacionesGozadas(ctx context.Context, trabajador int64) (int, error) {
 	var n int
@@ -385,6 +411,11 @@ func (s *Service) Calcular(ctx context.Context, empresa int, pais string, usuari
 		t Trabajador
 		r Resultado
 	}
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return 0, err
+	}
+	seg := Seguros{SCTRSalud: cfg.SCTRSaludTasa, SCTRPension: cfg.SCTRPensionTasa, VidaLey: cfg.VidaLeyTasa, Senati: cfg.Senati}
 	var res []calc
 	var sinTasas []string
 	for _, t := range trabs {
@@ -406,7 +437,7 @@ func (s *Service) Calcular(ctx context.Context, empresa int, pais string, usuari
 			if err != nil {
 				return 0, err
 			}
-			r = CalcularMensual(t, g, ley, anio, mes, tareos[t.ID], ac)
+			r = CalcularMensual(t, g, ley, seg, anio, mes, tareos[t.ID], ac)
 		case TipoGratificacion:
 			if t.FechaIngreso.After(fecha) || !t.FechaCese.IsZero() && t.FechaCese.Before(finMes(anio, mes-1)) {
 				continue
@@ -423,7 +454,11 @@ func (s *Service) Calcular(ctx context.Context, empresa int, pais string, usuari
 			if mes == 12 {
 				hasta = 12
 			}
-			r = CalcularGratificacion(t, g, ley, anio, hasta, f, false, hasta)
+			v, err := s.variables(ctx, t.ID, semIni, finMes(anio, mes-1))
+			if err != nil {
+				return 0, err
+			}
+			r = CalcularGratificacion(t, g, ley, anio, hasta, f, false, hasta, v)
 		case TipoCTS:
 			desde, hasta := PeriodoCTS(anio, mes)
 			if t.FechaIngreso.After(hasta) || !t.FechaCese.IsZero() && t.FechaCese.Before(hasta) {
@@ -441,7 +476,11 @@ func (s *Service) Calcular(ctx context.Context, empresa int, pais string, usuari
 			if err != nil {
 				return 0, err
 			}
-			r = CalcularCTS(t, g, ley, desde, hasta, grati, f, false)
+			v, err := s.variables(ctx, t.ID, desde, hasta)
+			if err != nil {
+				return 0, err
+			}
+			r = CalcularCTS(t, g, ley, desde, hasta, grati, f, false, v)
 		}
 		if g.CalculoEspecial {
 			r.nota("El régimen %s tiene reglas propias de beneficios: revise los importes.", g.Nombre)
@@ -590,7 +629,15 @@ func (s *Service) Liquidar(ctx context.Context, empresa int, pais string, usuari
 	if err != nil {
 		return 0, err
 	}
-	r := CalcularLiquidacion(t, g, ley, rec, gratiCTS, faltasCTS, faltasSem, ind, ac)
+	varCTS, err := s.variables(ctx, t.ID, desde, t.FechaCese)
+	if err != nil {
+		return 0, err
+	}
+	varSem, err := s.variables(ctx, t.ID, semIni, t.FechaCese)
+	if err != nil {
+		return 0, err
+	}
+	r := CalcularLiquidacion(t, g, ley, rec, gratiCTS, faltasCTS, faltasSem, ind, ac, varCTS, varSem)
 	if len(r.Lineas) == 0 {
 		return 0, contab.ValidationError{"no hay beneficios que liquidar"}
 	}

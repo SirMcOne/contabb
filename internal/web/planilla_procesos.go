@@ -89,7 +89,7 @@ func (s *Server) tareoGuardar(w http.ResponseWriter, r *http.Request) {
 		filas = append(filas, planilla.Tareo{TrabajadorID: tid, Faltas: n("faltas", i), Vacaciones: n("vacaciones", i),
 			DescansoMedico: n("descanso_medico", i), Incapacidad: n("incapacidad", i), Maternidad: n("maternidad", i),
 			SinGoce: n("sin_goce", i), ConGoce: n("con_goce", i), Extra25: m("extra25", i), Extra35: m("extra35", i),
-			TardanzaMinutos: n("tardanza", i), Bonificacion: m("bonificacion", i), Movilidad: m("movilidad", i),
+			TardanzaMinutos: n("tardanza", i), Feriados: n("feriados", i), Bonificacion: m("bonificacion", i), Movilidad: m("movilidad", i),
 			Subsidio: m("subsidio", i), Adelanto: m("adelanto", i), OtrosD: m("otros", i)})
 	}
 	volver := fmt.Sprintf("/planilla/tareo?anio=%d&mes=%d", anio, mes)

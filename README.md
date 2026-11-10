@@ -108,9 +108,11 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   `planilla_ver` (ver remuneraciones) y `planilla`.
 - Planillas: cuadro de horas mensual (faltas, vacaciones, descansos médicos, subsidios, licencias, sobretiempo, tardanzas,
   bonificaciones, movilidad, adelantos); planilla mensual con básico por días, asignación familiar, horas extra,
-  remuneración vacacional, ONP o AFP (aporte, prima con tope y sin prima desde los 65 años, comisión), renta de quinta
-  categoría por el procedimiento del art. 40 del reglamento y EsSalud con base mínima; gratificaciones de julio y diciembre
-  con la bonificación extraordinaria de la Ley 30334; CTS de mayo y noviembre con 1/6 de la gratificación; liquidación de
+  remuneración vacacional, feriados trabajados, ONP o AFP (aporte, prima con tope y sin prima desde los 65 años, comisión), renta de quinta
+  categoría por el procedimiento del art. 40 del reglamento, EsSalud con base mínima y SCTR, seguro Vida Ley y SENATI con las
+  tasas de la empresa; gratificaciones de julio y diciembre
+  con la bonificación extraordinaria de la Ley 30334; CTS de mayo y noviembre con 1/6 de la gratificación (ambas con el
+  promedio de las remuneraciones variables regulares); liquidación de
   beneficios al cese (CTS, gratificación y vacaciones truncas, vacaciones pendientes, indemnización por despido); récord
   vacacional. Cada cálculo usa los valores legales vigentes en su periodo. Al contabilizar la planilla se generan su asiento
   (gasto por centro de costo del trabajador, tributos, neto por anexo) y el de las provisiones del mes (NIC 19), que la

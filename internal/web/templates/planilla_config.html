@@ -10,6 +10,13 @@
     title="Código del establecimiento donde laboran los trabajadores; 0000 es el domicilio fiscal"></label>
   <label>Subdiario de los asientos <select name="subdiario"><option value="">—</option>
     {{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <h2 class="wide">Seguros y contribuciones del empleador</h2>
+  <p class="muted wide">Las tasas del SCTR y del seguro Vida Ley son las de las pólizas de la empresa (dependen de la aseguradora y de la
+    actividad). El SCTR se calcula para los trabajadores que lo tienen marcado en su ficha; el Vida Ley y el SENATI, para todos.</p>
+  <label>SCTR salud (%) <input name="sctr_salud_tasa" value="{{if $c.SCTRSaludTasa}}{{tasa $c.SCTRSaludTasa}}{{end}}" inputmode="decimal" class="num" placeholder="0"></label>
+  <label>SCTR pensión (%) <input name="sctr_pension_tasa" value="{{if $c.SCTRPensionTasa}}{{tasa $c.SCTRPensionTasa}}{{end}}" inputmode="decimal" class="num" placeholder="0"></label>
+  <label>Seguro Vida Ley (%) <input name="vida_ley_tasa" value="{{if $c.VidaLeyTasa}}{{tasa $c.VidaLeyTasa}}{{end}}" inputmode="decimal" class="num" placeholder="0"></label>
+  <label class="check"><input type="checkbox" name="senati" {{if $c.Senati}}checked{{end}}> Aporta al SENATI (actividad industrial, 0,75 %)</label>
   <h2 class="wide">Mapa de cuentas (PCGE)</h2>
   <p class="muted wide">Gastos de personal en la 62 y obligaciones en la 40 y la 41. Los asientos de la planilla, de las provisiones de gratificación,
     vacaciones y CTS, y de sus pagos usarán estas cuentas; la 41 se lleva por trabajador con el anexo de tipo T que se crea al registrarlo.</p>

@@ -39,6 +39,12 @@ const (
 	CAFPPrima       = "0606"
 	CAFPComision    = "0601"
 	CEsSalud        = "0804"
+	CFeriado        = "0107"
+	CSCTRSalud      = "0806"
+	CSCTREPS        = "0810"
+	CSCTRPension    = "0805"
+	CVidaLey        = "0803"
+	CSenati         = "0807"
 )
 
 // Line classes.
@@ -106,6 +112,7 @@ type Ley struct {
 	Extra25, Extra35           money.Rate // % surcharge
 	BonifEsSalud, BonifEPS     money.Rate // % of the bonus
 	DeduccionUIT               money.Rate // UIT deducted from employment income
+	Senati                     money.Rate // %, industrial activities
 	AFP                        map[string]AFP
 	Quinta                     []Tramo
 }
@@ -115,7 +122,7 @@ func leyDe(l Legislacion) Ley {
 	ley := Ley{UIT: monto("uit"), RMV: monto("rmv"), EsSalud: l.Valor("essalud"), ONP: l.Valor("onp"),
 		AsigFamiliar: l.Valor("asignacion_familiar"), Extra25: l.Valor("sobretiempo_25"), Extra35: l.Valor("sobretiempo_35"),
 		BonifEsSalud: l.Valor("bonificacion_essalud"), BonifEPS: l.Valor("bonificacion_eps"),
-		DeduccionUIT: l.Valor("quinta_deduccion_uit"), AFP: map[string]AFP{}, Quinta: l.Quinta}
+		DeduccionUIT: l.Valor("quinta_deduccion_uit"), Senati: l.Valor("senati"), AFP: map[string]AFP{}, Quinta: l.Quinta}
 	for _, a := range l.AFP {
 		ley.AFP[a.Codigo] = a
 	}
@@ -183,6 +190,7 @@ type Tareo struct {
 	Incapacidad, Maternidad, SinGoce, ConGoce           int
 	Extra25, Extra35                                    money.Amount // hours, 2 decimals
 	TardanzaMinutos                                     int
+	Feriados                                            int // holidays or rest days worked without a day off in exchange
 	Bonificacion, Movilidad, Subsidio, Adelanto, OtrosD money.Amount
 }
 
@@ -216,7 +224,14 @@ func asignacion(t Trabajador, ley Ley) money.Amount {
 // CalcularMensual is a worker's monthly pay: basic pay for the days paid,
 // family allowance, overtime, vacation pay, bonus, transport and subsidy;
 // pension (ONP or AFP), income tax withheld and the employer's EsSalud.
-func CalcularMensual(t Trabajador, g Regimen, ley Ley, anio, mes int, td Tareo, prev Acumulado) Resultado {
+// Seguros are the company's contributions set by its policies: SCTR
+// health and pension rates, Vida Ley rate (in %) and whether it pays SENATI.
+type Seguros struct {
+	SCTRSalud, SCTRPension, VidaLey money.Rate
+	Senati                          bool
+}
+
+func CalcularMensual(t Trabajador, g Regimen, ley Ley, seg Seguros, anio, mes int, td Tareo, prev Acumulado) Resultado {
 	var r Resultado
 	dp := DiasDelMes(t.FechaIngreso, t.FechaCese, anio, mes)
 	if dp == 0 {
@@ -249,6 +264,8 @@ func CalcularMensual(t Trabajador, g Regimen, ley Ley, anio, mes int, td Tareo, 
 	r.add(CExtra25, "Horas extra al 25 %", Ingreso, extra25)
 	r.add(CExtra35, "Horas extra al 35 %", Ingreso, extra35)
 	r.add(CVacacional, "Remuneración vacacional", Ingreso, vacacional)
+	feriado := parte(rem+asig, 2*int64(td.Feriados), 30) // the day is in the salary; it adds 100 % twice
+	r.add(CFeriado, "Trabajo en feriado o día de descanso", Ingreso, feriado)
 	r.add(CBonificacion, "Bonificación", Ingreso, td.Bonificacion)
 	r.add(CMovilidad, "Movilidad supeditada a la asistencia", Ingreso, td.Movilidad)
 	sub := CSubsidioInc
@@ -258,7 +275,7 @@ func CalcularMensual(t Trabajador, g Regimen, ley Ley, anio, mes int, td Tareo, 
 	r.add(sub, "Subsidio (por cuenta de EsSalud)", Ingreso, td.Subsidio)
 	r.nota("%d días pagados de %d: %d por remuneración básica y %d de vacaciones; %d sin pago.", r.Dias, dp, dias, vac, sinPago)
 
-	remunerativo := basico + asig + extra25 + extra35 + vacacional + td.Bonificacion - tardanza
+	remunerativo := basico + asig + extra25 + extra35 + feriado + vacacional + td.Bonificacion - tardanza
 	r.BasePension, r.BaseQuinta = remunerativo, remunerativo
 	r.add(CTardanza, "Tardanzas", Descuento, tardanza)
 	r.add(CAdelanto, "Adelanto", Descuento, td.Adelanto)
@@ -272,6 +289,8 @@ func CalcularMensual(t Trabajador, g Regimen, ley Ley, anio, mes int, td Tareo, 
 		r.nota("%s", nota)
 	}
 
+	aportesSeguros(&r, t, ley, seg, remunerativo)
+
 	// EsSalud: at least the minimum wage for a whole month of full-time work
 	if t.RegimenSalud != saludSIS {
 		base := remunerativo
@@ -283,6 +302,27 @@ func CalcularMensual(t Trabajador, g Regimen, ley Ley, anio, mes int, td Tareo, 
 		r.add(CEsSalud, "EsSalud (empleador)", Aporte, porc(base, ley.EsSalud))
 	}
 	return r
+}
+
+// aportesSeguros adds the employer's SCTR (for workers in risk
+// activities), Vida Ley and SENATI on the month's pay.
+func aportesSeguros(r *Resultado, t Trabajador, ley Ley, seg Seguros, base money.Amount) {
+	if base <= 0 {
+		return
+	}
+	switch t.SCTRSalud {
+	case "1":
+		r.add(CSCTRSalud, "SCTR salud (EsSalud)", Aporte, porc(base, seg.SCTRSalud))
+	case "2":
+		r.add(CSCTREPS, "SCTR salud (EPS)", Aporte, porc(base, seg.SCTRSalud))
+	}
+	if t.SCTRPension == "1" || t.SCTRPension == "2" {
+		r.add(CSCTRPension, "SCTR pensión", Aporte, porc(base, seg.SCTRPension))
+	}
+	r.add(CVidaLey, "Seguro Vida Ley", Aporte, porc(base, seg.VidaLey))
+	if seg.Senati {
+		r.add(CSenati, "SENATI", Aporte, porc(base, ley.Senati))
+	}
 }
 
 // pension withholds the worker's pension contribution on r.BasePension.
@@ -402,7 +442,8 @@ func Escala(ley Ley, neta money.Amount) money.Amount {
 // semester, less 1/180 of it for each unjustified absence, plus the
 // extraordinary bonus of Ley 30334 (EsSalud's rate, or EPS's). It bears no
 // pension, EsSalud or tax withholding.
-func CalcularGratificacion(t Trabajador, g Regimen, ley Ley, anio, hasta, faltas int, trunca bool, tope int) Resultado {
+// variables is the average of the regular variable pay of the semester.
+func CalcularGratificacion(t Trabajador, g Regimen, ley Ley, anio, hasta, faltas int, trunca bool, tope int, variables money.Amount) Resultado {
 	var r Resultado
 	if g.Gratificacion == 0 {
 		return r
@@ -411,7 +452,7 @@ func CalcularGratificacion(t Trabajador, g Regimen, ley Ley, anio, hasta, faltas
 	if n == 0 {
 		return r
 	}
-	rc := t.Remuneracion + asignacion(t, ley)
+	rc := t.Remuneracion + asignacion(t, ley) + variables
 	completa := porRate(rc, g.Gratificacion)
 	gr := parte(completa, int64(n), 6) - parte(completa, int64(faltas), 180)
 	if gr <= 0 {
@@ -428,9 +469,17 @@ func CalcularGratificacion(t Trabajador, g Regimen, ley Ley, anio, hasta, faltas
 	r.add(cg, "Gratificación", Ingreso, gr)
 	r.add(cb, nombreBonif, Ingreso, porc(gr, bonif))
 	r.BaseQuinta = r.Total(Ingreso)
-	r.nota("Gratificación: remuneración computable S/ %s × %s × %d/6 meses%s.", rc.Display(), tasaTexto(g.Gratificacion), n,
+	r.nota("Gratificación: remuneración computable S/ %s%s × %s × %d/6 meses%s.", rc.Display(), promedioTexto(variables), tasaTexto(g.Gratificacion), n,
 		map[bool]string{true: fmt.Sprintf(", menos %d faltas", faltas)}[faltas > 0])
 	return r
+}
+
+// promedioTexto mentions the variable pay included, if any.
+func promedioTexto(v money.Amount) string {
+	if v == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" y promedio de remuneraciones variables S/ %s", v.Display())
 }
 
 func tasaTexto(r money.Rate) string {
@@ -473,7 +522,8 @@ func tiempo(desde, hasta time.Time) (meses, dias int) {
 // and termination dates): the computable pay (salary, family allowance and
 // a sixth of the bonus received in the period) times the regime's days a
 // year over 360 for each month, less unjustified absences.
-func CalcularCTS(t Trabajador, g Regimen, ley Ley, desde, hasta time.Time, grati money.Amount, faltas int, trunca bool) Resultado {
+func CalcularCTS(t Trabajador, g Regimen, ley Ley, desde, hasta time.Time, grati money.Amount, faltas int, trunca bool,
+	variables money.Amount) Resultado {
 	var r Resultado
 	if g.CTSDias == 0 {
 		return r
@@ -489,15 +539,15 @@ func CalcularCTS(t Trabajador, g Regimen, ley Ley, desde, hasta time.Time, grati
 	if total == 0 {
 		return r
 	}
-	rc := t.Remuneracion + asignacion(t, ley) + parte(grati, 1, 6)
+	rc := t.Remuneracion + asignacion(t, ley) + parte(grati, 1, 6) + variables
 	cts := parte(rc, int64(g.CTSDias)*int64(total), 360*30)
 	nombre := "Compensación por tiempo de servicios"
 	if trunca {
 		nombre = "CTS trunca"
 	}
 	r.add(CCTS, nombre, Ingreso, cts)
-	r.nota("CTS: remuneración computable S/ %s (incluye 1/6 de gratificación S/ %s) × %d días/año ÷ 360 × %d meses y %d días%s.",
-		rc.Display(), parte(grati, 1, 6).Display(), g.CTSDias, meses, dias,
+	r.nota("CTS: remuneración computable S/ %s (incluye 1/6 de gratificación S/ %s%s) × %d días/año ÷ 360 × %d meses y %d días%s.",
+		rc.Display(), parte(grati, 1, 6).Display(), promedioTexto(variables), g.CTSDias, meses, dias,
 		map[bool]string{true: fmt.Sprintf(", menos %d faltas", faltas)}[faltas > 0])
 	return r
 }
@@ -537,7 +587,7 @@ func RecordVacacional(t Trabajador, g Regimen, al time.Time, gozados int) Record
 // truncated vacations and, for an unfair dismissal, the severance pay.
 // Vacations bear pension and EsSalud; the rest does not.
 func CalcularLiquidacion(t Trabajador, g Regimen, ley Ley, rec Record, gratiCTS money.Amount, faltasCTS, faltasSem int,
-	indemnizacion money.Amount, prev Acumulado) Resultado {
+	indemnizacion money.Amount, prev Acumulado, varCTS, varSem money.Amount) Resultado {
 	var r Resultado
 	cese := t.FechaCese
 	rc := t.Remuneracion + asignacion(t, ley)
@@ -550,7 +600,7 @@ func CalcularLiquidacion(t Trabajador, g Regimen, ley Ley, rec Record, gratiCTS 
 		mesDep = 5
 	}
 	desde, hasta := PeriodoCTS(anioDep, mesDep)
-	cts := CalcularCTS(t, g, ley, desde, hasta, gratiCTS, faltasCTS, true)
+	cts := CalcularCTS(t, g, ley, desde, hasta, gratiCTS, faltasCTS, true, varCTS)
 
 	// bonus: the whole months of the semester up to the termination
 	semFin := 6
@@ -561,7 +611,7 @@ func CalcularLiquidacion(t Trabajador, g Regimen, ley Ley, rec Record, gratiCTS 
 	if cese.Before(finMes(cese.Year(), topeMes)) {
 		topeMes--
 	}
-	grati := CalcularGratificacion(t, g, ley, cese.Year(), semFin, faltasSem, true, topeMes)
+	grati := CalcularGratificacion(t, g, ley, cese.Year(), semFin, faltasSem, true, topeMes, varSem)
 
 	r.Lineas = append(r.Lineas, cts.Lineas...)
 	r.Lineas = append(r.Lineas, grati.Lineas...)

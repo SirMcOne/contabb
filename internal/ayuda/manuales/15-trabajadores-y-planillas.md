@@ -22,7 +22,10 @@ En **Trabajadores → Configuración** se indican el **régimen laboral** de la 
 - gastos: remuneraciones (6211), gratificaciones (6214), vacaciones (6215), EsSalud (6271), CTS (6291) e indemnizaciones (6231);
 - por pagar al trabajador: remuneraciones (4111), gratificaciones (4114), vacaciones (4115) y CTS (4151), por anexo;
 - tributos y aportes: EsSalud (4031), ONP (4032), AFP (407) y renta de quinta (40173);
-- adelantos (141), otros descuentos (469) y subsidios por cobrar a EsSalud (168), solo si se usan.
+- adelantos (141), otros descuentos (469) y subsidios por cobrar a EsSalud (168), solo si se usan;
+- SCTR (6273 contra 403102 o la aseguradora), seguro Vida Ley (6274 contra 469) y SENATI (6277 contra 4033), si corresponden.
+
+En **Seguros y contribuciones del empleador** se registran las tasas de las pólizas de **SCTR salud**, **SCTR pensión** y **seguro Vida Ley** (las fija cada aseguradora según la actividad) y si la empresa **aporta al SENATI** (actividad industrial, 0,75 %). El SCTR se calcula solo para los trabajadores que lo tienen en su ficha; el Vida Ley y el SENATI, para todos.
 
 El plan inicial no trae la cuenta **407**: créela antes de contabilizar si tiene afiliados a una AFP. Si las cuentas de gasto exigen centro de costo, registre el **centro de costo** en la ficha de cada trabajador.
 
@@ -41,7 +44,7 @@ Al guardar se crea su **anexo de tipo T**, que se usa en la 41 y en la 14.
 En **Trabajadores → Cuadro de horas**, por mes y por trabajador, se registran:
 
 - días de **faltas**, **vacaciones**, **descanso médico** (los primeros 20 días, que paga el empleador), **incapacidad** y **maternidad** (subsidiados por EsSalud, sin remuneración), **licencia sin goce** y **con goce**;
-- **horas extra** al 25 % y al 35 %, y **minutos de tardanza**;
+- **feriados trabajados** (o días de descanso) sin descanso sustitutorio, **horas extra** al 25 % y al 35 %, y **minutos de tardanza**;
 - montos del mes: **bonificación** (remunerativa), **movilidad** supeditada a la asistencia (no remunerativa), **subsidio** pagado por cuenta de EsSalud, **adelanto** y **otros descuentos**.
 
 Lo que no se registra se entiende como mes completo trabajado.
@@ -52,7 +55,8 @@ En **Trabajadores → Planillas y beneficios**, elija **Planilla de remuneracion
 
 - remuneración básica por los días pagados (mes de 30 días; el mes de ingreso o cese cuenta sus días), asignación familiar (10 % de la remuneración mínima), horas extra sobre el valor hora de la remuneración más la asignación, remuneración vacacional, bonificación, movilidad y subsidio;
 - descuentos: tardanzas, ONP (13 %) o AFP (aporte, prima de seguro hasta la remuneración máxima asegurable y comisión; sin prima desde los 65 años), renta de quinta categoría, adelantos y otros descuentos;
-- aporte del empleador: EsSalud (9 %, sobre la remuneración mínima como base mínima en un mes completo; sin EsSalud con SIS).
+- el feriado trabajado sin descanso sustitutorio paga la remuneración del día dos veces más (D.Leg. 713);
+- aportes del empleador: EsSalud (9 %, sobre la remuneración mínima como base mínima en un mes completo; sin EsSalud con SIS), SCTR, seguro Vida Ley y SENATI con las tasas de la configuración.
 
 La **quinta categoría** sigue el artículo 40 del reglamento: proyecta la renta del año (lo pagado, el mes, la remuneración de los meses que faltan y las gratificaciones por pagar), resta 7 UIT, aplica la escala y retiene en el mes la parte que corresponde (1/12 de enero a marzo, luego 1/9, 1/8, 1/5, 1/4 y la regularización en diciembre).
 
@@ -69,13 +73,13 @@ La remuneración vacacional usa primero lo provisionado para vacaciones. **Anula
 
 ## Gratificación
 
-En julio y diciembre, elija **Gratificación** y el mes. Corresponde una remuneración (media en la pequeña empresa; nada en la microempresa) por los meses completos del semestre, menos 1/180 por cada falta, más la **bonificación extraordinaria** de la Ley 30334 (9 %, o 6,75 % con EPS). No lleva ONP, AFP ni EsSalud.
+En julio y diciembre, elija **Gratificación** y el mes. Corresponde una remuneración (media en la pequeña empresa; nada en la microempresa) por los meses completos del semestre, menos 1/180 por cada falta, más la **bonificación extraordinaria** de la Ley 30334 (9 %, o 6,75 % con EPS). Si el trabajador cobró horas extra, feriados trabajados o bonificaciones en al menos 3 meses del semestre, su promedio entra en la remuneración computable. No lleva ONP, AFP ni EsSalud.
 
 Al contabilizarla se aplica la provisión del semestre y la diferencia va al gasto.
 
 ## CTS
 
-En mayo y noviembre, elija **Depósito de CTS**. Se calcula sobre la remuneración más la asignación familiar y 1/6 de la gratificación del semestre, por los meses y días del periodo (noviembre a abril, o mayo a octubre), menos las faltas: 30 días por año en el régimen general y 15 en la pequeña empresa.
+En mayo y noviembre, elija **Depósito de CTS**. Se calcula sobre la remuneración más la asignación familiar y 1/6 de la gratificación del semestre, más el promedio de las remuneraciones variables cobradas en al menos 3 meses del periodo, por los meses y días del periodo (noviembre a abril, o mayo a octubre), menos las faltas: 30 días por año en el régimen general y 15 en la pequeña empresa.
 
 El **archivo de abono** del proceso trae la cuenta CTS de cada trabajador para el depósito.
 

@@ -261,6 +261,15 @@ func (s *Service) asientoBoleta(ctx context.Context, tx pgx.Tx, empresa int, p P
 		case CEsSalud:
 			a.gasto(c.CtaEssalud, "EsSalud", cc, quien, l.Monto)
 			a.add(c.CtaEssaludPagar, "EsSalud por pagar", "H", "", l.Monto)
+		case CSCTRSalud, CSCTREPS, CSCTRPension:
+			a.gasto(c.CtaSCTR, "SCTR", cc, quien, l.Monto)
+			a.add(c.CtaSCTRPagar, "SCTR por pagar", "H", "", l.Monto)
+		case CVidaLey:
+			a.gasto(c.CtaVidaLey, "seguro Vida Ley", cc, quien, l.Monto)
+			a.add(c.CtaSegurosPagar, "seguro Vida Ley por pagar", "H", "", l.Monto)
+		case CSenati:
+			a.gasto(c.CtaSenati, "SENATI", cc, quien, l.Monto)
+			a.add(c.CtaSenatiPagar, "SENATI por pagar", "H", "", l.Monto)
 		case CONP:
 			a.add(c.CtaONPPagar, "ONP por pagar", "H", "", l.Monto)
 		case CAFPAporte, CAFPPrima, CAFPComision:

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/contab"
+	"contabb/internal/money"
 	"contabb/internal/secreto"
 )
 
@@ -116,28 +117,36 @@ func (s *Service) BuscarOcupaciones(ctx context.Context, pais, q string) ([]Opci
 
 // Config holds a company's regime, workplace, voucher book and account map.
 type Config struct {
-	Regimen            string
-	Periodicidad       string
-	Establecimiento    string
-	Subdiario          string
-	CtaRemuneraciones  string
-	CtaGratificaciones string
-	CtaVacaciones      string
-	CtaEssalud         string
-	CtaCTS             string
-	CtaRemPagar        string
-	CtaGratiPagar      string
-	CtaVacPagar        string
-	CtaCTSPagar        string
-	CtaEssaludPagar    string
-	CtaONPPagar        string
-	CtaAFPPagar        string
-	CtaQuintaPagar     string
-	CtaAdelantos       string
-	CtaOtrosDesc       string
-	CtaSubsidios       string
-	CtaIndemnizacion   string
-	Guardada           bool // false while the company has not saved its settings
+	Regimen                                     string
+	Periodicidad                                string
+	Establecimiento                             string
+	Subdiario                                   string
+	CtaRemuneraciones                           string
+	CtaGratificaciones                          string
+	CtaVacaciones                               string
+	CtaEssalud                                  string
+	CtaCTS                                      string
+	CtaRemPagar                                 string
+	CtaGratiPagar                               string
+	CtaVacPagar                                 string
+	CtaCTSPagar                                 string
+	CtaEssaludPagar                             string
+	CtaONPPagar                                 string
+	CtaAFPPagar                                 string
+	CtaQuintaPagar                              string
+	CtaAdelantos                                string
+	CtaOtrosDesc                                string
+	CtaSubsidios                                string
+	CtaIndemnizacion                            string
+	CtaSCTR                                     string
+	CtaVidaLey                                  string
+	CtaSenati                                   string
+	CtaSCTRPagar                                string
+	CtaSegurosPagar                             string
+	CtaSenatiPagar                              string
+	SCTRSaludTasa, SCTRPensionTasa, VidaLeyTasa money.Rate // % of the pay, set by the company's policies
+	Senati                                      bool
+	Guardada                                    bool // false while the company has not saved its settings
 }
 
 // CampoCuenta describes one account of the map.
@@ -167,6 +176,12 @@ func (c *Config) Cuentas() []CampoCuenta {
 		{"cta_adelantos", "Adelantos de remuneraciones", "14", "141", &c.CtaAdelantos},
 		{"cta_otros_desc", "Otros descuentos (judiciales, sindicales)", "4", "469", &c.CtaOtrosDesc},
 		{"cta_subsidios", "Subsidios por cobrar a EsSalud", "16", "168", &c.CtaSubsidios},
+		{"cta_sctr", "SCTR", "627", "6273", &c.CtaSCTR},
+		{"cta_vida_ley", "Seguro Vida Ley", "627", "6274", &c.CtaVidaLey},
+		{"cta_senati", "Contribución al SENATI", "627", "6277", &c.CtaSenati},
+		{"cta_sctr_pagar", "SCTR por pagar", "4", "403102", &c.CtaSCTRPagar},
+		{"cta_seguros_pagar", "Seguro Vida Ley por pagar", "4", "469", &c.CtaSegurosPagar},
+		{"cta_senati_pagar", "SENATI por pagar", "403", "4033", &c.CtaSenatiPagar},
 	}
 }
 
@@ -176,11 +191,13 @@ func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	c := Config{Regimen: "01", Periodicidad: "1", Establecimiento: "0000"}
 	err := s.pool.QueryRow(ctx, `SELECT regimen, periodicidad, establecimiento, subdiario, cta_remuneraciones, cta_gratificaciones,
 			cta_vacaciones, cta_essalud, cta_cts, cta_rem_pagar, cta_grati_pagar, cta_vac_pagar, cta_cts_pagar, cta_essalud_pagar,
-			cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar, cta_adelantos, cta_otros_desc, cta_subsidios, cta_indemnizacion
+			cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar, cta_adelantos, cta_otros_desc, cta_subsidios, cta_indemnizacion, cta_sctr, cta_vida_ley,
+			cta_senati, cta_sctr_pagar, cta_seguros_pagar, cta_senati_pagar, sctr_salud_tasa, sctr_pension_tasa, vida_ley_tasa, senati
 		FROM planilla_config WHERE empresa_id=$1`, empresa).Scan(&c.Regimen, &c.Periodicidad, &c.Establecimiento, &c.Subdiario,
 		&c.CtaRemuneraciones, &c.CtaGratificaciones, &c.CtaVacaciones, &c.CtaEssalud, &c.CtaCTS, &c.CtaRemPagar, &c.CtaGratiPagar,
 		&c.CtaVacPagar, &c.CtaCTSPagar, &c.CtaEssaludPagar, &c.CtaONPPagar, &c.CtaAFPPagar, &c.CtaQuintaPagar, &c.CtaAdelantos, &c.CtaOtrosDesc,
-		&c.CtaSubsidios, &c.CtaIndemnizacion)
+		&c.CtaSubsidios, &c.CtaIndemnizacion, &c.CtaSCTR, &c.CtaVidaLey, &c.CtaSenati, &c.CtaSCTRPagar, &c.CtaSegurosPagar,
+		&c.CtaSenatiPagar, &c.SCTRSaludTasa, &c.SCTRPensionTasa, &c.VidaLeyTasa, &c.Senati)
 	if err == nil {
 		c.Guardada = true
 		return c, nil
@@ -218,6 +235,12 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, pais string, c
 	} else if !ok {
 		errs = append(errs, "elija la periodicidad de la planilla")
 	}
+	for _, x := range []money.Rate{c.SCTRSaludTasa, c.SCTRPensionTasa, c.VidaLeyTasa} {
+		if x < 0 || x > 10_000_000 {
+			errs = append(errs, "las tasas de SCTR y Vida Ley van de 0 % a 10 %")
+			break
+		}
+	}
 	if !reEstablecimiento.MatchString(c.Establecimiento) {
 		errs = append(errs, "el código de establecimiento tiene 4 dígitos (0000 es el domicilio fiscal)")
 	}
@@ -248,8 +271,9 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, pais string, c
 	_, err = s.pool.Exec(ctx, `INSERT INTO planilla_config (empresa_id, regimen, periodicidad, establecimiento, subdiario,
 			cta_remuneraciones, cta_gratificaciones, cta_vacaciones, cta_essalud, cta_cts, cta_rem_pagar, cta_grati_pagar, cta_vac_pagar,
 			cta_cts_pagar, cta_essalud_pagar, cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar, cta_adelantos, cta_otros_desc, cta_subsidios,
-			cta_indemnizacion)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+			cta_indemnizacion, cta_sctr, cta_vida_ley, cta_senati, cta_sctr_pagar, cta_seguros_pagar, cta_senati_pagar, sctr_salud_tasa,
+			sctr_pension_tasa, vida_ley_tasa, senati)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)
 		ON CONFLICT (empresa_id) DO UPDATE SET regimen=EXCLUDED.regimen, periodicidad=EXCLUDED.periodicidad,
 			establecimiento=EXCLUDED.establecimiento, subdiario=EXCLUDED.subdiario, cta_remuneraciones=EXCLUDED.cta_remuneraciones,
 			cta_gratificaciones=EXCLUDED.cta_gratificaciones, cta_vacaciones=EXCLUDED.cta_vacaciones, cta_essalud=EXCLUDED.cta_essalud,
@@ -257,10 +281,14 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, pais string, c
 			cta_vac_pagar=EXCLUDED.cta_vac_pagar, cta_cts_pagar=EXCLUDED.cta_cts_pagar, cta_essalud_pagar=EXCLUDED.cta_essalud_pagar,
 			cta_onp_pagar=EXCLUDED.cta_onp_pagar, cta_afp_pagar=EXCLUDED.cta_afp_pagar, cta_quinta_pagar=EXCLUDED.cta_quinta_pagar,
 			cta_adelantos=EXCLUDED.cta_adelantos, cta_otros_desc=EXCLUDED.cta_otros_desc, cta_subsidios=EXCLUDED.cta_subsidios,
-			cta_indemnizacion=EXCLUDED.cta_indemnizacion, modificado=now()`,
+			cta_indemnizacion=EXCLUDED.cta_indemnizacion, cta_sctr=EXCLUDED.cta_sctr, cta_vida_ley=EXCLUDED.cta_vida_ley,
+			cta_senati=EXCLUDED.cta_senati, cta_sctr_pagar=EXCLUDED.cta_sctr_pagar, cta_seguros_pagar=EXCLUDED.cta_seguros_pagar,
+			cta_senati_pagar=EXCLUDED.cta_senati_pagar, sctr_salud_tasa=EXCLUDED.sctr_salud_tasa, sctr_pension_tasa=EXCLUDED.sctr_pension_tasa,
+			vida_ley_tasa=EXCLUDED.vida_ley_tasa, senati=EXCLUDED.senati, modificado=now()`,
 		empresa, c.Regimen, c.Periodicidad, c.Establecimiento, c.Subdiario, c.CtaRemuneraciones, c.CtaGratificaciones, c.CtaVacaciones,
 		c.CtaEssalud, c.CtaCTS, c.CtaRemPagar, c.CtaGratiPagar, c.CtaVacPagar, c.CtaCTSPagar, c.CtaEssaludPagar, c.CtaONPPagar,
-		c.CtaAFPPagar, c.CtaQuintaPagar, c.CtaAdelantos, c.CtaOtrosDesc, c.CtaSubsidios, c.CtaIndemnizacion)
+		c.CtaAFPPagar, c.CtaQuintaPagar, c.CtaAdelantos, c.CtaOtrosDesc, c.CtaSubsidios, c.CtaIndemnizacion, c.CtaSCTR, c.CtaVidaLey,
+		c.CtaSenati, c.CtaSCTRPagar, c.CtaSegurosPagar, c.CtaSenatiPagar, c.SCTRSaludTasa, c.SCTRPensionTasa, c.VidaLeyTasa, c.Senati)
 	return err
 }
 

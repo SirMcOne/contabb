@@ -326,6 +326,15 @@ func (s *Server) planillaConfigGuardar(w http.ResponseWriter, r *http.Request) {
 	for _, c := range cfg.Cuentas() {
 		*c.Valor = f(c.Campo)
 	}
+	var errs []string
+	cfg.SCTRSaludTasa = leerRate(&errs, "tasa del SCTR salud", f("sctr_salud_tasa"))
+	cfg.SCTRPensionTasa = leerRate(&errs, "tasa del SCTR pensión", f("sctr_pension_tasa"))
+	cfg.VidaLeyTasa = leerRate(&errs, "tasa del seguro Vida Ley", f("vida_ley_tasa"))
+	cfg.Senati = r.FormValue("senati") != ""
+	if len(errs) > 0 {
+		s.renderPlanillaConfig(w, r, cfg, errs)
+		return
+	}
 	err := s.pln.GuardarConfig(r.Context(), se.EmpresaID, se.Localizacion().Codigo(), cfg)
 	if msg, ok := msgError(err); ok {
 		s.renderPlanillaConfig(w, r, cfg, strings.Split(msg, "; "))
