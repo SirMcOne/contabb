@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cat}}
+<p><a href="/trabajadores">← Trabajadores</a></p>
+<div class="titlebar"><h1>Importar trabajadores</h1></div>
+<ol>
+  <li>Descargue la <a href="/trabajadores/importar/plantilla">plantilla CSV</a>, ábrala en Excel y borre la fila de ejemplo.</li>
+  <li>Llene una fila por trabajador con los códigos de las tablas de SUNAT (abajo). Las columnas vacías toman lo mismo que el formulario de
+    un trabajador nuevo; las fechas van como dd/mm/aaaa y los sí/no como S o N.</li>
+  <li>Guárdela como CSV o como libro de Excel (.xlsx) y súbala aquí. Se revisan todas las filas antes de guardar: si una tiene errores, no se
+    importa ninguna y se indica qué corregir en cada fila.</li>
+</ol>
+<form method="post" action="/trabajadores/importar" enctype="multipart/form-data" class="inline-form regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Archivo CSV o Excel <input type="file" name="archivo" accept=".csv,.txt,.xlsx" required></label>
+  <button class="primary">Revisar e importar</button>
+</form>
+<p class="muted">Escriba los números de cuenta, el CUSPP y los documentos como texto en Excel (formato de celda «Texto»): si no, Excel les
+  quita los ceros iniciales o los pasa a notación científica. Los trabajadores que ya están registrados no se modifican. Los importados
+  quedan pendientes de alta en el T-Registro.</p>
+
+<h2>Códigos más usados</h2>
+<details class="regbox"><summary>Régimen laboral (regimen_laboral)</summary>
+  <ul>{{range $d.Regimenes}}<li><span class="code">{{.Codigo}}</span> {{.Nombre}}</li>{{end}}</ul></details>
+<details class="regbox"><summary>Tipo de trabajador (tipo_trabajador) y categoría (categoria)</summary>
+  <ul>{{range index $c "tipo_trabajador"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul>
+  <ul>{{range index $c "categoria_ocupacional"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul></details>
+<details class="regbox"><summary>Tipo de contrato (tipo_contrato)</summary>
+  <ul>{{range index $c "tipo_contrato"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul></details>
+<details class="regbox"><summary>Situación educativa (situacion_educativa)</summary>
+  <ul>{{range index $c "situacion_educativa"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul></details>
+<details class="regbox"><summary>Régimen pensionario (regimen_pensionario) y de salud (regimen_salud)</summary>
+  <ul>{{range index $c "regimen_pensionario"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul>
+  <ul>{{range index $c "regimen_salud"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul>
+  <p class="muted">comision_afp: flujo o mixta. sctr_salud: vacío, 1 (EsSalud) o 2 (EPS). sctr_pension: 0, 1 (ONP) o 2 (privado).</p></details>
+<details class="regbox"><summary>Tipo de pago (tipo_pago) y bancos (banco, banco_cts)</summary>
+  <ul>{{range index $c "tipo_pago"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul>
+  <ul>{{range index $c "entidad_financiera"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul></details>
+<details class="regbox"><summary>Documento (tipo_doc), vía (via_tipo) y zona (zona_tipo)</summary>
+  <ul>{{range index $c "tipo_documento"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul>
+  <ul>{{range index $c "via"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul>
+  <ul>{{range index $c "zona"}}<li><span class="code">{{.Clave}}</span> {{.Descripcion}}</li>{{end}}</ul></details>
+<p class="muted">La ocupación (tabla 30, 6 dígitos), el ubigeo y la nacionalidad (9589 = Perú) se consultan en el formulario de un
+  trabajador nuevo, que busca la ocupación y el distrito por nombre.</p>
+{{end}}

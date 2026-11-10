@@ -417,6 +417,11 @@ func (s *Server) routes() {
 
 	s.handle("GET /trabajadores", s.trabajadoresLista, permPlanillaVer)
 	s.handle("GET /trabajadores/nuevo", s.trabajadorForm, permPlanilla)
+	s.handle("GET /trabajadores/importar", s.trabajadoresImportarForm, permPlanilla)
+	s.handle("POST /trabajadores/importar", s.trabajadoresImportar, permPlanilla)
+	s.handle("GET /trabajadores/importar/plantilla", s.trabajadoresPlantilla, permPlanillaVer)
+	s.handle("GET /planilla/tareo/csv", s.tareoCSV, permPlanillaVer)
+	s.handle("POST /planilla/tareo/importar", s.tareoImportar, permPlanilla)
 	s.handle("POST /trabajadores", s.trabajadorGuardar, permPlanilla)
 	s.handle("GET /trabajadores/{id}", s.trabajadorForm, permPlanillaVer)
 	s.handle("POST /trabajadores/{id}/cese", s.trabajadorCese, permPlanilla)

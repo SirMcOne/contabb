@@ -39,6 +39,16 @@ Si el trabajador ingresó antes de usar contabb, indique en **Vacaciones gozadas
 
 Al guardar se crea su **anexo de tipo T**, que se usa en la 41 y en la 14.
 
+## Importar trabajadores
+
+En **Trabajadores → Importar desde CSV o Excel**:
+
+1. Descargue la **plantilla**, ábrala en Excel y borre la fila de ejemplo.
+2. Llene una fila por trabajador con los códigos de SUNAT (la página muestra los más usados). Las columnas vacías toman lo mismo que el formulario de un trabajador nuevo; las fechas van como dd/mm/aaaa y los sí/no como S o N.
+3. Guárdela como CSV o como libro de Excel (.xlsx) y súbala.
+
+Se revisan todas las filas antes de guardar: si alguna tiene errores no se importa ninguna y se indica qué corregir en cada fila. Los trabajadores ya registrados no se modifican. Escriba documentos, cuentas y CUSPP con formato de celda «Texto», para que Excel no les quite los ceros iniciales ni los pase a notación científica (contabb repone los ceros del DNI).
+
 ## Cuadro de horas
 
 En **Trabajadores → Cuadro de horas**, por mes y por trabajador, se registran:
@@ -48,6 +58,8 @@ En **Trabajadores → Cuadro de horas**, por mes y por trabajador, se registran:
 - montos del mes: **bonificación** (remunerativa), **movilidad** supeditada a la asistencia (no remunerativa), **subsidio** pagado por cuenta de EsSalud, **adelanto** y **otros descuentos**.
 
 Lo que no se registra se entiende como mes completo trabajado.
+
+Para cargarlo desde un reloj de marcación o una hoja de cálculo, **Descargar en CSV** baja el cuadro del mes con un trabajador por fila; llénelo y súbalo con **Importar**. Cada fila reemplaza lo registrado del trabajador (por número de documento) y los que no están en el archivo no cambian. Si una fila tiene errores, no se importa nada.
 
 ## Planilla mensual
 

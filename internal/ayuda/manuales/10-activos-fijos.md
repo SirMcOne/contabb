@@ -6,6 +6,8 @@ Registrar activos, calcular la depreciación con libro NIIF y tributario, dar de
 
 En **Activos fijos → Categorías** se definen los grupos de activos con sus cuentas: cuenta del activo (33 tangibles, 31 propiedades de inversión, 34 intangibles), depreciación acumulada (39x), gasto (68x) y, si se desea, cuentas propias de costo neto de enajenación (655) y de castigo. Cada categoría propone la vida útil NIIF y la tasa tributaria.
 
+Lo que no se deprecia, como los **terrenos** o los intangibles de vida indefinida, lleva solo la cuenta del activo: deje en blanco las cuentas 39 y 68, con la vida útil y la tasa en cero y la clase tributaria **Terrenos**. Si luego un activo de esa categoría tuviera vida útil, tasa o depreciación inicial, se le pedirán sus cuentas 39 y 68.
+
 ## Registrar un activo
 
 En **Activos fijos → Registro de activos → Nuevo activo**:

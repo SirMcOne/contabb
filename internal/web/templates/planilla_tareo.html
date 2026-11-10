@@ -6,6 +6,17 @@
   <label>Año <input name="anio" type="number" value="{{$d.Anio}}" class="num"></label>
   <button>Ver</button>
 </form>
+<div class="actions no-print">
+  <a class="button" href="/planilla/tareo/csv?anio={{$d.Anio}}&mes={{$d.Mes}}">Descargar en CSV</a>
+  {{if .S.Puede "planilla"}}
+  <form method="post" action="/planilla/tareo/importar" enctype="multipart/form-data" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="anio" value="{{$d.Anio}}"><input type="hidden" name="mes" value="{{$d.Mes}}">
+    <label>Importar CSV o Excel <input type="file" name="archivo" accept=".csv,.txt,.xlsx" required></label>
+    <button>Importar</button>
+  </form>{{end}}
+</div>
+<p class="muted">Para cargarlo desde un reloj de marcación u hoja de cálculo: descargue el CSV del mes, llene las columnas y súbalo. Cada
+  fila reemplaza lo registrado del trabajador (por número de documento); los que no estén en el archivo no cambian.</p>
 <p class="muted">Días no laborados por tipo (tabla 21 de SUNAT), sobretiempo y montos variables del mes. Lo que no se registra se
   entiende como mes completo trabajado. El descanso médico es el que paga el empleador (primeros 20 días); la incapacidad y la
   maternidad son días subsidiados por EsSalud, sin remuneración.</p>

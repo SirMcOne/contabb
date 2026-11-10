@@ -63,7 +63,10 @@ const (
 const TasaMinimaIntangible = money.Amount(1000)
 
 // ValidarCuentasActivo checks the PCGE accounts of an asset or category.
-func ValidarCuentasActivo(naturaleza, activo, depreciacion, gasto string) []string {
+// What is not depreciated (land, intangibles of indefinite life) needs no
+// accumulated-depreciation (39) or expense (68) account; given, they are
+// still checked.
+func ValidarCuentasActivo(naturaleza, activo, depreciacion, gasto string, deprecia bool) []string {
 	var errs []string
 	prefijos := map[string][]string{Tangible: {"33", "32"}, Inversion: {"31"}, Intangible: {"34"}}[naturaleza]
 	ok := false
@@ -72,6 +75,9 @@ func ValidarCuentasActivo(naturaleza, activo, depreciacion, gasto string) []stri
 	}
 	if !ok {
 		errs = append(errs, fmt.Sprintf("la cuenta del activo debe ser de la %s", strings.Join(prefijos, " o la ")))
+	}
+	if !deprecia && depreciacion == "" && gasto == "" {
+		return errs
 	}
 	if !strings.HasPrefix(depreciacion, "39") {
 		errs = append(errs, "la cuenta de depreciación o amortización acumulada debe ser de la 39")

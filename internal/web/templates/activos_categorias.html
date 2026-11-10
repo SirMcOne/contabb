@@ -23,8 +23,12 @@
   <label class="wide">Descripción <input name="descripcion" value="{{$c.Descripcion}}" maxlength="80" required></label>
   <label>Naturaleza <select name="naturaleza">{{range $d.Naturalezas}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $c.Naturaleza}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
   <label>Cuenta del activo <input name="cta_activo" value="{{$c.CtaActivo}}" inputmode="numeric" required placeholder="33611"></label>
-  <label>Depreciación o amortización acumulada <input name="cta_depreciacion" value="{{$c.CtaDepreciacion}}" inputmode="numeric" required placeholder="39136"></label>
-  <label>Gasto de depreciación o amortización <input name="cta_gasto" value="{{$c.CtaGasto}}" inputmode="numeric" required placeholder="68143"></label>
+  <label>Depreciación o amortización acumulada <input name="cta_depreciacion" value="{{$c.CtaDepreciacion}}" inputmode="numeric" placeholder="39136"
+    title="Vacía si la categoría no se deprecia (terrenos): vida útil y tasa en cero"></label>
+  <label>Gasto de depreciación o amortización <input name="cta_gasto" value="{{$c.CtaGasto}}" inputmode="numeric" placeholder="68143"
+    title="Vacía si la categoría no se deprecia (terrenos): vida útil y tasa en cero"></label>
+  <p class="muted wide">Para lo que no se deprecia (terrenos, intangibles de vida indefinida) deje en blanco las cuentas 39 y 68, con la
+    vida útil y la tasa en cero y la clase tributaria «Terrenos».</p>
   <label>Vida útil NIIF (meses) <input type="number" name="vida_util_meses" value="{{$c.VidaUtilMeses}}" min="0" max="1200"></label>
   <label>Tasa tributaria anual (%) <input name="tasa_tributaria" value="{{$c.TasaTributaria}}" inputmode="decimal" class="num"></label>
   <label class="wide">Clase tributaria (art. 22 RLIR) <select name="clase_tributaria"><option value="">— (intangibles o sin tope)</option>

@@ -36,8 +36,13 @@ func TestInmobiliario(t *testing.T) {
 		}
 		return id
 	}
+	// land does not depreciate: it needs no 39 or 68 account
 	teri := cat(Categoria{Codigo: "TERI", Descripcion: "TERRENOS INVERSION", Naturaleza: pe.Inversion, CtaActivo: "31111",
-		CtaDepreciacion: "39111", CtaGasto: "68111", ClaseTributaria: "terrenos"})
+		ClaseTributaria: "terrenos"})
+	if _, err := s.GuardarCategoria(ctx, emp, Categoria{Codigo: "MAL", Descripcion: "SIN CUENTAS", Naturaleza: pe.Tangible,
+		CtaActivo: "33211", VidaUtilMeses: 120}); err == nil {
+		t.Error("a depreciable category without 39 and 68 accounts")
+	}
 	edii := cat(Categoria{Codigo: "EDII", Descripcion: "EDIFICACIONES INVERSION", Naturaleza: pe.Inversion, CtaActivo: "31121",
 		CtaDepreciacion: "39111", CtaGasto: "68111", VidaUtilMeses: 240, TasaTributaria: 500, ClaseTributaria: "edificios"})
 	edip := cat(Categoria{Codigo: "EDIP", Descripcion: "EDIFICACIONES USO PROPIO", Naturaleza: pe.Tangible, CtaActivo: "33211",

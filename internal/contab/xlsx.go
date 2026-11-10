@@ -3,12 +3,16 @@ package contab
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/csv"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/charmap"
 )
 
 // hojaXLSX is one worksheet read as text rows.
@@ -145,4 +149,51 @@ func columnaXLSX(ref string) int {
 		n = n*26 + int(r-'A'+1)
 	}
 	return n - 1
+}
+
+// LeerFilas reads a table someone uploads: the first non-empty sheet of an
+// Excel workbook (.xlsx), or a CSV separated by commas, semicolons (what
+// spreadsheets save in Spanish locales) or tabs, in UTF-8 or the
+// Windows-1252 that Excel writes.
+func LeerFilas(nombre string, r io.Reader) ([][]string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	switch n := strings.ToLower(nombre); {
+	case strings.HasSuffix(n, ".xlsx"):
+		hojas, err := leerXLSX(data)
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range hojas {
+			if len(h.Filas) > 0 {
+				return h.Filas, nil
+			}
+		}
+		return nil, ValidationError{"el libro de Excel está vacío"}
+	case strings.HasSuffix(n, ".xls"):
+		return nil, ValidationError{"el formato .xls antiguo no se lee; guarde el archivo como .xlsx o CSV"}
+	}
+	if !utf8.Valid(data) {
+		if data, err = charmap.Windows1252.NewDecoder().Bytes(data); err != nil {
+			return nil, ValidationError{"no se reconoce la codificación del archivo; guárdelo como CSV UTF-8"}
+		}
+	}
+	text := strings.TrimPrefix(string(data), "\ufeff")
+	cr := csv.NewReader(strings.NewReader(text))
+	first, _, _ := strings.Cut(text, "\n")
+	switch n := max(strings.Count(first, ";"), strings.Count(first, ","), strings.Count(first, "\t")); {
+	case n == strings.Count(first, ";"):
+		cr.Comma = ';'
+	case n == strings.Count(first, "\t"):
+		cr.Comma = '\t'
+	}
+	cr.FieldsPerRecord = -1
+	cr.LazyQuotes = true
+	filas, err := cr.ReadAll()
+	if err != nil {
+		return nil, ValidationError{"el CSV no se puede leer: " + err.Error()}
+	}
+	return filas, nil
 }

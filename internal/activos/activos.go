@@ -171,7 +171,10 @@ func (s *Service) GuardarCategoria(ctx context.Context, empresa int, c Categoria
 	if c.Naturaleza != pe.Tangible && c.Naturaleza != pe.Inversion && c.Naturaleza != pe.Intangible {
 		errs = append(errs, "naturaleza inválida")
 	}
-	errs = append(errs, pe.ValidarCuentasActivo(c.Naturaleza, c.CtaActivo, c.CtaDepreciacion, c.CtaGasto)...)
+	c.CtaDepreciacion, c.CtaGasto = strings.TrimSpace(c.CtaDepreciacion), strings.TrimSpace(c.CtaGasto)
+	// a category that does not depreciate (land) needs no 39 or 68 account
+	errs = append(errs, pe.ValidarCuentasActivo(c.Naturaleza, c.CtaActivo, c.CtaDepreciacion, c.CtaGasto,
+		c.VidaUtilMeses > 0 || c.TasaTributaria > 0)...)
 	c.CtaBajaVenta, c.CtaBajaCastigo = strings.TrimSpace(c.CtaBajaVenta), strings.TrimSpace(c.CtaBajaCastigo)
 	for _, cta := range []string{c.CtaActivo, c.CtaDepreciacion, c.CtaGasto, c.CtaBajaVenta, c.CtaBajaCastigo} {
 		if cta != "" {
@@ -445,9 +448,12 @@ func (s *Service) Guardar(ctx context.Context, empresa int, a Activo) (int64, er
 	if a.CtaGasto == "" {
 		a.CtaGasto = cat.CtaGasto
 	}
-	errs = append(errs, pe.ValidarCuentasActivo(a.Naturaleza, a.CtaActivo, a.CtaDepreciacion, a.CtaGasto)...)
+	deprecia := a.VidaUtilMeses > 0 || a.TasaTributaria > 0 || a.DepInicialNIIF > 0 || a.DepInicialTrib > 0
+	errs = append(errs, pe.ValidarCuentasActivo(a.Naturaleza, a.CtaActivo, a.CtaDepreciacion, a.CtaGasto, deprecia)...)
 	for _, cta := range []string{a.CtaActivo, a.CtaDepreciacion, a.CtaGasto} {
-		errs = append(errs, s.cuentaImputable(ctx, empresa, cta)...)
+		if cta != "" {
+			errs = append(errs, s.cuentaImputable(ctx, empresa, cta)...)
+		}
 	}
 	if a.CentroCosto != "" {
 		var ok bool

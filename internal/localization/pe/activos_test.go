@@ -43,13 +43,22 @@ func TestActivosFijos(t *testing.T) {
 }
 
 func TestValidarCuentasActivo(t *testing.T) {
-	if errs := ValidarCuentasActivo(Tangible, "33611", "39132", "68142"); len(errs) != 0 {
+	if errs := ValidarCuentasActivo(Tangible, "33611", "39132", "68142", true); len(errs) != 0 {
 		t.Error(errs)
 	}
-	if errs := ValidarCuentasActivo(Intangible, "33611", "38", "65"); len(errs) != 3 {
+	if errs := ValidarCuentasActivo(Intangible, "33611", "38", "65", true); len(errs) != 3 {
 		t.Errorf("se esperaban 3 errores: %v", errs)
 	}
-	if errs := ValidarCuentasActivo(Inversion, "3121", "3911", "6811"); len(errs) != 0 {
+	if errs := ValidarCuentasActivo(Tangible, "33111", "", "", false); len(errs) != 0 {
+		t.Errorf("land without depreciation accounts: %v", errs)
+	}
+	if errs := ValidarCuentasActivo(Tangible, "33111", "", "", true); len(errs) != 2 {
+		t.Errorf("a depreciable asset without its accounts: %v", errs)
+	}
+	if errs := ValidarCuentasActivo(Tangible, "33111", "38", "", false); len(errs) != 2 {
+		t.Errorf("accounts given are still checked: %v", errs)
+	}
+	if errs := ValidarCuentasActivo(Inversion, "3121", "3911", "6811", true); len(errs) != 0 {
 		t.Error(errs)
 	}
 }

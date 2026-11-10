@@ -119,7 +119,8 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   vacación, la gratificación, la CTS y la liquidación aplican, llevando la diferencia al gasto; anular deja recalcular.
   Boletas de pago imprimibles y por correo (D.S. 009-2011-TR), archivo de abono de haberes y de CTS, archivos de importación
   del PLAME (.jor, .snl, .rem) y de AFPnet (texto de ancho fijo), reportes de provisiones, récord vacacional, contratos por
-  vencer y retenciones de quinta, y certificados de trabajo y de retenciones.
+  vencer y retenciones de quinta, y certificados de trabajo y de retenciones. Trabajadores y cuadro de horas se importan desde
+  CSV o Excel (.xlsx), con plantilla, códigos de SUNAT y revisión de todas las filas antes de guardar.
 - Legislación laboral común a todas las empresas del país: tablas paramétricas de la Planilla Electrónica de SUNAT,
   valores con fecha de vigencia (UIT, RMV, EsSalud, ONP, asignación familiar, sobretiempo, bonificación extraordinaria,
   deducciones de quinta), tasas de las AFP por mes de devengue con la remuneración máxima asegurable, regímenes con sus
