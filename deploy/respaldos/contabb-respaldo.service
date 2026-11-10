@@ -1,0 +1,8 @@
+[Unit]
+Description=Respaldo diario de contabb en Cloud Storage
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/contabb/respaldos/respaldo.sh

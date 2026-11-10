@@ -53,6 +53,16 @@ install -d -o root -g root -m 700 /var/backups/contabb
 (umask 077; sudo -u postgres pg_dump -Fc contabb > "/var/backups/contabb/contabb-$(date +%Y%m%d-%H%M%S).dump")
 ls -1t /var/backups/contabb/*.dump | tail -n +11 | xargs -r rm --
 
+# respaldos diarios a Cloud Storage, prueba mensual de restauración y estado
+# para Cloud Monitoring, cuando /etc/contabb/respaldos.env indica el bucket
+if [ -d respaldos ] && [ -f /etc/contabb/respaldos.env ]; then
+    install -d -o root -g root -m 755 /opt/contabb/respaldos
+    install -o root -g root -m 755 respaldos/*.sh /opt/contabb/respaldos/
+    install -o root -g root -m 644 respaldos/*.service respaldos/*.timer /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --now contabb-respaldo.timer contabb-prueba-restauracion.timer contabb-estado.timer >/dev/null
+fi
+
 install -o root -g root -m 755 contabb /opt/contabb/contabb.new
 mv /opt/contabb/contabb.new /opt/contabb/contabb
 install -o root -g root -m 644 contabb.service /etc/systemd/system/contabb.service

@@ -1,0 +1,8 @@
+[Unit]
+Description=Estado de los respaldos de contabb para Cloud Monitoring
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/contabb/respaldos/estado.sh

@@ -200,6 +200,29 @@ y, para el usuario de la consola de la plataforma:
 sudo bash -c 'set -a; . /etc/contabb/contabb.env; cd /opt/contabb; ./contabb plataforma -correo su@correo.com -nombre "Su nombre"'
 ```
 
+### Respaldos y alertas
+
+Con `/etc/contabb/respaldos.env` (`BUCKET=` y `PROYECTO=`), cada despliegue instala los scripts de `deploy/respaldos` en
+`/opt/contabb/respaldos` con sus timers de systemd:
+
+| Timer | Cuándo | Qué hace |
+| --- | --- | --- |
+| `contabb-respaldo` | Cada día, 03:30 de Perú | `pg_dump` de la base, subido a `gs://contabb-respaldos-brokods/contabb/` (us-east1, otra región que la VM); el bucket impide borrar cada copia por 30 días y la borra a los 31 |
+| `contabb-prueba-restauracion` | El día 1 de cada mes | Restaura el último respaldo del bucket en una base aparte, compara migración, licencias y empresas con la base en uso y la borra |
+| `contabb-estado` | Cada 6 horas | Envía a Cloud Monitoring `custom.googleapis.com/contabb/respaldos_ok` (0 si no hay respaldo en 26 horas, prueba en 35 días o el disco pasa del 85 %) |
+
+Los scripts usan la cuenta de servicio de la VM (sin claves guardadas). Además, el disco de la VM tiene instantáneas diarias con
+14 días de retención (política `instantanea-diaria-14d`), la clave maestra está en Secret Manager (`contabb-clave-maestra`) y
+Cloud Monitoring avisa por correo si `contabb.com/login` deja de responder o si el estado de los respaldos falla o deja de llegar.
+
+Para restaurar un respaldo en la VM:
+
+```bash
+gcloud storage ls gs://contabb-respaldos-brokods/contabb/          # desde un equipo con gcloud
+sudo systemctl start contabb-prueba-restauracion                    # o probar el último sin tocar la base en uso
+sudo -u postgres pg_restore --clean --if-exists -d contabb archivo.dump   # restauración real, con el servicio detenido
+```
+
 ## Desarrollo
 
 ```powershell

@@ -1,0 +1,9 @@
+[Unit]
+Description=Estado de los respaldos de contabb cada 6 horas
+
+[Timer]
+OnCalendar=*-*-* 00/6:45:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

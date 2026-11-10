@@ -1,0 +1,8 @@
+[Unit]
+Description=Prueba mensual de restauración del respaldo de contabb
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/contabb/respaldos/prueba-restauracion.sh
