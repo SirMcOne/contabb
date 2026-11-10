@@ -1,0 +1,50 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cual}}
+<div class="titlebar"><h1>Reportes de planillas</h1></div>
+<nav class="tabs no-print" aria-label="Reportes">
+  <a href="/planilla/reportes/provisiones" {{if eq $c "provisiones"}}aria-current="page"{{end}}>Provisiones por trabajador</a>
+  <a href="/planilla/reportes/vacaciones" {{if eq $c "vacaciones"}}aria-current="page"{{end}}>Récord vacacional</a>
+  <a href="/planilla/reportes/contratos" {{if eq $c "contratos"}}aria-current="page"{{end}}>Contratos por vencer</a>
+  <a href="/planilla/reportes/quinta" {{if eq $c "quinta"}}aria-current="page"{{end}}>Retenciones de quinta</a>
+</nav>
+
+{{if eq $c "provisiones"}}
+<p class="muted">Lo provisionado y aún no pagado a cada trabajador; debe coincidir con el saldo de sus anexos en la 41.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Trabajador</th><th class="num">Gratificación</th><th class="num">CTS</th><th class="num">Vacaciones</th><th class="num">Total</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td>{{.Trabajador.NombreCompleto}}</td><td class="num">{{amt .Gratificacion}}</td><td class="num">{{amt .CTS}}</td>
+    <td class="num">{{amt .Vacaciones}}</td><td class="num">{{amt0 (sumar .Gratificacion .CTS .Vacaciones)}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">No hay provisiones pendientes.</td></tr>{{end}}</tbody>
+</table></div>
+
+{{else if eq $c "vacaciones"}}
+<form class="filters" method="get"><label>Al <input name="fecha" type="date" value="{{iso $d.Al}}"></label><button>Ver</button></form>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Trabajador</th><th>Ingreso</th><th class="num">Años</th><th class="num">Días ganados</th><th class="num">Gozados</th>
+    <th class="num">Pendientes</th><th class="num">Valor de los pendientes</th><th>Récord trunco</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td>{{.Trabajador.NombreCompleto}}</td><td>{{fecha .Trabajador.FechaIngreso}}</td><td class="num">{{.Anios}}</td>
+    <td class="num">{{.Ganados}}</td><td class="num">{{.Gozados}}</td><td class="num">{{if .Pendientes}}<strong>{{.Pendientes}}</strong>{{else}}0{{end}}</td>
+    <td class="num">{{amt .Valor}}</td><td>{{.MesesTruncos}} meses y {{.DiasTruncos}} días</td></tr>
+  {{else}}<tr><td colspan="8" class="empty">No hay trabajadores activos.</td></tr>{{end}}</tbody>
+</table></div>
+<p class="muted">Las vacaciones gozadas salen del cuadro de horas y de los días registrados en la ficha como gozados antes de contabb.</p>
+
+{{else if eq $c "contratos"}}
+<p class="muted">Contratos a plazo fijo que vencen en los próximos 30 días o ya vencieron.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Trabajador</th><th>Contrato</th><th>Fin</th><th>Cargo</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td><a href="/trabajadores/{{.ID}}">{{.NombreCompleto}}</a></td><td class="code">{{.TipoContrato}}</td>
+    <td>{{if .ContratoFin.Before $d.Al}}<span class="estado-rechazado">{{fecha .ContratoFin}}</span>{{else}}{{fecha .ContratoFin}}{{end}}</td><td>{{.Cargo}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">No hay contratos por vencer.</td></tr>{{end}}</tbody>
+</table></div>
+
+{{else if eq $c "quinta"}}
+<form class="filters" method="get"><label>Año <input name="anio" type="number" value="{{$d.Anio}}" class="num"></label><button>Ver</button></form>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Trabajador</th><th class="num">Rentas de quinta categoría</th><th class="num">Impuesto retenido</th><th></th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td>{{.Trabajador.NombreCompleto}}</td><td class="num">{{amt0 .Renta}}</td><td class="num">{{amt0 .Retenido}}</td>
+    <td><a href="/trabajadores/{{.Trabajador.ID}}/certificado/quinta?anio={{$d.Anio}}">Certificado</a></td></tr>
+  {{else}}<tr><td colspan="4" class="empty">No hay planillas en el año.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{end}}

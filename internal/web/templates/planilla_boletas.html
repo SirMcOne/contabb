@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/planilla/procesos/{{$d.P.ID}}">← Volver</a></div>
+{{range $d.Boletas}}{{template "boleta" (dict "B" . "D" $d)}}{{end}}
+{{end}}
+
+{{/* one pay slip: B the slip, D the run and company */}}
+{{define "boleta"}}{{$b := .B}}{{$d := .D}}{{$t := $b.Trabajador}}
+<article class="impresion boleta">
+  <header class="imp-cab">
+    <div><h1>{{$d.Empresa}}</h1><p>RUC {{$d.RUC}}</p></div>
+    <div class="imp-doc"><p><strong>BOLETA DE PAGO</strong></p><p>{{$d.P.Nombre}}</p></div>
+  </header>
+  <dl class="facts">
+    <div class="wide"><dt>Trabajador</dt><dd>{{$t.NombreCompleto}} · {{opcion (index $d.Cat "tipo_documento") $t.TipoDoc}} {{$t.NumeroDoc}}</dd></div>
+    <div><dt>Cargo</dt><dd>{{or $t.Cargo "—"}}</dd></div>
+    <div><dt>Fecha de ingreso</dt><dd>{{fecha $t.FechaIngreso}}</dd></div>
+    {{if not $t.FechaCese.IsZero}}<div><dt>Fecha de cese</dt><dd>{{fecha $t.FechaCese}}</dd></div>{{end}}
+    <div><dt>Régimen pensionario</dt><dd>{{opcion (index $d.Cat "regimen_pensionario") $t.RegimenPensionario}}{{if $t.CUSPP}} · CUSPP {{$t.CUSPP}}{{end}}</dd></div>
+    {{if $b.Dias}}<div><dt>Días pagados</dt><dd>{{$b.Dias}}</dd></div><div><dt>Horas trabajadas</dt><dd>{{$b.Horas}}</dd></div>{{end}}
+    <div><dt>Remuneración básica</dt><dd>S/ {{amt0 $t.Remuneracion}}</dd></div>
+  </dl>
+  <div class="boleta-cols">
+    <table class="grid"><thead><tr><th>Ingresos</th><th class="num">S/</th></tr></thead>
+      <tbody>{{range $b.Clase "ingreso"}}<tr><td>{{.Nombre}}</td><td class="num">{{amt0 .Monto}}</td></tr>{{end}}</tbody>
+      <tfoot><tr><th>Total ingresos</th><th class="num">{{amt0 $b.Ingresos}}</th></tr></tfoot></table>
+    <table class="grid"><thead><tr><th>Descuentos</th><th class="num">S/</th></tr></thead>
+      <tbody>{{range $b.Clase "descuento"}}<tr><td>{{.Nombre}}</td><td class="num">{{amt0 .Monto}}</td></tr>{{else}}<tr><td colspan="2" class="empty">Sin descuentos</td></tr>{{end}}</tbody>
+      <tfoot><tr><th>Total descuentos</th><th class="num">{{amt0 $b.Descuentos}}</th></tr></tfoot></table>
+    <table class="grid"><thead><tr><th>Aportes del empleador</th><th class="num">S/</th></tr></thead>
+      <tbody>{{range $b.Clase "aporte"}}<tr><td>{{.Nombre}}</td><td class="num">{{amt0 .Monto}}</td></tr>{{else}}<tr><td colspan="2" class="empty">Sin aportes</td></tr>{{end}}</tbody></table>
+  </div>
+  <p class="boleta-neto">Neto a pagar: <strong>S/ {{amt0 $b.Neto}}</strong></p>
+  {{if $b.Detalle}}<p class="muted boleta-detalle">{{texto $b.Detalle}}</p>{{end}}
+  <div class="boleta-firmas"><span>Empleador</span><span>Trabajador</span></div>
+</article>
+{{end}}
+
+{{define "correo_boleta"}}<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Boleta de pago</title>
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #1f2933; font: 14px/1.4 Arial, Helvetica, sans-serif; }
+  .impresion { max-width: 48rem; margin: 0 auto; }
+  .imp-cab { display: flex; justify-content: space-between; gap: 1rem; }
+  .imp-cab h1 { font-size: 1.2rem; margin: 0; }
+  .imp-doc { border: 2px solid currentColor; border-radius: 6px; padding: .4rem .8rem; text-align: center; }
+  .imp-doc p { margin: .1rem 0; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem 1rem; margin: 1rem 0; }
+  .facts .wide { grid-column: 1 / -1; }
+  .facts dt { color: #5f6b7a; font-size: 12px; } .facts dd { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: .6rem; }
+  th, td { border-bottom: 1px solid #d9dee5; padding: 4px 6px; text-align: left; } .num { text-align: right; }
+  .muted { color: #5f6b7a; font-size: 12px; } .boleta-neto { font-size: 16px; } .boleta-firmas { display: none; }
+</style></head>
+<body>{{range .Data.Boletas}}{{template "boleta" (dict "B" . "D" $.Data)}}{{end}}
+<p class="muted">Boleta de pago entregada por medio electrónico (D.S. N.° 009-2011-TR).</p></body></html>{{end}}

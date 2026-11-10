@@ -41,6 +41,16 @@ func (s *Service) cuentaCorreo(cfg Config) (correo.Config, error) {
 	return c, nil
 }
 
+// CuentaCorreo is the mail account a company sends from: its own, or the
+// server's. Other modules (pay slips) use it too.
+func (s *Service) CuentaCorreo(ctx context.Context, empresa int) (correo.Config, error) {
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return correo.Config{}, err
+	}
+	return s.cuentaCorreo(cfg)
+}
+
 var cuerpoCorreo = template.Must(template.New("correo").Parse(`<!doctype html>
 <html lang="es"><body style="font-family:Arial,Helvetica,sans-serif;color:#1f2933;max-width:560px;margin:0 auto;padding:16px">
 <p>Estimado cliente:</p>

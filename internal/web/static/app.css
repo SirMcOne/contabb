@@ -252,3 +252,17 @@ input.invalid { border-color: var(--warn); }
   .manual-layout { grid-template-columns: 1fr; }
   .manual-toc { position: static; max-height: none; }
 }
+
+/* payroll: time sheet, pay slips and certificates */
+.tareo input.celda { width: 4.5rem; min-width: 0; }
+.tareo td:first-child { white-space: nowrap; }
+.boleta { margin-bottom: 2rem; }
+.boleta-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; align-items: start; }
+.boleta-neto { font-size: 1.1rem; margin: .5rem 0; }
+.boleta-detalle { font-size: .8rem; }
+.boleta-firmas { display: flex; justify-content: space-around; gap: 2rem; margin-top: 3rem; }
+.boleta-firmas span { border-top: 1px solid currentColor; padding-top: .3rem; min-width: 12rem; text-align: center; }
+.certificado h2 { margin-top: 1.5rem; }
+@media print {
+  .boleta { break-after: page; }
+}

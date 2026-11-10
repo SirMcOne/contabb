@@ -167,7 +167,7 @@ func leerTrabajador(r *http.Request, errs *[]string) planilla.Trabajador {
 		AsignacionFamiliar: b("asignacion_familiar"), CentroCosto: f("centro_costo"), RegimenPensionario: f("regimen_pensionario"),
 		CUSPP: f("cuspp"), ComisionAFP: f("comision_afp"), RegimenSalud: f("regimen_salud"), EPS: f("eps"), SCTRSalud: f("sctr_salud"),
 		SCTRPension: f("sctr_pension"), TipoPago: f("tipo_pago"), Banco: f("banco"), Cuenta: f("cuenta"), BancoCTS: f("banco_cts"),
-		CuentaCTS: f("cuenta_cts")}
+		CuentaCTS: f("cuenta_cts"), VacacionesPrevias: atoi(f("vacaciones_previas"), 0)}
 	if v := f("remuneracion"); v != "" {
 		a, err := money.ParseAmount(strings.ReplaceAll(v, ",", ""))
 		if err != nil {

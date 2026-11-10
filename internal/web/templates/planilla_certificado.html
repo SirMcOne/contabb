@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.T}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/trabajadores/{{$t.ID}}">← Volver</a></div>
+<article class="impresion certificado">
+  <header class="imp-cab"><div><h1>{{$d.Empresa}}</h1><p>RUC {{$d.RUC}}</p></div></header>
+  {{if eq $d.Cual "trabajo"}}
+  <h2>Certificado de trabajo</h2>
+  <p>{{$d.Empresa}}, con RUC {{$d.RUC}}, certifica que <strong>{{$t.Nombres}} {{$t.ApPaterno}} {{$t.ApMaterno}}</strong>, identificado(a) con
+    documento {{$t.NumeroDoc}}, labora{{if not $t.Activo}}ó{{end}} en la empresa desde el {{fecha $t.FechaIngreso}}{{if not $t.Activo}} hasta el
+    {{fecha $t.FechaCese}}{{end}}, desempeñando el cargo de {{or $d.Ocupacion "trabajador"}}.</p>
+  <p>Se expide el presente certificado a solicitud del interesado, para los fines que estime convenientes (D.S. N.° 001-96-TR, art. 32).</p>
+  {{else}}
+  <h2>Certificado de rentas y retenciones por rentas de quinta categoría · {{$d.Anio}}</h2>
+  <p>{{$d.Empresa}}, con RUC {{$d.RUC}}, certifica que durante el ejercicio {{$d.Anio}} pagó a <strong>{{$t.Nombres}} {{$t.ApPaterno}} {{$t.ApMaterno}}</strong>,
+    documento {{$t.NumeroDoc}}, las rentas de quinta categoría y le retuvo el impuesto a la renta que se detallan (art. 45 del Reglamento de
+    la Ley del Impuesto a la Renta).</p>
+  {{with $d.R}}
+  <table class="grid">
+    <tbody><tr><td>Rentas brutas de quinta categoría</td><td class="num">S/ {{amt0 .Renta}}</td></tr>
+      <tr><td>Impuesto a la renta retenido</td><td class="num">S/ {{amt0 .Retenido}}</td></tr></tbody>
+  </table>
+  {{else}}<p>No se registran rentas en el ejercicio.</p>{{end}}
+  {{end}}
+  <p>{{fecha $d.Hoy}}</p>
+  <div class="boleta-firmas"><span>{{$d.Empresa}}</span></div>
+</article>
+{{end}}

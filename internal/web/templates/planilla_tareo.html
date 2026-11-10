@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar"><h1>Cuadro de horas · {{mes $d.Mes}} {{$d.Anio}}</h1></div>
+<form class="filters" method="get">
+  <label>Mes <select name="mes">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Mes}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <label>Año <input name="anio" type="number" value="{{$d.Anio}}" class="num"></label>
+  <button>Ver</button>
+</form>
+<p class="muted">Días no laborados por tipo (tabla 21 de SUNAT), sobretiempo y montos variables del mes. Lo que no se registra se
+  entiende como mes completo trabajado. El descanso médico es el que paga el empleador (primeros 20 días); la incapacidad y la
+  maternidad son días subsidiados por EsSalud, sin remuneración.</p>
+<form method="post" action="/planilla/tareo">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="anio" value="{{$d.Anio}}"><input type="hidden" name="mes" value="{{$d.Mes}}">
+  <div class="table-wrap"><table class="grid tareo">
+    <thead><tr><th>Trabajador</th><th class="num">Días</th><th class="num">Faltas</th><th class="num">Vacaciones</th><th class="num">Desc. médico</th>
+      <th class="num">Incapacidad</th><th class="num">Maternidad</th><th class="num">Licencia sin goce</th><th class="num">Licencia con goce</th>
+      <th class="num">Horas extra 25 %</th><th class="num">Horas extra 35 %</th><th class="num">Tardanza (min)</th><th class="num">Bonificación</th>
+      <th class="num">Movilidad</th><th class="num">Subsidio pagado</th><th class="num">Adelanto</th><th class="num">Otros descuentos</th></tr></thead>
+    <tbody>{{range $d.Filas}}<tr>
+      <td><input type="hidden" name="trabajador" value="{{.TrabajadorID}}"><span class="code">{{.Documento}}</span> {{.Nombre}}</td>
+      <td class="num">{{.Dias}}</td>
+      <td><input name="faltas" value="{{if .Faltas}}{{.Faltas}}{{end}}" inputmode="numeric" class="num celda" aria-label="Faltas"></td>
+      <td><input name="vacaciones" value="{{if .Vacaciones}}{{.Vacaciones}}{{end}}" inputmode="numeric" class="num celda" aria-label="Vacaciones"></td>
+      <td><input name="descanso_medico" value="{{if .DescansoMedico}}{{.DescansoMedico}}{{end}}" inputmode="numeric" class="num celda" aria-label="Descanso médico"></td>
+      <td><input name="incapacidad" value="{{if .Incapacidad}}{{.Incapacidad}}{{end}}" inputmode="numeric" class="num celda" aria-label="Incapacidad"></td>
+      <td><input name="maternidad" value="{{if .Maternidad}}{{.Maternidad}}{{end}}" inputmode="numeric" class="num celda" aria-label="Maternidad"></td>
+      <td><input name="sin_goce" value="{{if .SinGoce}}{{.SinGoce}}{{end}}" inputmode="numeric" class="num celda" aria-label="Licencia sin goce"></td>
+      <td><input name="con_goce" value="{{if .ConGoce}}{{.ConGoce}}{{end}}" inputmode="numeric" class="num celda" aria-label="Licencia con goce"></td>
+      <td><input name="extra25" value="{{amt .Extra25}}" inputmode="decimal" class="num celda" aria-label="Horas extra 25 %"></td>
+      <td><input name="extra35" value="{{amt .Extra35}}" inputmode="decimal" class="num celda" aria-label="Horas extra 35 %"></td>
+      <td><input name="tardanza" value="{{if .TardanzaMinutos}}{{.TardanzaMinutos}}{{end}}" inputmode="numeric" class="num celda" aria-label="Tardanza"></td>
+      <td><input name="bonificacion" value="{{amt .Bonificacion}}" inputmode="decimal" class="num celda" aria-label="Bonificación"></td>
+      <td><input name="movilidad" value="{{amt .Movilidad}}" inputmode="decimal" class="num celda" aria-label="Movilidad"></td>
+      <td><input name="subsidio" value="{{amt .Subsidio}}" inputmode="decimal" class="num celda" aria-label="Subsidio"></td>
+      <td><input name="adelanto" value="{{amt .Adelanto}}" inputmode="decimal" class="num celda" aria-label="Adelanto"></td>
+      <td><input name="otros" value="{{amt .OtrosD}}" inputmode="decimal" class="num celda" aria-label="Otros descuentos"></td>
+    </tr>{{else}}<tr><td colspan="17" class="empty">No hay trabajadores en el mes.</td></tr>{{end}}</tbody>
+  </table></div>
+  {{if and $d.Filas (.S.Puede "planilla")}}<div class="actions"><button class="primary">Guardar cuadro de horas</button>
+    <a class="button" href="/planilla/procesos?anio={{$d.Anio}}&mes={{$d.Mes}}">Ir a planillas</a></div>{{end}}
+</form>
+{{end}}

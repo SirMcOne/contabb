@@ -166,7 +166,7 @@ func main() {
 		srv.UsarClaveMaestra(caja)
 		// the platform console writes licences: it needs the owner's role
 		srv.UsarPlataforma(plataforma.New(pool, caja))
-		srv.UsarLegislacion(planilla.New(pool, nil))
+		srv.UsarLegislacion(planilla.New(pool, nil, nil))
 		if cfg.SMTPServidor != "" {
 			puerto, _ := strconv.Atoi(cfg.SMTPPuerto)
 			srv.UsarCorreo(correo.Config{Servidor: cfg.SMTPServidor, Puerto: puerto, Usuario: cfg.SMTPUsuario,

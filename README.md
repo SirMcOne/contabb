@@ -95,7 +95,7 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   electrónico por contrato (factura o boleta según el documento del inquilino, con los días del mes parcial), en borrador
   o emitido de inmediato; si se anula o se rechaza, sus cuotas vuelven a quedar por facturar. El cálculo de depreciación
   avisa (sin bloquear) cuando una copropietaria deprecia su cuota de una unidad sin participar en un contrato vigente.
-- Trabajadores (Perú, primera fase de planillas): ficha de cada trabajador con los datos que pide el T-Registro
+- Trabajadores (Perú): ficha de cada trabajador con los datos que pide el T-Registro
   (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
   remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
   tablas paramétricas de SUNAT y la legislación vigente (no menos de la RMV en jornada completa, SIS solo en
@@ -104,13 +104,27 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   los periodos con su motivo (tabla 17) y se puede anular mientras no se informe. Derechohabientes con el documento que
   acredita el vínculo. Archivos de carga masiva del T-Registro (RP_RUC.ide, .tra, .per, .est, .cta y RD_..._ALTA/BAJA)
   con solo las novedades por informar, que se marcan como informadas cuando SUNAT las acepta. Configuración por
-  empresa: régimen laboral, establecimiento, subdiario y mapa de cuentas del PCGE (62, 40 y 41). Permisos
+  empresa: régimen laboral, establecimiento, subdiario y mapa de cuentas del PCGE (62, 40, 41, 14 y 16). Permisos
   `planilla_ver` (ver remuneraciones) y `planilla`.
+- Planillas: cuadro de horas mensual (faltas, vacaciones, descansos médicos, subsidios, licencias, sobretiempo, tardanzas,
+  bonificaciones, movilidad, adelantos); planilla mensual con básico por días, asignación familiar, horas extra,
+  remuneración vacacional, ONP o AFP (aporte, prima con tope y sin prima desde los 65 años, comisión), renta de quinta
+  categoría por el procedimiento del art. 40 del reglamento y EsSalud con base mínima; gratificaciones de julio y diciembre
+  con la bonificación extraordinaria de la Ley 30334; CTS de mayo y noviembre con 1/6 de la gratificación; liquidación de
+  beneficios al cese (CTS, gratificación y vacaciones truncas, vacaciones pendientes, indemnización por despido); récord
+  vacacional. Cada cálculo usa los valores legales vigentes en su periodo. Al contabilizar la planilla se generan su asiento
+  (gasto por centro de costo del trabajador, tributos, neto por anexo) y el de las provisiones del mes (NIC 19), que la
+  vacación, la gratificación, la CTS y la liquidación aplican, llevando la diferencia al gasto; anular deja recalcular.
+  Boletas de pago imprimibles y por correo (D.S. 009-2011-TR), archivo de abono de haberes y de CTS, archivos de importación
+  del PLAME (.jor, .snl, .rem) y de AFPnet (texto de ancho fijo), reportes de provisiones, récord vacacional, contratos por
+  vencer y retenciones de quinta, y certificados de trabajo y de retenciones.
 - Legislación laboral común a todas las empresas del país: tablas paramétricas de la Planilla Electrónica de SUNAT,
   valores con fecha de vigencia (UIT, RMV, EsSalud, ONP, asignación familiar, sobretiempo, bonificación extraordinaria,
   deducciones de quinta), tasas de las AFP por mes de devengue con la remuneración máxima asegurable, regímenes con sus
   beneficios (gratificación, CTS, vacaciones, asignación familiar, indemnización, utilidades), tramos de quinta categoría
-  y feriados. Se consulta en «Legislación laboral» y solo se modifica desde la consola de la plataforma.
+  y feriados. Se consulta en «Legislación laboral», con el historial de vigencias de los valores y de las tasas de las AFP, y
+  solo se modifica desde la consola de la plataforma, que guarda en una bitácora cada alta, cambio o eliminación con quién
+  la hizo, cuándo y los valores antes y después.
 - Consultas con IA: preguntas en lenguaje natural que Gemini (Agent Platform / Vertex AI) convierte en SQL; contabb lo
   ejecuta en solo lectura con el rol `contabb_ia` (sin usuarios ni credenciales), limitado a la licencia y a las empresas
   del usuario, con tiempo máximo y bitácora. El plan Enterprise agrega un resumen ejecutivo ("CFO virtual").
@@ -205,12 +219,13 @@ internal/localization/pe/gre/        guías de remisión remitente: modelo y val
 internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
 internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
 internal/localization/pe/tregistro.go archivos de carga masiva del T-Registro (Anexo 3 de la Planilla Electrónica)
+internal/localization/pe/plame.go    archivos de importación del PLAME y de AFPnet
 internal/facturacion/        configuración, series, productos, emisión y asiento de provisión
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras
 internal/alquileres/         contratos de alquiler multiempresa, cronograma, garantías y adelantos, estado comercial
-internal/planilla/           trabajadores, derechohabientes, periodos del T-Registro y legislación laboral por país
+internal/planilla/           trabajadores, T-Registro, legislación laboral, cálculo de planillas y beneficios, asientos, PLAME y AFPnet
 internal/secreto/            cifrado AES-GCM de credenciales
 internal/ia/                 consultas en lenguaje natural con Gemini y resumen ejecutivo
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)

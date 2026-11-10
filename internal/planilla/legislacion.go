@@ -209,7 +209,7 @@ func (s *Service) Feriados(ctx context.Context, pais string, anio int) ([]Feriad
 // ---- maintenance from the platform console (owner's connection) ----
 
 // GuardarParametro sets the value of a key from a date on.
-func (s *Service) GuardarParametro(ctx context.Context, pais, clave string, desde time.Time, valor money.Rate) error {
+func (s *Service) GuardarParametro(ctx context.Context, autor Autor, pais, clave string, desde time.Time, valor money.Rate) error {
 	var errs contab.ValidationError
 	if _, ok := defParametro(clave); !ok {
 		errs = append(errs, "elija el valor legal de la lista")
@@ -223,23 +223,31 @@ func (s *Service) GuardarParametro(ctx context.Context, pais, clave string, desd
 	if len(errs) > 0 {
 		return errs
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO laboral_parametros (pais, clave, desde, valor) VALUES ($1,$2,$3,$4)
-		ON CONFLICT (pais, clave, desde) DO UPDATE SET valor=EXCLUDED.valor`, pais, clave, desde, valor)
-	return err
+	d, _ := defParametro(clave)
+	return s.registrar(ctx, autor, pais, "parametro", d.Nombre+" desde el "+desde.Format("02/01/2006"),
+		`laboral_parametros t WHERE pais=$1 AND clave=$2 AND desde=$3`, []any{pais, clave, desde}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO laboral_parametros (pais, clave, desde, valor) VALUES ($1,$2,$3,$4)
+				ON CONFLICT (pais, clave, desde) DO UPDATE SET valor=EXCLUDED.valor`, pais, clave, desde, valor)
+			return err
+		})
 }
 
 // EliminarParametro removes one value; the last value of a key stays.
-func (s *Service) EliminarParametro(ctx context.Context, pais, clave string, desde time.Time) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM laboral_parametros WHERE pais=$1 AND clave=$2 AND desde=$3
-		AND (SELECT count(*) FROM laboral_parametros WHERE pais=$1 AND clave=$2) > 1`, pais, clave, desde)
-	if err == nil && tag.RowsAffected() == 0 {
-		return contab.ValidationError{"no se puede eliminar el único valor de " + clave}
-	}
-	return err
+func (s *Service) EliminarParametro(ctx context.Context, autor Autor, pais, clave string, desde time.Time) error {
+	d, _ := defParametro(clave)
+	return s.registrar(ctx, autor, pais, "parametro", d.Nombre+" desde el "+desde.Format("02/01/2006"),
+		`laboral_parametros t WHERE pais=$1 AND clave=$2 AND desde=$3`, []any{pais, clave, desde}, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, `DELETE FROM laboral_parametros WHERE pais=$1 AND clave=$2 AND desde=$3
+				AND (SELECT count(*) FROM laboral_parametros WHERE pais=$1 AND clave=$2) > 1`, pais, clave, desde)
+			if err == nil && tag.RowsAffected() == 0 {
+				return contab.ValidationError{"no se puede eliminar el único valor de " + strings.ToLower(d.Nombre)}
+			}
+			return err
+		})
 }
 
 // GuardarAFP sets a fund's rates from a month on.
-func (s *Service) GuardarAFP(ctx context.Context, pais string, a AFP) error {
+func (s *Service) GuardarAFP(ctx context.Context, autor Autor, pais string, a AFP) error {
 	var errs contab.ValidationError
 	o, ok, err := s.Opcion(ctx, pais, TablaRegimenPensionario, a.Codigo)
 	if err != nil {
@@ -261,21 +269,33 @@ func (s *Service) GuardarAFP(ctx context.Context, pais string, a AFP) error {
 	if len(errs) > 0 {
 		return errs
 	}
-	_, err = s.pool.Exec(ctx, `INSERT INTO laboral_afp (pais, codigo, desde, aporte, prima, comision_flujo, comision_mixta, comision_saldo, tope)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-		ON CONFLICT (pais, codigo, desde) DO UPDATE SET aporte=EXCLUDED.aporte, prima=EXCLUDED.prima, comision_flujo=EXCLUDED.comision_flujo,
-			comision_mixta=EXCLUDED.comision_mixta, comision_saldo=EXCLUDED.comision_saldo, tope=EXCLUDED.tope`,
-		pais, a.Codigo, a.Desde, a.Aporte, a.Prima, a.ComisionFlujo, a.ComisionMixta, a.ComisionSaldo, a.Tope)
-	return err
+	return s.registrar(ctx, autor, pais, "afp", o.Abreviada+" desde "+a.Desde.Format("01/2006"),
+		`laboral_afp t WHERE pais=$1 AND codigo=$2 AND desde=$3`, []any{pais, a.Codigo, a.Desde}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO laboral_afp (pais, codigo, desde, aporte, prima, comision_flujo, comision_mixta,
+					comision_saldo, tope)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+				ON CONFLICT (pais, codigo, desde) DO UPDATE SET aporte=EXCLUDED.aporte, prima=EXCLUDED.prima,
+					comision_flujo=EXCLUDED.comision_flujo, comision_mixta=EXCLUDED.comision_mixta, comision_saldo=EXCLUDED.comision_saldo,
+					tope=EXCLUDED.tope`,
+				pais, a.Codigo, a.Desde, a.Aporte, a.Prima, a.ComisionFlujo, a.ComisionMixta, a.ComisionSaldo, a.Tope)
+			return err
+		})
 }
 
-func (s *Service) EliminarAFP(ctx context.Context, pais, codigo string, desde time.Time) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM laboral_afp WHERE pais=$1 AND codigo=$2 AND desde=$3`, pais, codigo, desde)
-	return err
+func (s *Service) EliminarAFP(ctx context.Context, autor Autor, pais, codigo string, desde time.Time) error {
+	o, _, err := s.Opcion(ctx, pais, TablaRegimenPensionario, codigo)
+	if err != nil {
+		return err
+	}
+	return s.registrar(ctx, autor, pais, "afp", o.Abreviada+" desde "+desde.Format("01/2006"),
+		`laboral_afp t WHERE pais=$1 AND codigo=$2 AND desde=$3`, []any{pais, codigo, desde}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM laboral_afp WHERE pais=$1 AND codigo=$2 AND desde=$3`, pais, codigo, desde)
+			return err
+		})
 }
 
 // GuardarRegimen updates the benefits of a regime of table 33 (or adds it).
-func (s *Service) GuardarRegimen(ctx context.Context, pais string, g Regimen) error {
+func (s *Service) GuardarRegimen(ctx context.Context, autor Autor, pais string, g Regimen) error {
 	var errs contab.ValidationError
 	g.Nombre = strings.TrimSpace(g.Nombre)
 	if _, ok, err := s.Opcion(ctx, pais, TablaRegimenLaboral, g.Codigo); err != nil {
@@ -298,31 +318,40 @@ func (s *Service) GuardarRegimen(ctx context.Context, pais string, g Regimen) er
 	if len(errs) > 0 {
 		return errs
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO laboral_regimenes (pais, codigo, nombre, gratificacion, cts_dias, vacaciones_dias,
-			asignacion_familiar, indemnizacion_dias, indemnizacion_tope, utilidades, calculo_especial, notas, activo)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-		ON CONFLICT (pais, codigo) DO UPDATE SET nombre=EXCLUDED.nombre, gratificacion=EXCLUDED.gratificacion, cts_dias=EXCLUDED.cts_dias,
-			vacaciones_dias=EXCLUDED.vacaciones_dias, asignacion_familiar=EXCLUDED.asignacion_familiar,
-			indemnizacion_dias=EXCLUDED.indemnizacion_dias, indemnizacion_tope=EXCLUDED.indemnizacion_tope, utilidades=EXCLUDED.utilidades,
-			calculo_especial=EXCLUDED.calculo_especial, notas=EXCLUDED.notas, activo=EXCLUDED.activo`,
-		pais, g.Codigo, g.Nombre, g.Gratificacion, g.CTSDias, g.VacacionesDias, g.AsignacionFamiliar, g.IndemnizacionDias,
-		g.IndemnizacionTope, g.Utilidades, g.CalculoEspecial, strings.TrimSpace(g.Notas), g.Activo)
-	return err
+	return s.registrar(ctx, autor, pais, "regimen", "Régimen "+g.Codigo+" · "+g.Nombre, `laboral_regimenes t WHERE pais=$1 AND codigo=$2`,
+		[]any{pais, g.Codigo}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO laboral_regimenes (pais, codigo, nombre, gratificacion, cts_dias, vacaciones_dias,
+					asignacion_familiar, indemnizacion_dias, indemnizacion_tope, utilidades, calculo_especial, notas, activo)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+				ON CONFLICT (pais, codigo) DO UPDATE SET nombre=EXCLUDED.nombre, gratificacion=EXCLUDED.gratificacion,
+					cts_dias=EXCLUDED.cts_dias, vacaciones_dias=EXCLUDED.vacaciones_dias, asignacion_familiar=EXCLUDED.asignacion_familiar,
+					indemnizacion_dias=EXCLUDED.indemnizacion_dias, indemnizacion_tope=EXCLUDED.indemnizacion_tope,
+					utilidades=EXCLUDED.utilidades, calculo_especial=EXCLUDED.calculo_especial, notas=EXCLUDED.notas, activo=EXCLUDED.activo`,
+				pais, g.Codigo, g.Nombre, g.Gratificacion, g.CTSDias, g.VacacionesDias, g.AsignacionFamiliar, g.IndemnizacionDias,
+				g.IndemnizacionTope, g.Utilidades, g.CalculoEspecial, strings.TrimSpace(g.Notas), g.Activo)
+			return err
+		})
 }
 
-func (s *Service) GuardarFeriado(ctx context.Context, pais string, f Feriado) error {
+func (s *Service) GuardarFeriado(ctx context.Context, autor Autor, pais string, f Feriado) error {
 	f.Descripcion = strings.TrimSpace(f.Descripcion)
 	if f.Fecha.IsZero() || f.Descripcion == "" {
 		return contab.ValidationError{"indique la fecha y el motivo del feriado"}
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO laboral_feriados (pais, fecha, descripcion) VALUES ($1,$2,$3)
-		ON CONFLICT (pais, fecha) DO UPDATE SET descripcion=EXCLUDED.descripcion`, pais, f.Fecha, f.Descripcion)
-	return err
+	return s.registrar(ctx, autor, pais, "feriado", "Feriado del "+f.Fecha.Format("02/01/2006"), `laboral_feriados t WHERE pais=$1 AND fecha=$2`,
+		[]any{pais, f.Fecha}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO laboral_feriados (pais, fecha, descripcion) VALUES ($1,$2,$3)
+				ON CONFLICT (pais, fecha) DO UPDATE SET descripcion=EXCLUDED.descripcion`, pais, f.Fecha, f.Descripcion)
+			return err
+		})
 }
 
-func (s *Service) EliminarFeriado(ctx context.Context, pais string, fecha time.Time) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM laboral_feriados WHERE pais=$1 AND fecha=$2`, pais, fecha)
-	return err
+func (s *Service) EliminarFeriado(ctx context.Context, autor Autor, pais string, fecha time.Time) error {
+	return s.registrar(ctx, autor, pais, "feriado", "Feriado del "+fecha.Format("02/01/2006"), `laboral_feriados t WHERE pais=$1 AND fecha=$2`,
+		[]any{pais, fecha}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM laboral_feriados WHERE pais=$1 AND fecha=$2`, pais, fecha)
+			return err
+		})
 }
 
 // regimen returns one regime of the legislation.

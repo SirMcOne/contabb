@@ -81,6 +81,8 @@
   <fieldset class="wide form-grid">
     <legend>Remuneración y pago</legend>
     <label>Remuneración básica <input name="remuneracion" value="{{if $t.Remuneracion}}{{$t.Remuneracion}}{{end}}" inputmode="decimal" class="num" required></label>
+    <label>Vacaciones gozadas antes de contabb (días) <input name="vacaciones_previas" type="number" min="0" value="{{$t.VacacionesPrevias}}" class="num"
+      title="Para el récord vacacional: los días tomados desde el ingreso hasta empezar a registrar el cuadro de horas"></label>
     <label>Tipo de pago {{template "sel" (dict "N" "tipo_pago" "L" (index $c "tipo_pago") "V" $t.TipoPago)}}</label>
     <label>Banco de la cuenta de sueldo {{template "sel" (dict "N" "banco" "L" (index $c "entidad_financiera") "V" $t.Banco "Vacio" true)}}</label>
     <label>Cuenta de sueldo <input name="cuenta" inputmode="numeric" maxlength="20" autocomplete="off"
@@ -181,13 +183,21 @@
     <label>Motivo {{template "sel" (dict "N" "motivo" "L" (index $c "motivo_baja") "V" "" "Vacio" true "Req" true)}}</label>
     <button class="danger">Registrar cese</button>
   </form>
-  <p class="muted">La liquidación de beneficios sociales se calculará con el módulo de planillas.</p>
+  <p class="muted">Después del cese, calcule aquí mismo la liquidación de beneficios sociales.</p>
 </details>
 {{else}}
-<form method="post" action="/trabajadores/{{$t.ID}}/cese/anular" class="actions" data-confirm="¿Anular el cese? Solo es posible si aún no se informó al T-Registro.">
-  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Anular el cese</button>
-</form>
+<div class="actions">
+  <form method="post" action="/trabajadores/{{$t.ID}}/liquidacion"><input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <button class="primary">Calcular la liquidación de beneficios</button></form>
+  <form method="post" action="/trabajadores/{{$t.ID}}/cese/anular" data-confirm="¿Anular el cese? Solo es posible si aún no se informó al T-Registro.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Anular el cese</button></form>
+</div>
+<p class="muted">La liquidación incluye CTS, gratificación y vacaciones truncas, vacaciones pendientes y, si el motivo es despido,
+  la indemnización. La remuneración de los días del último mes va en la planilla de ese mes.</p>
 {{end}}
 {{end}}
+<h2>Certificados</h2>
+<p><a class="button" href="/trabajadores/{{$t.ID}}/certificado/trabajo">Certificado de trabajo</a>
+  <a class="button" href="/trabajadores/{{$t.ID}}/certificado/quinta">Certificado de retenciones de quinta</a></p>
 {{end}}
 {{end}}

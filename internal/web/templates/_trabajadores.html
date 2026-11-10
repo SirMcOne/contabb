@@ -9,6 +9,13 @@
   <thead><tr><th>Concepto</th><th class="num">Valor</th><th>Unidad</th><th>Desde</th></tr></thead>
   <tbody>{{range $l.Vigentes}}<tr><td>{{.Nombre}}</td><td class="num">{{tasa .Valor}}</td><td>{{.Unidad}}</td><td>{{fecha .Desde}}</td></tr>{{end}}</tbody>
 </table></div>
+<details class="regbox">
+  <summary>Historial de vigencias de los valores legales</summary>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Concepto</th><th>Desde</th><th class="num">Valor</th><th>Unidad</th></tr></thead>
+    <tbody>{{range $l.Historia}}<tr><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td class="num">{{tasa .Valor}}</td><td>{{.Unidad}}</td></tr>{{end}}</tbody>
+  </table></div>
+</details>
 
 <h2>Sistema privado de pensiones</h2>
 <div class="table-wrap"><table class="grid">
@@ -18,6 +25,16 @@
     <td class="num">{{tasa .ComisionFlujo}}</td><td class="num">{{tasa .ComisionMixta}}</td><td class="num">{{tasa .ComisionSaldo}}</td>
     <td class="num">{{amt0 .Tope}}</td><td>{{fecha .Desde}}</td></tr>{{else}}<tr><td colspan="8" class="empty">Sin tasas vigentes.</td></tr>{{end}}</tbody>
 </table></div>
+<details class="regbox">
+  <summary>Historial de tasas de las AFP</summary>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>AFP</th><th>Desde</th><th class="num">Aporte</th><th class="num">Prima</th><th class="num">Flujo</th><th class="num">Mixta</th>
+      <th class="num">Saldo</th><th class="num">Tope</th></tr></thead>
+    <tbody>{{range $l.AFPs}}<tr><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td class="num">{{tasa .Aporte}}</td><td class="num">{{tasa .Prima}}</td>
+      <td class="num">{{tasa .ComisionFlujo}}</td><td class="num">{{tasa .ComisionMixta}}</td><td class="num">{{tasa .ComisionSaldo}}</td>
+      <td class="num">{{amt0 .Tope}}</td></tr>{{end}}</tbody>
+  </table></div>
+</details>
 
 <h2>Regímenes laborales</h2>
 <div class="table-wrap"><table class="grid">

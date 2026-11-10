@@ -41,12 +41,19 @@ func (s *Server) renderLegislacion(w http.ResponseWriter, r *http.Request, errs 
 		s.serverError(w, err)
 		return
 	}
+	bitacora, err := s.leg.Bitacora(r.Context(), paisLegislacion, 200)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.plaRender(w, r, "plataforma_legislacion", "Legislación laboral", "legislacion", map[string]any{"L": l, "Defs": planilla.Parametros,
-		"AFPs": opciones, "TablaRegimenes": regs}, errs...)
+		"AFPs": opciones, "TablaRegimenes": regs, "Bitacora": bitacora}, errs...)
 }
 
 func (s *Server) plaLegislacionGuardar(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	se := psess(r)
+	autor := planilla.Autor{ID: se.UsuarioID, Nombre: se.Nombre + " <" + se.Correo + ">"}
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	var errs []string
 	tasa := func(k, nombre string) money.Rate { return leerRate(&errs, nombre, f(k)) }
@@ -56,10 +63,10 @@ func (s *Server) plaLegislacionGuardar(w http.ResponseWriter, r *http.Request) {
 	case "parametro":
 		v := tasa("valor", "valor")
 		if len(errs) == 0 {
-			err = s.leg.GuardarParametro(ctx, paisLegislacion, f("clave"), parseDate(f("desde")), v)
+			err = s.leg.GuardarParametro(ctx, autor, paisLegislacion, f("clave"), parseDate(f("desde")), v)
 		}
 	case "parametro-eliminar":
-		err = s.leg.EliminarParametro(ctx, paisLegislacion, f("clave"), parseDate(f("desde")))
+		err = s.leg.EliminarParametro(ctx, autor, paisLegislacion, f("clave"), parseDate(f("desde")))
 	case "afp":
 		a := planilla.AFP{Codigo: f("codigo"), Aporte: tasa("aporte", "aporte"), Prima: tasa("prima", "prima de seguro"),
 			ComisionFlujo: tasa("comision_flujo", "comisión sobre el flujo"), ComisionMixta: tasa("comision_mixta", "comisión mixta"),
@@ -73,22 +80,22 @@ func (s *Server) plaLegislacionGuardar(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, "remuneración máxima asegurable: "+perr.Error())
 		}
 		if len(errs) == 0 {
-			err = s.leg.GuardarAFP(ctx, paisLegislacion, a)
+			err = s.leg.GuardarAFP(ctx, autor, paisLegislacion, a)
 		}
 	case "afp-eliminar":
-		err = s.leg.EliminarAFP(ctx, paisLegislacion, f("codigo"), parseDate(f("desde")))
+		err = s.leg.EliminarAFP(ctx, autor, paisLegislacion, f("codigo"), parseDate(f("desde")))
 	case "regimen":
 		g := planilla.Regimen{Codigo: f("codigo"), Nombre: f("nombre"), Gratificacion: tasa("gratificacion", "gratificación"),
 			CTSDias: atoi(f("cts_dias"), -1), VacacionesDias: atoi(f("vacaciones_dias"), -1), AsignacionFamiliar: f("asignacion_familiar") != "",
 			IndemnizacionDias: atoi(f("indemnizacion_dias"), -1), IndemnizacionTope: atoi(f("indemnizacion_tope"), -1),
 			Utilidades: f("utilidades") != "", CalculoEspecial: f("calculo_especial") != "", Activo: f("activo") != "", Notas: f("notas")}
 		if len(errs) == 0 {
-			err = s.leg.GuardarRegimen(ctx, paisLegislacion, g)
+			err = s.leg.GuardarRegimen(ctx, autor, paisLegislacion, g)
 		}
 	case "feriado":
-		err = s.leg.GuardarFeriado(ctx, paisLegislacion, planilla.Feriado{Fecha: parseDate(f("fecha")), Descripcion: f("descripcion")})
+		err = s.leg.GuardarFeriado(ctx, autor, paisLegislacion, planilla.Feriado{Fecha: parseDate(f("fecha")), Descripcion: f("descripcion")})
 	case "feriado-eliminar":
-		err = s.leg.EliminarFeriado(ctx, paisLegislacion, parseDate(f("fecha")))
+		err = s.leg.EliminarFeriado(ctx, autor, paisLegislacion, parseDate(f("fecha")))
 	default:
 		http.NotFound(w, r)
 		return

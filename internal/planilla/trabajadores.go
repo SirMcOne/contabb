@@ -63,6 +63,7 @@ type Trabajador struct {
 	Convenio, Periodicidad                                string
 	Remuneracion                                          money.Amount
 	AsignacionFamiliar                                    bool
+	VacacionesPrevias                                     int // days taken before contabb
 	CentroCosto                                           string
 	RegimenPensionario, CUSPP, ComisionAFP                string
 	RegimenSalud, EPS, SCTRSalud, SCTRPension             string
@@ -106,7 +107,7 @@ const columnasTrabajador = `id, tipo_doc, numero_doc, pais_emisor, fecha_nac, ap
 	fecha_ingreso, fecha_cese, motivo_cese, regimen_laboral, tipo_trabajador, categoria, ocupacion, cargo, situacion_educativa, tipo_contrato,
 	contrato_fin, jornada_maxima, jornada_atipica, horario_nocturno, situacion_especial, discapacidad, sindicalizado, quinta_exonerada,
 	convenio, periodicidad, remuneracion, asignacion_familiar, centro_costo, regimen_pensionario, cuspp, comision_afp, regimen_salud, eps,
-	sctr_salud, sctr_pension, tipo_pago, banco, cuenta, cuenta_fin, banco_cts, cuenta_cts, cuenta_cts_fin, anexo, treg_informado, modificado`
+	sctr_salud, sctr_pension, tipo_pago, banco, cuenta, cuenta_fin, banco_cts, cuenta_cts, cuenta_cts_fin, anexo, treg_informado, modificado, vacaciones_previas`
 
 func scanTrabajador(r pgx.Row) (Trabajador, error) {
 	var t Trabajador
@@ -118,7 +119,7 @@ func scanTrabajador(r pgx.Row) (Trabajador, error) {
 		&t.JornadaAtipica, &t.HorarioNocturno, &t.SituacionEspecial, &t.Discapacidad, &t.Sindicalizado, &t.QuintaExonerada, &t.Convenio,
 		&t.Periodicidad, &t.Remuneracion, &t.AsignacionFamiliar, &t.CentroCosto, &t.RegimenPensionario, &t.CUSPP, &t.ComisionAFP,
 		&t.RegimenSalud, &t.EPS, &t.SCTRSalud, &t.SCTRPension, &t.TipoPago, &t.Banco, &t.cuentaSellada, &t.CuentaFin, &t.BancoCTS,
-		&t.ctsSellada, &t.CuentaCTSFin, &t.Anexo, &informado, &t.Modificado)
+		&t.ctsSellada, &t.CuentaCTSFin, &t.Anexo, &informado, &t.Modificado, &t.VacacionesPrevias)
 	if cese != nil {
 		t.FechaCese = *cese
 	}
@@ -270,7 +271,7 @@ func (s *Service) GuardarTrabajador(ctx context.Context, empresa int, pais strin
 		t.Ocupacion, t.Cargo, t.SituacionEducativa, t.TipoContrato, fechaNula(t.ContratoFin), t.JornadaMaxima, t.JornadaAtipica,
 		t.HorarioNocturno, t.SituacionEspecial, t.Discapacidad, t.Sindicalizado, t.QuintaExonerada, t.Convenio, t.Periodicidad,
 		t.Remuneracion, t.AsignacionFamiliar, t.CentroCosto, t.RegimenPensionario, t.CUSPP, t.ComisionAFP, t.RegimenSalud, t.EPS,
-		t.SCTRSalud, t.SCTRPension, t.TipoPago, t.Banco, cuenta, t.CuentaFin, t.BancoCTS, cts, t.CuentaCTSFin, t.Anexo}
+		t.SCTRSalud, t.SCTRPension, t.TipoPago, t.Banco, cuenta, t.CuentaFin, t.BancoCTS, cts, t.CuentaCTSFin, t.Anexo, t.VacacionesPrevias}
 	if t.ID == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO trabajadores (empresa_id, tipo_doc, numero_doc, pais_emisor, fecha_nac, ap_paterno, ap_materno,
 				nombres, sexo, nacionalidad, telefono, correo, via_tipo, via_nombre, via_numero, departamento, interior, manzana, lote,
@@ -278,9 +279,9 @@ func (s *Service) GuardarTrabajador(ctx context.Context, empresa int, pais strin
 				categoria, ocupacion, cargo, situacion_educativa, tipo_contrato, contrato_fin, jornada_maxima, jornada_atipica,
 				horario_nocturno, situacion_especial, discapacidad, sindicalizado, quinta_exonerada, convenio, periodicidad, remuneracion,
 				asignacion_familiar, centro_costo, regimen_pensionario, cuspp, comision_afp, regimen_salud, eps, sctr_salud, sctr_pension,
-				tipo_pago, banco, cuenta, cuenta_fin, banco_cts, cuenta_cts, cuenta_cts_fin, anexo)
+				tipo_pago, banco, cuenta, cuenta_fin, banco_cts, cuenta_cts, cuenta_cts_fin, anexo, vacaciones_previas)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,
-				$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62)
+				$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63)
 			RETURNING id`, args...).Scan(&t.ID)
 		if err != nil && strings.Contains(err.Error(), "duplicate key") {
 			return contab.ValidationError{fmt.Sprintf("ya existe un trabajador con el documento %s", t.NumeroDoc)}
@@ -294,8 +295,8 @@ func (s *Service) GuardarTrabajador(ctx context.Context, empresa int, pais strin
 				horario_nocturno=$38, situacion_especial=$39, discapacidad=$40, sindicalizado=$41, quinta_exonerada=$42, convenio=$43,
 				periodicidad=$44, remuneracion=$45, asignacion_familiar=$46, centro_costo=$47, regimen_pensionario=$48, cuspp=$49,
 				comision_afp=$50, regimen_salud=$51, eps=$52, sctr_salud=$53, sctr_pension=$54, tipo_pago=$55, banco=$56, cuenta=$57,
-				cuenta_fin=$58, banco_cts=$59, cuenta_cts=$60, cuenta_cts_fin=$61, anexo=$62, modificado=now()
-			WHERE empresa_id=$1 AND id=$63`, append(args, t.ID)...)
+				cuenta_fin=$58, banco_cts=$59, cuenta_cts=$60, cuenta_cts_fin=$61, anexo=$62, vacaciones_previas=$63, modificado=now()
+			WHERE empresa_id=$1 AND id=$64`, append(args, t.ID)...)
 	}
 	if err != nil {
 		return err
@@ -455,6 +456,9 @@ func (s *Service) validar(ctx context.Context, empresa int, pais string, t *Trab
 	}
 
 	// pay: a full-time monthly salary cannot be under the minimum wage
+	if t.VacacionesPrevias < 0 {
+		add("los días de vacaciones gozadas no pueden ser negativos")
+	}
 	if t.Remuneracion <= 0 {
 		add("indique la remuneración básica")
 	} else if t.Periodicidad == periodicidadMes && t.TipoContrato != contratoParcial && !t.FechaIngreso.IsZero() {
@@ -546,7 +550,7 @@ func (s *Service) guardarAnexo(ctx context.Context, tx pgx.Tx, empresa int, t Tr
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		ON CONFLICT (empresa_id, tipo, codigo) DO UPDATE SET descripcion=EXCLUDED.descripcion, ruc=EXCLUDED.ruc, activo=EXCLUDED.activo,
 			ubigeo=EXCLUDED.ubigeo, email=EXCLUDED.email`,
-		empresa, TipoAnexo, t.Anexo, nombre, map[bool]string{true: t.NumeroDoc}[t.TipoDoc == "01"], t.Activo(), t.Ubigeo, t.Correo)
+		empresa, TipoAnexo, t.Anexo, nombre, map[bool]string{true: t.NumeroDoc}[t.TipoDoc == "01"], true, t.Ubigeo, t.Correo)
 	return err
 }
 
@@ -690,9 +694,7 @@ func (s *Service) Cesar(ctx context.Context, empresa int, pais string, id int64,
 		WHERE empresa_id=$1 AND trabajador_id=$2 AND fin IS NULL`, empresa, id, fecha, PeriodoVinculo, motivo); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE anexos SET activo=false WHERE empresa_id=$1 AND tipo=$2 AND codigo=$3`, empresa, TipoAnexo, t.Anexo); err != nil {
-		return err
-	}
+	// the annex stays active: the settlement and its payment still post to it
 	return tx.Commit(ctx)
 }
 
@@ -726,9 +728,6 @@ func (s *Service) AnularCese(ctx context.Context, empresa int, id int64) error {
 	}
 	if _, err := tx.Exec(ctx, `UPDATE trabajadores SET fecha_cese=NULL, motivo_cese='', modificado=now() WHERE empresa_id=$1 AND id=$2`,
 		empresa, id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE anexos SET activo=true WHERE empresa_id=$1 AND tipo=$2 AND codigo=$3`, empresa, TipoAnexo, t.Anexo); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

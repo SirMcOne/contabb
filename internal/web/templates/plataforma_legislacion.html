@@ -105,4 +105,16 @@
       <input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="fecha" value="{{iso .Fecha}}">
       <button class="link danger">Eliminar</button></form></td></tr>{{else}}<tr><td colspan="3" class="empty">Sin feriados.</td></tr>{{end}}</tbody>
 </table></div>
+
+<h2 id="bitacora">Bitácora de cambios</h2>
+<p class="muted">Cada alta, cambio o eliminación hecha desde esta consola, con quién la hizo y los valores antes y después (últimos 200).</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Dato</th><th>Acción</th><th>Antes</th><th>Después</th></tr></thead>
+  <tbody>{{range $d.Bitacora}}<tr>
+    <td>{{fechahora .Momento}}</td><td>{{.Usuario}}</td><td>{{objeto .Objeto}}: {{.Clave}}</td>
+    <td>{{if eq .Accion "alta"}}Alta{{else if eq .Accion "baja"}}Eliminación{{else}}Cambio{{end}}</td>
+    <td>{{range .Cambios}}{{if .Antes}}{{.Campo}}: {{.Antes}}<br>{{end}}{{end}}</td>
+    <td>{{range .Cambios}}{{if .Despues}}{{.Campo}}: {{.Despues}}<br>{{end}}{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Aún no hay cambios registrados.</td></tr>{{end}}</tbody>
+</table></div>
 {{end}}

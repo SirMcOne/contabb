@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar"><h1>Planillas y beneficios {{$d.Anio}}</h1></div>
+<form class="filters" method="get">
+  <label>Año <input name="anio" type="number" value="{{$d.Anio}}" class="num"></label>
+  <button>Ver</button>
+</form>
+{{if .S.Puede "planilla"}}
+<form method="post" action="/planilla/procesos" class="inline-form regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Proceso <select name="tipo">
+    <option value="mensual">Planilla de remuneraciones</option>
+    <option value="gratificacion">Gratificación (julio o diciembre)</option>
+    <option value="cts">Depósito de CTS (mayo o noviembre)</option></select></label>
+  <label>Mes <select name="mes">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Mes}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <label>Año <input name="anio" type="number" value="{{$d.Anio}}" class="num"></label>
+  <button class="primary">Calcular</button>
+</form>
+<p class="muted">La planilla del mes toma el cuadro de horas. Al contabilizarla se generan su asiento y el de las provisiones del mes
+  (gratificación, CTS y vacaciones). La gratificación, la CTS y la liquidación aplican esas provisiones y llevan la diferencia al gasto.
+  La liquidación de un trabajador cesado se calcula desde su ficha.</p>
+{{end}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Proceso</th><th class="num">Boletas</th><th class="num">Neto a pagar</th><th class="num">Aportes del empleador</th><th>Calculado</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr>
+    <td><a href="/planilla/procesos/{{.ID}}">{{.Nombre}}</a></td><td class="num">{{.Boletas}}</td><td class="num">{{amt0 .Neto}}</td>
+    <td class="num">{{amt0 .Aportes}}</td><td>{{fecha .Calculado}}</td>
+    <td>{{if .Contabilizado.IsZero}}<span class="estado-prueba">Por contabilizar</span>{{else}}<span class="estado-aceptado">Contabilizado</span>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">No hay procesos en el año.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}

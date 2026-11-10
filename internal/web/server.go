@@ -108,8 +108,19 @@ var funcs = template.FuncMap{
 		return clave
 	},
 	"periodo": planilla.NombrePeriodo,
-	"deref":   func(s *string) string { return *s },
-	"fecha":   func(t time.Time) string { return fmtDate(t) },
+	"objeto":  planilla.NombreObjeto,
+	"fechahora": func(t time.Time) string {
+		return t.In(time.FixedZone("PET", -5*3600)).Format("02/01/2006 15:04")
+	},
+	"deref": func(s *string) string { return *s },
+	"sumar": func(a ...money.Amount) money.Amount {
+		var t money.Amount
+		for _, x := range a {
+			t += x
+		}
+		return t
+	},
+	"fecha": func(t time.Time) string { return fmtDate(t) },
 	// fechap and isop take an optional date
 	"fechap": func(t *time.Time) string {
 		if t == nil {
@@ -208,10 +219,10 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.let = letras.New(pool, s.svc)
 	s.etq = etiquetas.New(pool)
 	s.alq = alquileres.New(pool, s.svc)
-	s.pln = planilla.New(pool, nil)
+	s.pln = planilla.New(pool, s.svc, nil)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
-	s.leg = planilla.New(pool, nil)
+	s.leg = planilla.New(pool, nil, nil)
 	s.prepararFacturacion()
 	var err error
 	if s.ayuda, err = ayuda.Cargar(); err != nil {
@@ -419,6 +430,19 @@ func (s *Server) routes() {
 	s.handle("GET /planilla/t-registro/archivo", s.tregistroArchivo, permPlanilla)
 	s.handle("POST /planilla/t-registro/informado", s.tregistroInformado, permPlanilla)
 	s.handle("GET /api/ocupaciones", s.apiOcupaciones, accesoLibre)
+	s.handle("POST /trabajadores/{id}/liquidacion", s.liquidacionCalcular, permPlanilla)
+	s.handle("GET /trabajadores/{id}/certificado/{cual}", s.certificado, permPlanillaVer)
+	s.handle("GET /planilla/tareo", s.tareo, permPlanillaVer)
+	s.handle("POST /planilla/tareo", s.tareoGuardar, permPlanilla)
+	s.handle("GET /planilla/procesos", s.procesos, permPlanillaVer)
+	s.handle("POST /planilla/procesos", s.procesoCalcular, permPlanilla)
+	s.handle("GET /planilla/procesos/{id}", s.proceso, permPlanillaVer)
+	s.handle("GET /planilla/procesos/{id}/boletas", s.boletasImpresion, permPlanillaVer)
+	s.handle("GET /planilla/procesos/{id}/abono", s.procesoAbono, permPlanilla)
+	s.handle("POST /planilla/procesos/{id}/{accion}", s.procesoAccion, permPlanilla)
+	s.handle("GET /planilla/declaraciones", s.declaraciones, permPlanillaVer)
+	s.handle("GET /planilla/declaraciones/{cual}", s.declaracionArchivo, permPlanilla)
+	s.handle("GET /planilla/reportes/{cual}", s.planillaReportes, permPlanillaVer)
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

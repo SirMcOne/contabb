@@ -77,9 +77,13 @@
     <a href="/letras/reportes/antiguedad" {{if eq $a "letras-reportes"}}aria-current="page"{{end}}>Reportes</a>
     <a href="/letras/config" {{if eq $a "letras-config"}}aria-current="page"{{end}}>Configuración</a>
   </details>{{end}}
-  {{if and .S.EsPeru (.S.Puede "planilla_ver")}}<details class="grupo" data-grupo="trabajadores" {{if or (eq $a "trabajadores") (eq $a "planilla-tregistro") (eq $a "planilla-config") (eq $a "planilla-legislacion")}}open{{end}}>
+  {{if and .S.EsPeru (.S.Puede "planilla_ver")}}<details class="grupo" data-grupo="trabajadores" {{if or (eq $a "trabajadores") (eq $a "planilla-tregistro") (eq $a "planilla-config") (eq $a "planilla-legislacion") (eq $a "planilla-tareo") (eq $a "planilla-procesos") (eq $a "planilla-declaraciones") (eq $a "planilla-reportes")}}open{{end}}>
     <summary>Trabajadores</summary>
     <a href="/trabajadores" {{if eq $a "trabajadores"}}aria-current="page"{{end}}>Trabajadores</a>
+    <a href="/planilla/tareo" {{if eq $a "planilla-tareo"}}aria-current="page"{{end}}>Cuadro de horas</a>
+    <a href="/planilla/procesos" {{if eq $a "planilla-procesos"}}aria-current="page"{{end}}>Planillas y beneficios</a>
+    <a href="/planilla/declaraciones" {{if eq $a "planilla-declaraciones"}}aria-current="page"{{end}}>PLAME y AFPnet</a>
+    <a href="/planilla/reportes/provisiones" {{if eq $a "planilla-reportes"}}aria-current="page"{{end}}>Reportes</a>
     <a href="/planilla/t-registro" {{if eq $a "planilla-tregistro"}}aria-current="page"{{end}}>T-Registro</a>
     <a href="/planilla/config" {{if eq $a "planilla-config"}}aria-current="page"{{end}}>Configuración</a>
     <a href="/planilla/legislacion" {{if eq $a "planilla-legislacion"}}aria-current="page"{{end}}>Legislación laboral</a>

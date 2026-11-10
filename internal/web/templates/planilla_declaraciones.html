@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar"><h1>PLAME y AFPnet · {{mes $d.Mes}} {{$d.Anio}}</h1></div>
+<form class="filters" method="get">
+  <label>Mes <select name="mes">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $d.Mes}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select></label>
+  <label>Año <input name="anio" type="number" value="{{$d.Anio}}" class="num"></label>
+  <button>Ver</button>
+</form>
+<p class="muted">Los archivos se arman con las planillas del mes (remuneraciones, gratificación y liquidaciones; la CTS no se declara
+  como remuneración). Revise que estén calculadas y contabilizadas antes de declarar.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Proceso del mes</th><th class="num">Boletas</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Procesos}}<tr><td><a href="/planilla/procesos/{{.ID}}">{{.Nombre}}</a></td><td class="num">{{.Boletas}}</td>
+    <td>{{if .Contabilizado.IsZero}}<span class="estado-prueba">Por contabilizar</span>{{else}}<span class="estado-aceptado">Contabilizado</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="3" class="empty">No hay planillas en el mes.</td></tr>{{end}}</tbody>
+</table></div>
+{{if and $d.Procesos (.S.Puede "planilla")}}
+<h2>PLAME (PDT 601)</h2>
+<p>Archivos de importación de jornada (.jor), días no laborados (.snl) e ingresos, tributos y descuentos (.rem). En el PDT PLAME,
+  use «Importar» con cada archivo; el PDT calcula EsSalud y la ONP, por eso no van en el .rem.</p>
+<p><a class="button primary" href="/planilla/declaraciones/plame?anio={{$d.Anio}}&mes={{$d.Mes}}">Descargar archivos del PLAME</a></p>
+<h2>AFPnet</h2>
+<p>Planilla de aportes de los afiliados a una AFP, en el formato de texto de AFPnet (una línea por trabajador con su remuneración
+  asegurable). Súbalo en AFPnet › Aportes › Presentación y pago de planillas.</p>
+<p><a class="button primary" href="/planilla/declaraciones/afpnet?anio={{$d.Anio}}&mes={{$d.Mes}}">Descargar archivo de AFPnet</a></p>
+{{end}}
+<p class="muted">Las altas, bajas y cambios de los trabajadores se informan aparte, en el <a href="/planilla/t-registro">T-Registro</a>.</p>
+{{end}}

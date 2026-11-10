@@ -21,12 +21,16 @@ import (
 )
 
 type Service struct {
-	pool *pgxpool.Pool
-	caja *secreto.Caja
+	pool   *pgxpool.Pool
+	contab *contab.Service
+	caja   *secreto.Caja
 }
 
-// New returns the service; without caja bank account numbers cannot be stored.
-func New(pool *pgxpool.Pool, caja *secreto.Caja) *Service { return &Service{pool: pool, caja: caja} }
+// New returns the service; c posts the payroll's vouchers, and without
+// caja bank account numbers cannot be stored.
+func New(pool *pgxpool.Pool, c *contab.Service, caja *secreto.Caja) *Service {
+	return &Service{pool: pool, contab: c, caja: caja}
+}
 
 // CajaLista tells whether bank accounts can be stored (master key set).
 func (s *Service) CajaLista() bool { return s.caja != nil }
@@ -129,6 +133,10 @@ type Config struct {
 	CtaONPPagar        string
 	CtaAFPPagar        string
 	CtaQuintaPagar     string
+	CtaAdelantos       string
+	CtaOtrosDesc       string
+	CtaSubsidios       string
+	CtaIndemnizacion   string
 	Guardada           bool // false while the company has not saved its settings
 }
 
@@ -155,6 +163,10 @@ func (c *Config) Cuentas() []CampoCuenta {
 		{"cta_onp_pagar", "ONP por pagar", "403", "4032", &c.CtaONPPagar},
 		{"cta_afp_pagar", "AFP por pagar", "407", "407", &c.CtaAFPPagar},
 		{"cta_quinta_pagar", "Renta de quinta categoría por pagar", "4017", "40173", &c.CtaQuintaPagar},
+		{"cta_indemnizacion", "Indemnización por despido", "623", "6231", &c.CtaIndemnizacion},
+		{"cta_adelantos", "Adelantos de remuneraciones", "14", "141", &c.CtaAdelantos},
+		{"cta_otros_desc", "Otros descuentos (judiciales, sindicales)", "4", "469", &c.CtaOtrosDesc},
+		{"cta_subsidios", "Subsidios por cobrar a EsSalud", "16", "168", &c.CtaSubsidios},
 	}
 }
 
@@ -164,10 +176,11 @@ func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	c := Config{Regimen: "01", Periodicidad: "1", Establecimiento: "0000"}
 	err := s.pool.QueryRow(ctx, `SELECT regimen, periodicidad, establecimiento, subdiario, cta_remuneraciones, cta_gratificaciones,
 			cta_vacaciones, cta_essalud, cta_cts, cta_rem_pagar, cta_grati_pagar, cta_vac_pagar, cta_cts_pagar, cta_essalud_pagar,
-			cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar
+			cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar, cta_adelantos, cta_otros_desc, cta_subsidios, cta_indemnizacion
 		FROM planilla_config WHERE empresa_id=$1`, empresa).Scan(&c.Regimen, &c.Periodicidad, &c.Establecimiento, &c.Subdiario,
 		&c.CtaRemuneraciones, &c.CtaGratificaciones, &c.CtaVacaciones, &c.CtaEssalud, &c.CtaCTS, &c.CtaRemPagar, &c.CtaGratiPagar,
-		&c.CtaVacPagar, &c.CtaCTSPagar, &c.CtaEssaludPagar, &c.CtaONPPagar, &c.CtaAFPPagar, &c.CtaQuintaPagar)
+		&c.CtaVacPagar, &c.CtaCTSPagar, &c.CtaEssaludPagar, &c.CtaONPPagar, &c.CtaAFPPagar, &c.CtaQuintaPagar, &c.CtaAdelantos, &c.CtaOtrosDesc,
+		&c.CtaSubsidios, &c.CtaIndemnizacion)
 	if err == nil {
 		c.Guardada = true
 		return c, nil
@@ -234,18 +247,20 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, pais string, c
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO planilla_config (empresa_id, regimen, periodicidad, establecimiento, subdiario,
 			cta_remuneraciones, cta_gratificaciones, cta_vacaciones, cta_essalud, cta_cts, cta_rem_pagar, cta_grati_pagar, cta_vac_pagar,
-			cta_cts_pagar, cta_essalud_pagar, cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+			cta_cts_pagar, cta_essalud_pagar, cta_onp_pagar, cta_afp_pagar, cta_quinta_pagar, cta_adelantos, cta_otros_desc, cta_subsidios,
+			cta_indemnizacion)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 		ON CONFLICT (empresa_id) DO UPDATE SET regimen=EXCLUDED.regimen, periodicidad=EXCLUDED.periodicidad,
 			establecimiento=EXCLUDED.establecimiento, subdiario=EXCLUDED.subdiario, cta_remuneraciones=EXCLUDED.cta_remuneraciones,
 			cta_gratificaciones=EXCLUDED.cta_gratificaciones, cta_vacaciones=EXCLUDED.cta_vacaciones, cta_essalud=EXCLUDED.cta_essalud,
 			cta_cts=EXCLUDED.cta_cts, cta_rem_pagar=EXCLUDED.cta_rem_pagar, cta_grati_pagar=EXCLUDED.cta_grati_pagar,
 			cta_vac_pagar=EXCLUDED.cta_vac_pagar, cta_cts_pagar=EXCLUDED.cta_cts_pagar, cta_essalud_pagar=EXCLUDED.cta_essalud_pagar,
 			cta_onp_pagar=EXCLUDED.cta_onp_pagar, cta_afp_pagar=EXCLUDED.cta_afp_pagar, cta_quinta_pagar=EXCLUDED.cta_quinta_pagar,
-			modificado=now()`,
+			cta_adelantos=EXCLUDED.cta_adelantos, cta_otros_desc=EXCLUDED.cta_otros_desc, cta_subsidios=EXCLUDED.cta_subsidios,
+			cta_indemnizacion=EXCLUDED.cta_indemnizacion, modificado=now()`,
 		empresa, c.Regimen, c.Periodicidad, c.Establecimiento, c.Subdiario, c.CtaRemuneraciones, c.CtaGratificaciones, c.CtaVacaciones,
 		c.CtaEssalud, c.CtaCTS, c.CtaRemPagar, c.CtaGratiPagar, c.CtaVacPagar, c.CtaCTSPagar, c.CtaEssaludPagar, c.CtaONPPagar,
-		c.CtaAFPPagar, c.CtaQuintaPagar)
+		c.CtaAFPPagar, c.CtaQuintaPagar, c.CtaAdelantos, c.CtaOtrosDesc, c.CtaSubsidios, c.CtaIndemnizacion)
 	return err
 }
 

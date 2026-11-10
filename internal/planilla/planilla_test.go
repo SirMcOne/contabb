@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func setup(t *testing.T) (*Service, *Service, context.Context, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(pool, caja), New(owner, nil), ctx, emp
+	return New(pool, contab.New(pool), caja), New(owner, nil, nil), ctx, emp
 }
 
 func rate(s string) money.Rate { r, _ := money.ParseRate(s); return r }
@@ -87,33 +88,77 @@ func TestLegislacion(t *testing.T) {
 	}
 
 	// the companies' role reads the legislation; only the console changes it
-	if err := s.GuardarParametro(ctx, "PE", "rmv", day("2027-01-01"), rate("1300")); err == nil {
+	yo := Autor{Nombre: "Dueño <dueno@local.test>"}
+	if err := s.GuardarParametro(ctx, yo, "PE", "rmv", day("2027-01-01"), rate("1300")); err == nil {
 		t.Error("the web server's role changed the legislation")
 	}
-	if err := consola.GuardarParametro(ctx, "PE", "rmv", day("2027-01-01"), rate("1300")); err != nil {
+	if err := consola.GuardarParametro(ctx, yo, "PE", "rmv", day("2027-01-01"), rate("1300")); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := s.Legislacion(ctx, "PE", day("2027-02-01")); l.Valor("rmv") != rate("1300") {
 		t.Errorf("new RMV: %v", l.Valor("rmv"))
 	}
-	if err := consola.GuardarParametro(ctx, "PE", "otro", day("2027-01-01"), rate("1")); err == nil {
+	if err := consola.GuardarParametro(ctx, yo, "PE", "otro", day("2027-01-01"), rate("1")); err == nil {
 		t.Error("unknown key accepted")
 	}
-	if err := consola.GuardarAFP(ctx, "PE", AFP{Codigo: "02", Desde: day("2027-01-01"), Aporte: rate("13"), Tope: 100}); err == nil {
+	if err := consola.GuardarAFP(ctx, yo, "PE", AFP{Codigo: "02", Desde: day("2027-01-01"), Aporte: rate("13"), Tope: 100}); err == nil {
 		t.Error("ONP accepted as a fund")
 	}
-	if err := consola.GuardarAFP(ctx, "PE", AFP{Codigo: "24", Desde: day("2027-01-15"), Aporte: rate("10"), Prima: rate("1.37"),
+	if err := consola.GuardarAFP(ctx, yo, "PE", AFP{Codigo: "24", Desde: day("2027-01-15"), Aporte: rate("10"), Prima: rate("1.37"),
 		ComisionFlujo: rate("1.6"), ComisionSaldo: rate("1.25"), Tope: 1300000}); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := s.Legislacion(ctx, "PE", day("2027-01-10")); l.AFP[2].Desde != day("2027-01-01") || l.AFP[2].Tope != 1300000 {
 		t.Errorf("fund rates start on the first of the month: %+v", l.AFP[2])
 	}
-	if err := consola.EliminarParametro(ctx, "PE", "uit", day("2025-01-01")); err != nil {
+	if err := consola.EliminarParametro(ctx, yo, "PE", "uit", day("2025-01-01")); err != nil {
 		t.Fatal(err)
 	}
-	if err := consola.EliminarParametro(ctx, "PE", "uit", day("2026-01-01")); err == nil {
+	if err := consola.EliminarParametro(ctx, yo, "PE", "uit", day("2026-01-01")); err == nil {
 		t.Error("the only value of a key was removed")
+	}
+
+	// the change log: saving the same value logs nothing, a correction
+	// logs both values, and the companies' role cannot read it
+	if err := consola.GuardarParametro(ctx, yo, "PE", "rmv", day("2027-01-01"), rate("1300")); err != nil {
+		t.Fatal(err)
+	}
+	if err := consola.GuardarParametro(ctx, yo, "PE", "rmv", day("2027-01-01"), rate("1350")); err != nil {
+		t.Fatal(err)
+	}
+	if err := consola.GuardarFeriado(ctx, yo, "PE", Feriado{Fecha: day("2027-12-31"), Descripcion: "Prueba"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := consola.EliminarFeriado(ctx, yo, "PE", day("2027-12-31")); err != nil {
+		t.Fatal(err)
+	}
+	log, err := consola.Bitacora(ctx, "PE", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type fila struct{ objeto, accion, clave string }
+	var got []fila
+	for _, g := range log {
+		got = append(got, fila{g.Objeto, g.Accion, g.Clave})
+	}
+	want := []fila{{"feriado", "baja", "Feriado del 31/12/2027"}, {"feriado", "alta", "Feriado del 31/12/2027"},
+		{"parametro", "cambio", "Remuneración mínima vital (RMV) desde el 01/01/2027"},
+		{"parametro", "baja", "Unidad impositiva tributaria (UIT) desde el 01/01/2025"}, {"afp", "alta", "SPP PRIMA desde 01/2027"},
+		{"parametro", "alta", "Remuneración mínima vital (RMV) desde el 01/01/2027"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("log:\n got %v\nwant %v", got, want)
+	}
+	if c := log[2].Cambios; len(c) != 1 || c[0] != (Cambio{"Valor", "1300", "1350"}) || log[2].Usuario != yo.Nombre {
+		t.Errorf("correction: %+v", log[2])
+	}
+	if c := log[3].Cambios; len(c) != 1 || c[0] != (Cambio{"Valor", "5350", ""}) {
+		t.Errorf("removal: %+v", c)
+	}
+	if _, err := s.Bitacora(ctx, "PE", 10); err == nil {
+		t.Error("the companies' role read the change log")
+	}
+	if err := consola.GuardarParametro(ctx, Autor{}, "PE", "rmv", day("2027-01-01"), rate("1400")); err == nil {
+		t.Error("a change without author was accepted")
 	}
 }
 
@@ -306,8 +351,8 @@ func TestTrabajadores(t *testing.T) {
 	}
 	var activo bool
 	s.pool.QueryRow(ctx, `SELECT activo FROM anexos WHERE empresa_id=$1 AND tipo='T' AND codigo='12345678'`, emp).Scan(&activo)
-	if activo {
-		t.Error("the annex of a former worker is still active")
+	if !activo {
+		t.Error("the annex of a former worker was closed before its settlement")
 	}
 	if list, _ := s.Trabajadores(ctx, emp, Filtro{Estado: "cesados"}); len(list) != 1 || list[0].ID != w.ID {
 		t.Errorf("former workers: %+v", list)

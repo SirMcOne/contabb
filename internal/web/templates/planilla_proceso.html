@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$t := $d.Tot}}{{$puede := .S.Puede "planilla"}}
+<p><a href="/planilla/procesos?anio={{$p.Anio}}">← Planillas {{$p.Anio}}</a></p>
+<div class="titlebar">
+  <h1>{{$p.Nombre}}</h1>
+  <span>{{if $p.Contabilizado.IsZero}}<span class="estado-prueba">Por contabilizar</span>{{else}}<span class="estado-aceptado">Contabilizado el {{fecha $p.Contabilizado}}</span>
+    {{if $p.ComprobanteID}}· <a href="/comprobantes/{{$p.ComprobanteID}}">asiento</a>{{end}}
+    {{if $p.ProvisionID}}· <a href="/comprobantes/{{$p.ProvisionID}}">provisiones</a>{{end}}{{end}}</span>
+</div>
+<div class="cards">
+  <div class="card">Ingresos<span class="num small">{{amt0 (index $t "ingresos")}}</span></div>
+  <div class="card">Descuentos<span class="num small">{{amt0 (index $t "descuentos")}}</span></div>
+  <div class="card">Neto a pagar<span class="num small">{{amt0 (index $t "neto")}}</span></div>
+  <div class="card">Aportes del empleador<span class="num small">{{amt0 (index $t "aportes")}}</span></div>
+</div>
+<div class="actions">
+  <a class="button" href="/planilla/procesos/{{$p.ID}}/boletas">Ver e imprimir boletas</a>
+  {{if $puede}}
+  <a class="button" href="/planilla/procesos/{{$p.ID}}/abono">Archivo de abono (CSV)</a>
+  {{if $p.Contabilizado.IsZero}}
+  <form method="post" action="/planilla/procesos/{{$p.ID}}/contabilizar"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Contabilizar</button></form>
+  <form method="post" action="/planilla/procesos/{{$p.ID}}/recalcular"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Recalcular</button></form>
+  <form method="post" action="/planilla/procesos/{{$p.ID}}/eliminar" data-confirm="¿Eliminar este proceso y sus boletas?"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar</button></form>
+  {{else}}
+  <form method="post" action="/planilla/procesos/{{$p.ID}}/enviar" data-confirm="¿Enviar a cada trabajador su boleta por correo?"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button>Enviar boletas por correo</button></form>
+  <form method="post" action="/planilla/procesos/{{$p.ID}}/anular" data-confirm="¿Anular el asiento? La planilla podrá recalcularse."><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular asiento</button></form>
+  {{end}}{{end}}
+</div>
+
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Trabajador</th><th class="num">Días</th><th class="num">Ingresos</th><th class="num">ONP</th><th class="num">AFP</th>
+    <th class="num">Quinta</th><th class="num">Otros desc.</th><th class="num">Neto</th><th class="num">EsSalud</th><th>Boleta</th></tr></thead>
+  <tbody>{{range $d.Boletas}}<tr>
+    <td><a href="/trabajadores/{{.TrabajadorID}}">{{.Trabajador.NombreCompleto}}</a></td><td class="num">{{if .Dias}}{{.Dias}}{{end}}</td>
+    <td class="num">{{amt0 .Ingresos}}</td><td class="num">{{amt (.Monto "0607")}}</td>
+    <td class="num">{{amt (sumar (.Monto "0608") (.Monto "0606") (.Monto "0601"))}}</td><td class="num">{{amt (.Monto "0605")}}</td>
+    <td class="num">{{amt (sumar (.Monto "0701") (.Monto "0704") (.Monto "0706"))}}</td>
+    <td class="num"><strong>{{amt0 .Neto}}</strong></td><td class="num">{{amt (.Monto "0804")}}</td>
+    <td><a href="/planilla/procesos/{{$p.ID}}/boletas?trabajador={{.TrabajadorID}}">ver</a>{{if not .Enviada.IsZero}} · <small class="muted">enviada</small>{{end}}</td>
+  </tr>{{end}}</tbody>
+  <tfoot><tr><th>Total</th><th></th><th class="num">{{amt0 (index $t "ingresos")}}</th><th class="num">{{amt (index $t "onp")}}</th>
+    <th class="num">{{amt (index $t "afp")}}</th><th class="num">{{amt (index $t "quinta")}}</th><th></th><th class="num">{{amt0 (index $t "neto")}}</th>
+    <th class="num">{{amt0 (index $t "aportes")}}</th><th></th></tr></tfoot>
+</table></div>
+
+{{if $d.AFP}}
+<h2>Aportes a las AFP</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>AFP</th><th class="num">Afiliados</th><th class="num">Remuneración asegurable</th><th class="num">Aporte</th><th class="num">Prima</th>
+    <th class="num">Comisión</th><th class="num">Total</th></tr></thead>
+  <tbody>{{range $d.AFP}}<tr><td>{{.Nombre}}</td><td class="num">{{.Afiliados}}</td><td class="num">{{amt0 .Base}}</td><td class="num">{{amt0 .Aporte}}</td>
+    <td class="num">{{amt0 .Prima}}</td><td class="num">{{amt0 .Comision}}</td><td class="num">{{amt0 (sumar .Aporte .Prima .Comision)}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{end}}
