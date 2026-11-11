@@ -171,15 +171,24 @@
     plantilla.querySelector(".item-total").textContent = "";
     var productos = {};
     var dl = document.getElementById("dl-productos");
-    fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {
-      (list || []).forEach(function (p) {
-        productos[p.Codigo] = p;
-        var o = document.createElement("option");
-        o.value = p.Codigo;
-        o.textContent = p.Descripcion;
-        dl.appendChild(o);
+    // the catalogue, priced with the order's price list when it has one
+    var lista = form.querySelector("[name=lista_precios]");
+    function catalogo() {
+      var q = lista && lista.value ? "?lista=" + encodeURIComponent(lista.value) : "";
+      fetch("/api/productos" + q).then(function (r) { return r.json(); }).then(function (list) {
+        productos = {};
+        dl.innerHTML = "";
+        (list || []).forEach(function (p) {
+          productos[p.Codigo] = p;
+          var o = document.createElement("option");
+          o.value = p.Codigo;
+          o.textContent = p.Descripcion;
+          dl.appendChild(o);
+        });
       });
-    });
+    }
+    catalogo();
+    if (lista) lista.addEventListener("change", catalogo);
     form.addEventListener("change", function (e) {
       if (e.target.name !== "item_producto") return;
       var p = productos[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
@@ -326,6 +335,65 @@
       var tr = fila.cloneNode(true);
       bienes.appendChild(tr);
       tr.querySelector("[name=item_codigo]").focus();
+    });
+  }
+
+  // purchase order form: line rows, the catalogue (cost and account) and
+  // an estimated total
+  var compra = document.getElementById("compra");
+  if (compra) {
+    var lineasOC = compra.querySelector("#lineas-oc tbody");
+    var filaOC = lineasOC.rows[lineasOC.rows.length - 1].cloneNode(true);
+    filaOC.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    filaOC.querySelector("[name=l_tipo_igv]").value = "1";
+    filaOC.querySelector("[name=l_centro]").value = "";
+    filaOC.querySelector(".linea-total").textContent = "";
+    var catOC = {};
+    fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {
+      var dlOC = document.getElementById("dl-productos");
+      (list || []).forEach(function (p) {
+        catOC[p.Codigo] = p;
+        var o = document.createElement("option");
+        o.value = p.Codigo;
+        o.textContent = p.Descripcion;
+        dlOC.appendChild(o);
+      });
+    });
+    var numOC = function (v) { var n = parseFloat(String(v || "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+    var totalOC = function () {
+      var total = 0;
+      Array.prototype.forEach.call(lineasOC.rows, function (tr) {
+        var t = numOC(tr.querySelector("[name=l_cantidad]").value) * numOC(tr.querySelector("[name=l_valor]").value);
+        if (tr.querySelector("[name=l_tipo_igv]").value === "1") t *= 1.18;
+        tr.querySelector(".linea-total").textContent = t ? t.toFixed(2) : "";
+        total += Math.round(t * 100) / 100;
+      });
+      document.getElementById("oc-total").textContent = total ? total.toFixed(2) : "";
+    };
+    compra.addEventListener("input", totalOC);
+    compra.addEventListener("change", function (e) {
+      if (e.target.name === "l_producto") {
+        var p = catOC[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
+        if (p) {
+          tr.querySelector("[name=l_descripcion]").value = p.Descripcion;
+          tr.querySelector("[name=l_unidad]").value = p.Unidad;
+          if (p.ValorCompra && p.ValorCompra !== "0") tr.querySelector("[name=l_valor]").value = p.ValorCompra;
+          tr.querySelector("[name=l_tipo_igv]").value = p.TipoIGV === 8 || p.TipoIGV === 9 ? String(p.TipoIGV) : "1";
+          tr.querySelector("[name=l_cuenta]").placeholder = p.CuentaCompras || "";
+          if (!tr.querySelector("[name=l_cantidad]").value) tr.querySelector("[name=l_cantidad]").value = "1";
+        }
+      }
+      totalOC();
+    });
+    lineasOC.addEventListener("click", function (e) {
+      if (!e.target.classList.contains("quitar")) return;
+      if (lineasOC.rows.length > 1) e.target.closest("tr").remove();
+      totalOC();
+    });
+    document.getElementById("agregar-linea").addEventListener("click", function () {
+      var tr = filaOC.cloneNode(true);
+      lineasOC.appendChild(tr);
+      tr.querySelector("[name=l_producto]").focus();
     });
   }
 

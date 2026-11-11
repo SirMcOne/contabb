@@ -22,6 +22,7 @@ import (
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
 	"contabb/internal/ayuda"
+	"contabb/internal/compras"
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/decolecta"
@@ -53,6 +54,7 @@ type Server struct {
 	etq   *etiquetas.Service
 	alq   *alquileres.Service
 	pln   *planilla.Service
+	cmp   *compras.Service
 	ia    *ia.Service // optional: questions in natural language
 
 	pla *plataforma.Service // the owner's console and the demo requests
@@ -220,6 +222,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.etq = etiquetas.New(pool)
 	s.alq = alquileres.New(pool, s.svc)
 	s.pln = planilla.New(pool, s.svc, nil)
+	s.cmp = compras.New(pool, s.svc)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
 	s.leg = planilla.New(pool, nil, nil)
@@ -331,8 +334,35 @@ func (s *Server) routes() {
 	s.handle("POST /facturacion/config", s.facturacionConfigGuardar, "facturacion")
 	s.handle("POST /facturacion/series", s.facturacionSerie, "facturacion")
 	s.handle("GET /productos", s.productos, accesoLibre)
+	s.handle("GET /productos/nuevo", s.productoForm, "facturacion")
+	s.handle("GET /productos/csv", s.productosCSV, accesoLibre)
+	s.handle("GET /productos/plantilla", s.productosPlantilla, accesoLibre)
+	s.handle("GET /productos/importar", s.productosImportarForm, "facturacion")
+	s.handle("POST /productos/importar", s.productosImportar, "facturacion")
+	s.handle("GET /productos/categorias", s.categoriasProducto, accesoLibre)
+	s.handle("POST /productos/categorias", s.categoriaProductoGuardar, "facturacion")
+	s.handle("POST /productos/categorias/{codigo}/eliminar", s.categoriaProductoEliminar, "facturacion")
+	s.handle("GET /productos/listas", s.listasPrecios, accesoLibre)
+	s.handle("POST /productos/listas", s.listaPreciosGuardar, "facturacion")
+	s.handle("GET /productos/listas/{codigo}", s.listaPrecios, accesoLibre)
+	s.handle("POST /productos/listas/{codigo}", s.listaPreciosValores, "facturacion")
+	s.handle("POST /productos/listas/{codigo}/eliminar", s.listaPreciosEliminar, "facturacion")
+	s.handle("GET /productos/{codigo}", s.productoForm, "facturacion")
 	s.handle("POST /productos", s.productoGuardar, "facturacion")
 	s.handle("GET /api/productos", s.apiProductos, accesoLibre)
+
+	// órdenes de compra
+	s.handle("GET /compras/ordenes", s.comprasOrdenes, accesoLibre)
+	s.handle("GET /compras/ordenes/nueva", s.compraForm, "compras")
+	s.handle("GET /compras/ordenes/{id}", s.compraVer, accesoLibre)
+	s.handle("GET /compras/ordenes/{id}/editar", s.compraForm, "compras")
+	s.handle("GET /compras/ordenes/{id}/impresion", s.compraImpresion, accesoLibre)
+	s.handle("POST /compras/ordenes", s.compraGuardar, "compras")
+	s.handle("POST /compras/ordenes/{id}/anular", s.compraAnular, "compras")
+	s.handle("POST /compras/ordenes/{id}/registrar", s.compraRegistrar, "compras")
+	s.handle("POST /compras/ordenes/{id}/correo", s.compraCorreo, "compras")
+	s.handle("GET /compras/config", s.comprasConfig, accesoLibre)
+	s.handle("POST /compras/config", s.comprasConfigGuardar, "compras")
 	s.handle("GET /cpe", s.cpeLista, accesoLibre)
 	s.handle("GET /cpe/nuevo", s.cpeForm, "facturar")
 	s.handle("GET /ayuda", s.ayudaIndice, accesoLibre)

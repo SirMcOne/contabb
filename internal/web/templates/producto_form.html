@@ -1,0 +1,39 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}
+<p><a href="/productos">← Productos y servicios</a></p>
+<h1>{{if $d.Existe}}Modificar {{$p.Codigo}}{{else}}Nuevo producto o servicio{{end}}</h1>
+<form method="post" action="/productos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="existe" value="{{if $d.Existe}}1{{end}}">
+  <label>Código <input name="codigo" value="{{$p.Codigo}}" maxlength="30" required {{if $d.Existe}}readonly{{end}}></label>
+  <label class="wide">Descripción <input name="descripcion" value="{{$p.Descripcion}}" maxlength="250" required></label>
+  <label>Tipo <select name="tipo"><option value="B" {{if eq $p.Tipo "B"}}selected{{end}}>Bien</option><option value="S" {{if eq $p.Tipo "S"}}selected{{end}}>Servicio</option></select></label>
+  <label>Unidad <input name="unidad" value="{{$p.Unidad}}" maxlength="5" list="dl-unidades" placeholder="NIU"></label>
+  <datalist id="dl-unidades"><option value="NIU">Bienes (unidad)</option><option value="ZZ">Servicios</option><option value="KGM">Kilogramo</option><option value="LTR">Litro</option><option value="MTR">Metro</option><option value="BX">Caja</option><option value="GLL">Galón</option><option value="TNE">Tonelada</option></datalist>
+  <label>Categoría <select name="categoria"><option value="">Sin categoría</option>{{range $d.Categorias}}<option value="{{.Codigo}}" {{if eq .Codigo $p.Categoria}}selected{{end}}>{{.Descripcion}}</option>{{end}}</select></label>
+  <label>Marca <input name="marca" value="{{$p.Marca}}" maxlength="60"></label>
+
+  <fieldset class="wide"><legend>Ventas</legend><div class="form-grid">
+    <label>Valor de venta sin IGV <input name="valor_unitario" value="{{$p.ValorUnitario}}" inputmode="decimal" class="num"></label>
+    <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD" "EUR" "GBP")}}<option {{if eq $m $p.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+    <label class="wide">Tipo de IGV <select name="tipo_igv">{{range $d.TiposIGV}}<option value="{{.Codigo}}" {{if eq .Codigo $p.TipoIGV}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+    <label>Cuenta de ventas <input name="cuenta_ventas" value="{{$p.CuentaVentas}}" inputmode="numeric" placeholder="la de la categoría"></label>
+    <label>Código de producto SUNAT <input name="codigo_sunat" value="{{$p.CodigoSunat}}" maxlength="8" inputmode="numeric"></label>
+    <label>Detracción (tabla 54) <input name="detraccion" value="{{$p.Detraccion}}" maxlength="3" inputmode="numeric" placeholder="037"></label>
+  </div></fieldset>
+
+  <fieldset class="wide"><legend>Compras</legend><div class="form-grid">
+    <label>Valor de compra sin IGV <input name="valor_compra" value="{{if ne $p.ValorCompra "0"}}{{$p.ValorCompra}}{{end}}" inputmode="decimal" class="num" placeholder="referencial"></label>
+    <label>Cuenta de compras o gasto <input name="cuenta_compras" value="{{$p.CuentaCompras}}" inputmode="numeric" placeholder="la de la categoría"></label>
+  </div></fieldset>
+
+  <fieldset class="wide"><legend>Inventario</legend><div class="form-grid">
+    <label class="check"><input type="checkbox" name="inventariable" {{if $p.Inventariable}}checked{{end}} {{if not $d.Inventario}}disabled{{end}}> Inventariable (lleva stock y kardex)</label>
+    <label class="wide">Tipo de existencia (tabla 5) <select name="tipo_existencia"><option value="">—</option>{{range $d.TiposExistencia}}<option value="{{.Codigo}}" {{if eq .Codigo $p.TipoExistencia}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+    <p class="wide muted">{{if $d.Inventario}}Deje sin marcar los bienes que solo quiere registrar rápido en una venta o compra, sin controlar su stock. Los servicios nunca se inventarían.{{else}}La empresa no lleva inventarios: todos los ítems son de registro rápido. Para llevar stock, actívelos en la <a href="/compras/config">configuración de compras</a>.{{end}}</p>
+  </div></fieldset>
+
+  <label class="check"><input type="checkbox" name="activo" {{if $p.Activo}}checked{{end}}> Activo</label>
+  <div class="actions wide"><button class="primary">Guardar</button> <a href="/productos">Cancelar</a></div>
+</form>
+{{end}}

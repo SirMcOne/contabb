@@ -1,0 +1,65 @@
+{{define "content"}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/compras/ordenes/{{.Data.O.ID}}">← Volver</a></div>
+{{template "orden_compra" .Data}}
+{{end}}
+
+{{/* the printed purchase order; takes O (the order), C (the company's billing setup) and Letras */}}
+{{define "orden_compra"}}{{$o := .O}}{{$c := .C}}
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+      <p>{{$c.RazonSocial}}<br>{{$c.Direccion}}{{if $c.Distrito}} - {{$c.Distrito}} - {{$c.Provincia}} - {{$c.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$c.RUC}}</p>
+      <p><strong>ORDEN DE COMPRA</strong></p>
+      <p><strong>{{$o.Codigo}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
+    <div><dt>Moneda</dt><dd>{{if eq $o.Moneda "USD"}}Dólares{{else}}Soles{{end}}</dd></div>
+    <div class="wide"><dt>Proveedor</dt><dd>{{$o.ProveedorNombre}}{{if $o.ProveedorDoc}} · {{if eq $o.ProveedorTipoDoc "6"}}RUC{{else}}Doc.{{end}} {{$o.ProveedorDoc}}{{end}}</dd></div>
+    {{if $o.CondicionPago}}<div><dt>Condición de pago</dt><dd>{{$o.CondicionPago}}</dd></div>{{end}}
+    {{if not $o.FechaEntrega.IsZero}}<div><dt>Fecha de entrega</dt><dd>{{fecha $o.FechaEntrega}}</dd></div>{{end}}
+    {{if $o.LugarEntrega}}<div class="wide"><dt>Lugar de entrega</dt><dd>{{$o.LugarEntrega}}</dd></div>{{end}}
+  </dl>
+  <table class="grid">
+    <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Código</th><th>Descripción</th><th class="num">Valor unit.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $o.Lineas}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Producto}}</td><td>{{.Descripcion}}{{if eq .TipoIGV 8}} (exonerado){{else if eq .TipoIGV 9}} (inafecto){{end}}</td>
+      <td class="num">{{.ValorUnitario}}</td><td class="num">{{amt0 .Subtotal}}</td></tr>{{end}}</tbody>
+  </table>
+  <div class="imp-pie">
+    <div>
+      <p>SON: {{.Letras}}</p>
+      {{if $o.Observaciones}}<p>{{$o.Observaciones}}</p>{{end}}
+      <p>Indique el número de esta orden en su factura y en la guía de remisión.</p>
+    </div>
+    <dl class="imp-tot">
+      <dt>Gravado</dt><dd>{{amt0 $o.Gravada}}</dd>
+      {{if $o.NoGravada}}<dt>Exonerado e inafecto</dt><dd>{{amt0 $o.NoGravada}}</dd>{{end}}
+      <dt>IGV</dt><dd>{{amt0 $o.IGV}}</dd>
+      <dt><strong>Total</strong></dt><dd><strong>{{$o.Moneda}} {{amt0 $o.Total}}</strong></dd>
+    </dl>
+  </div>
+</article>
+{{end}}
+
+{{define "correo_compra"}}<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Orden de compra</title>
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #1f2933; font: 14px/1.4 Arial, Helvetica, sans-serif; }
+  .impresion { max-width: 48rem; margin: 0 auto; }
+  .imp-cab { display: flex; justify-content: space-between; gap: 1rem; }
+  .imp-cab h1 { font-size: 1.2rem; margin: 0; }
+  .imp-doc { border: 2px solid currentColor; border-radius: 6px; padding: .4rem .8rem; text-align: center; }
+  .imp-doc p { margin: .1rem 0; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem 1rem; margin: 1rem 0; }
+  .facts .wide { grid-column: 1 / -1; }
+  .facts dt { color: #5f6b7a; font-size: 12px; } .facts dd { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: .6rem; }
+  th, td { border-bottom: 1px solid #d9dee5; padding: 4px 6px; text-align: left; } .num { text-align: right; }
+  .imp-tot { display: grid; grid-template-columns: auto auto; gap: .2rem 1rem; justify-content: end; } .imp-tot dd { margin: 0; text-align: right; }
+</style></head>
+<body>{{template "orden_compra" .Data}}</body></html>{{end}}

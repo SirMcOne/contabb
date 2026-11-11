@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cfg}}{{$puede := .S.Puede "compras"}}
+<h1>Configuración de compras</h1>
+<form method="post" action="/compras/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <fieldset class="wide"><legend>Inventarios</legend><div class="form-grid">
+    <label class="check wide"><input type="checkbox" name="inventario" {{if $c.Inventario}}checked{{end}}> La empresa lleva inventarios</label>
+    <p class="wide muted">Opcional. Sin inventarios, todos los productos son ítems de registro rápido en las órdenes y comprobantes. Con
+      inventarios, puede marcar como <em>inventariables</em> los bienes cuyo stock quiere controlar (kardex, almacenes y costo de ventas);
+      los demás siguen siendo de registro rápido.</p>
+  </div></fieldset>
+  <fieldset class="wide"><legend>Asiento de la compra</legend><div class="form-grid">
+    <label>Subdiario <select name="subdiario"><option value="">—</option>{{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Cuenta por pagar en soles <input name="cta_pagar_mn" value="{{$c.CtaPagarMN}}" inputmode="numeric" placeholder="421201"></label>
+    <label>Cuenta por pagar en dólares <input name="cta_pagar_me" value="{{$c.CtaPagarME}}" inputmode="numeric" placeholder="421202"></label>
+    <label>Cuenta del IGV <input name="cta_igv" value="{{$c.CtaIGV}}" inputmode="numeric" placeholder="401111"></label>
+    <label>Cuenta de compras por defecto <input name="cta_compras" value="{{$c.CtaCompras}}" inputmode="numeric" placeholder="601101"></label>
+    <p class="wide muted">El subdiario debe ser el del registro de compras, para que el documento entre al libro y al PLE. Cada línea de la
+      orden va a su propia cuenta, o a la del producto, a la de su categoría o, por último, a la cuenta de compras por defecto.</p>
+  </div></fieldset>
+  <label class="wide">Condición de pago propuesta <input name="condicion_pago" value="{{$c.CondicionPago}}" maxlength="100" placeholder="Crédito 30 días"></label>
+  {{if $puede}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
+</form>
+{{end}}

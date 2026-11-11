@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$d := .Data}}{{$l := $d.L}}{{$puede := .S.Puede "facturacion"}}
+<p><a href="/productos/listas">← Listas de precios</a></p>
+<h1>Lista {{$l.Codigo}} · {{$l.Descripcion}}</h1>
+{{if $puede}}
+<form method="post" action="/productos/listas" class="inline-form regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="codigo" value="{{$l.Codigo}}">
+  <label>Descripción <input name="descripcion" value="{{$l.Descripcion}}" maxlength="100" required></label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD")}}<option {{if eq $m $l.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $l.Activo}}checked{{end}}> Activa</label>
+  <button>Guardar datos de la lista</button>
+</form>
+{{end}}
+<p class="muted">Valores sin IGV, en {{$l.Moneda}}. Deje en blanco los productos que deben tomar el valor del catálogo.</p>
+<form method="post" action="/productos/listas/{{$l.Codigo}}">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Código</th><th>Descripción</th><th>Unid.</th><th class="num">Valor del catálogo</th><th class="num">Valor en la lista</th></tr></thead>
+    <tbody>{{range $d.Precios}}<tr>
+      <td class="code">{{.Producto}}</td><td>{{.Descripcion}}</td><td>{{.Unidad}}</td><td class="num">{{.MonedaBase}} {{.ValorBase}}</td>
+      <td><input type="hidden" name="producto" value="{{.Producto}}"><input name="valor" value="{{.Valor}}" inputmode="decimal" class="num celda" aria-label="Valor de {{.Producto}}" {{if not $puede}}readonly{{end}}></td>
+    </tr>{{else}}<tr><td colspan="5" class="empty">El catálogo no tiene productos activos.</td></tr>{{end}}</tbody>
+  </table></div>
+  {{if and $puede $d.Precios}}<div class="actions"><button class="primary">Guardar precios</button></div>{{end}}
+</form>
+{{end}}

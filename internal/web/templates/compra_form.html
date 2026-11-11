@@ -1,0 +1,60 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}
+<h1>{{if $o.ID}}Modificar orden de compra {{$o.Codigo}}{{else}}Nueva orden de compra{{end}}</h1>
+<form method="post" action="/compras/ordenes" id="compra" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$o.ID}}">
+  <label>Fecha <input type="date" name="fecha" value="{{if not $o.Fecha.IsZero}}{{$o.Fecha.Format "2006-01-02"}}{{end}}" required></label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD")}}<option {{if eq $m $o.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Condición de pago <input name="condicion_pago" value="{{$o.CondicionPago}}" maxlength="100" placeholder="Contado, crédito 30 días…"></label>
+
+  <fieldset class="wide">
+    <legend>Proveedor</legend>
+    <div class="form-grid">
+      <label>Documento
+        <select name="proveedor_tipo_doc">
+          {{range $x := (list "6:RUC" "1:DNI" "4:Carné de extranjería" "7:Pasaporte" "0:No domiciliado")}}{{$p := split $x}}<option value="{{index $p 0}}" {{if eq (index $p 0) $o.ProveedorTipoDoc}}selected{{end}}>{{index $p 1}}</option>{{end}}
+        </select>
+      </label>
+      <label>Número <input name="proveedor_doc" value="{{$o.ProveedorDoc}}" maxlength="15"{{if .Consulta}} data-consulta="proveedor_nombre"{{end}}></label>
+      <label class="wide">Nombre o razón social <input name="proveedor_nombre" value="{{$o.ProveedorNombre}}" maxlength="100" required></label>
+      <label class="wide">Correo <input type="email" name="proveedor_email" value="{{$o.ProveedorEmail}}" maxlength="250"></label>
+    </div>
+  </fieldset>
+  <label>Fecha de entrega <input type="date" name="fecha_entrega" value="{{if not $o.FechaEntrega.IsZero}}{{$o.FechaEntrega.Format "2006-01-02"}}{{end}}"></label>
+  <label class="wide">Lugar de entrega <input name="lugar_entrega" value="{{$o.LugarEntrega}}" maxlength="200"></label>
+
+  <div class="wide table-wrap">
+  <table class="grid items" id="lineas-oc">
+    <thead><tr><th>Producto</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th><th class="num">Valor unit. sin IGV</th><th>IGV</th>
+      <th>Cuenta</th><th>Centro de costo</th><th class="num">Total</th><th></th></tr></thead>
+    <tbody>
+    {{range $o.Lineas}}<tr>
+      <td><input name="l_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"></td>
+      <td><input name="l_descripcion" value="{{.Descripcion}}" maxlength="250" class="w-desc" aria-label="Descripción"></td>
+      <td><input name="l_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
+      <td><input name="l_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
+      <td><input name="l_valor" value="{{.ValorUnitario}}" inputmode="decimal" class="num w-num" aria-label="Valor unitario"></td>
+      <td><select name="l_tipo_igv" aria-label="IGV"><option value="1" {{if eq .TipoIGV 1}}selected{{end}}>Gravado</option>
+        <option value="8" {{if eq .TipoIGV 8}}selected{{end}}>Exonerado</option><option value="9" {{if eq .TipoIGV 9}}selected{{end}}>Inafecto</option></select></td>
+      <td><input name="l_cuenta" value="{{.Cuenta}}" inputmode="numeric" class="w-cod" aria-label="Cuenta de compras"></td>
+      <td><select name="l_centro" aria-label="Centro de costo"><option value=""></option>{{$cc := .CentroCosto}}{{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $cc}}selected{{end}}>{{.Clave}} {{.Descripcion}}</option>{{end}}</select></td>
+      <td class="num linea-total">{{if .Total}}{{amt0 .Total}}{{end}}</td>
+      <td><button type="button" class="link quitar" aria-label="Quitar línea">✕</button></td>
+    </tr>{{end}}
+    </tbody>
+    <tfoot><tr class="title"><td colspan="8">Total estimado</td><td class="num" id="oc-total">{{if $o.Total}}{{amt0 $o.Total}}{{end}}</td><td></td></tr></tfoot>
+  </table>
+  </div>
+  <datalist id="dl-productos"></datalist>
+  <div class="wide actions-inline"><button type="button" id="agregar-linea">Agregar línea</button>
+    <small class="muted">Elija un producto del catálogo o escriba solo la descripción. Sin cuenta, la compra usa la del producto, la de su
+      categoría o la de la configuración de compras.</small></div>
+  <label class="wide">Observaciones <input name="observaciones" value="{{$o.Observaciones}}" maxlength="1000"></label>
+
+  <div class="actions wide">
+    <button class="primary">Guardar</button>
+    <a href="{{if $o.ID}}/compras/ordenes/{{$o.ID}}{{else}}/compras/ordenes{{end}}">Cancelar</a>
+  </div>
+</form>
+{{end}}

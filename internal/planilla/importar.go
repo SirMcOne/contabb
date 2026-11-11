@@ -1,16 +1,11 @@
 package planilla
 
 import (
-	"bytes"
 	"context"
-	"encoding/csv"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 
 	"contabb/internal/contab"
 	"contabb/internal/money"
@@ -22,28 +17,9 @@ import (
 // anything is saved, so a file with errors changes nothing.
 
 // ErrorFila names what is wrong in a row of an imported file.
-type ErrorFila struct {
-	Fila      int // as the spreadsheet numbers it (the header is row 1)
-	Documento string
-	Errores   []string
-}
+type ErrorFila = contab.ErrorFila
 
-// columna normalises a header: lower case, no accents, words joined by _.
-func columna(s string) string {
-	var b strings.Builder
-	for _, r := range norm.NFD.String(strings.ToLower(strings.TrimSpace(s))) {
-		switch {
-		case unicode.Is(unicode.Mn, r):
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(r)
-		default:
-			if b.Len() > 0 && !strings.HasSuffix(b.String(), "_") {
-				b.WriteByte('_')
-			}
-		}
-	}
-	return strings.TrimSuffix(b.String(), "_")
-}
+func columna(s string) string { return contab.Columna(s) }
 
 // Other names spreadsheets give the columns.
 var aliasColumnas = map[string]string{"dni": "numero_doc", "documento": "numero_doc", "numero_documento": "numero_doc",
@@ -58,45 +34,9 @@ var aliasColumnas = map[string]string{"dni": "numero_doc", "documento": "numero_
 // tabla turns rows into one map per data row, keyed by normalised column,
 // with the header found among the first rows by the document column.
 func tabla(filas [][]string) ([]map[string]string, []int, error) {
-	cab := -1
-	var nombres []string
-	for i := 0; i < len(filas) && i < 10 && cab < 0; i++ {
-		for _, c := range filas[i] {
-			n := columna(c)
-			if a, ok := aliasColumnas[n]; ok {
-				n = a
-			}
-			if n == "numero_doc" {
-				cab = i
-			}
-		}
-	}
-	if cab < 0 {
+	out, numeros, ok := contab.TablaImportada(filas, "numero_doc", aliasColumnas)
+	if !ok {
 		return nil, nil, contab.ValidationError{"el archivo no tiene la columna numero_doc (número de documento): use la plantilla"}
-	}
-	for _, c := range filas[cab] {
-		n := columna(c)
-		if a, ok := aliasColumnas[n]; ok {
-			n = a
-		}
-		nombres = append(nombres, n)
-	}
-	var out []map[string]string
-	var numeros []int
-	for i := cab + 1; i < len(filas); i++ {
-		m := map[string]string{}
-		vacia := true
-		for j, v := range filas[i] {
-			if j < len(nombres) && nombres[j] != "" {
-				v = strings.TrimSpace(v)
-				m[nombres[j]] = v
-				vacia = vacia && v == ""
-			}
-		}
-		if !vacia {
-			out = append(out, m)
-			numeros = append(numeros, i+1)
-		}
 	}
 	return out, numeros, nil
 }
@@ -153,20 +93,9 @@ func (l *lector) entero(k, nombre string) int {
 
 // monto reads an amount written "2800", "2,800.50", "2800,50" or "2.800,50".
 func (l *lector) monto(k, nombre string) money.Amount {
-	v := strings.ReplaceAll(strings.TrimSpace(l.m[k]), " ", "")
+	v := contab.NumeroImportado(l.m[k])
 	if v == "" {
 		return 0
-	}
-	coma, punto := strings.LastIndex(v, ","), strings.LastIndex(v, ".")
-	switch {
-	case coma >= 0 && punto >= 0 && coma > punto:
-		v = strings.ReplaceAll(strings.ReplaceAll(v, ".", ""), ",", ".")
-	case coma >= 0 && punto >= 0:
-		v = strings.ReplaceAll(v, ",", "")
-	case coma >= 0 && len(v)-coma-1 <= 2:
-		v = strings.Replace(v, ",", ".", 1)
-	case coma >= 0:
-		v = strings.ReplaceAll(v, ",", "")
 	}
 	a, err := money.ParseAmount(v)
 	if err != nil || a < 0 {
@@ -175,15 +104,7 @@ func (l *lector) monto(k, nombre string) money.Amount {
 	return a
 }
 
-func (l *lector) sino(k string, def bool) bool {
-	switch strings.ToUpper(columna(l.m[k])) {
-	case "":
-		return def
-	case "S", "SI", "1", "X", "TRUE", "VERDADERO", "Y", "YES":
-		return true
-	}
-	return false
-}
+func (l *lector) sino(k string, def bool) bool { return contab.SiNo(l.m[k], def) }
 
 // cuenta is a bank account number; Excel turns long numbers into 1.94E+13.
 func (l *lector) cuenta(k string) string {
@@ -312,14 +233,7 @@ var columnasTrabajadorCSV = []string{"tipo_doc", "numero_doc", "pais_emisor", "a
 
 // hojaCSV writes rows as the spreadsheets of the other exports: UTF-8
 // with BOM and semicolons.
-func hojaCSV(filas [][]string) []byte {
-	var b bytes.Buffer
-	b.WriteString(string(rune(0xFEFF)))
-	w := csv.NewWriter(&b)
-	w.Comma = ';'
-	w.WriteAll(filas)
-	return b.Bytes()
-}
+func hojaCSV(filas [][]string) []byte { return contab.HojaCSV(filas) }
 
 // PlantillaTrabajadores is the import template, with one example row.
 func PlantillaTrabajadores() []byte {

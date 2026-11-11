@@ -7,6 +7,8 @@
   <label>Fecha <input type="date" name="fecha_emision" value="{{$v.FechaEmision}}" required></label>
   <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD" "EUR" "GBP")}}<option {{if eq $m $v.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
   <label>IGV % <input name="porcentaje_igv" value="{{$v.PorcentajeIGV}}" inputmode="decimal"></label>
+  {{if $d.Listas}}<label>Lista de precios <select name="lista_precios"><option value="">Precios del catálogo</option>
+    {{range $d.Listas}}<option value="{{.Codigo}}" {{if eq .Codigo $d.Lista}}selected{{end}}>{{.Descripcion}} ({{.Moneda}})</option>{{end}}</select></label>{{end}}
 
   <fieldset class="wide">
     <legend>Cliente</legend>

@@ -39,6 +39,7 @@ type Orden struct {
 	CpeID      int64  // the voucher it was exchanged for, if any
 	Cpe        string // its series and number
 	Modificado time.Time
+	Lista      string // the price list it was priced with
 }
 
 // Codigo is the order's printed number.
@@ -48,7 +49,7 @@ func (o Orden) Codigo() string { return fmt.Sprintf("OV-%06d", o.Numero) }
 func (o Orden) Editable() bool { return o.Estado == OrdenPendiente }
 
 const ordenSelect = `SELECT o.id, o.numero, o.fecha, o.datos, ` + ordenEstado + `, COALESCE(v.id, 0),
-		COALESCE(v.serie || '-' || COALESCE(v.numero::text, 'borrador'), ''), o.modificado
+		COALESCE(v.serie || '-' || COALESCE(v.numero::text, 'borrador'), ''), o.modificado, o.lista_precios
 	FROM ordenes_venta o LEFT JOIN cpe v ON v.id = o.cpe_id`
 
 func scanOrdenes(rows pgx.Rows) ([]Orden, error) {
@@ -131,8 +132,9 @@ func (s *Service) calcularOrden(ctx context.Context, empresa int, v *cpe.Comprob
 }
 
 // GuardarOrden creates (id 0) or changes a sales order still to be
-// exchanged. New orders take the company's next number.
-func (s *Service) GuardarOrden(ctx context.Context, empresa, usuario int, id int64, v cpe.Comprobante) (int64, error) {
+// exchanged, priced with a list (empty: the catalogue's values). New
+// orders take the company's next number.
+func (s *Service) GuardarOrden(ctx context.Context, empresa, usuario int, id int64, v cpe.Comprobante, lista string) (int64, error) {
 	if err := s.calcularOrden(ctx, empresa, &v); err != nil {
 		return 0, err
 	}
@@ -149,9 +151,10 @@ func (s *Service) GuardarOrden(ctx context.Context, empresa, usuario int, id int
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7105, $1)`, empresa); err != nil {
 			return 0, err
 		}
-		err = tx.QueryRow(ctx, `INSERT INTO ordenes_venta (empresa_id, numero, fecha, cliente_doc, cliente_nombre, moneda, total, datos, usuario_id)
-			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8 FROM ordenes_venta WHERE empresa_id=$1 RETURNING id`,
-			empresa, v.FechaEmision, v.ClienteDoc, v.ClienteNombre, v.Moneda, v.Totales.Total, datos, nullUsuario(usuario)).Scan(&id)
+		err = tx.QueryRow(ctx, `INSERT INTO ordenes_venta (empresa_id, numero, fecha, cliente_doc, cliente_nombre, moneda, total, datos, usuario_id,
+				lista_precios)
+			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9 FROM ordenes_venta WHERE empresa_id=$1 RETURNING id`,
+			empresa, v.FechaEmision, v.ClienteDoc, v.ClienteNombre, v.Moneda, v.Totales.Total, datos, nullUsuario(usuario), lista).Scan(&id)
 		if err != nil {
 			return 0, err
 		}
@@ -165,12 +168,37 @@ func (s *Service) GuardarOrden(ctx context.Context, empresa, usuario int, id int
 			return 0, contab.ValidationError{"solo se modifican las órdenes por canjear"}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE ordenes_venta SET fecha=$3, cliente_doc=$4, cliente_nombre=$5, moneda=$6, total=$7, datos=$8,
-				cpe_id=NULL, modificado=now() WHERE id=$1 AND empresa_id=$2`,
-			id, empresa, v.FechaEmision, v.ClienteDoc, v.ClienteNombre, v.Moneda, v.Totales.Total, datos); err != nil {
+				cpe_id=NULL, lista_precios=$9, modificado=now() WHERE id=$1 AND empresa_id=$2`,
+			id, empresa, v.FechaEmision, v.ClienteDoc, v.ClienteNombre, v.Moneda, v.Totales.Total, datos, lista); err != nil {
 			return 0, err
 		}
 	}
+	if err := guardarLineasOrden(ctx, tx, id, v.Items); err != nil {
+		return 0, err
+	}
 	return id, tx.Commit(ctx)
+}
+
+// guardarLineasOrden replaces the lines of an order with its items.
+func guardarLineasOrden(ctx context.Context, tx pgx.Tx, id int64, items []cpe.Item) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM ordenes_venta_lineas WHERE orden_id=$1`, id); err != nil {
+		return err
+	}
+	cero := func(s string) string {
+		if s == "" {
+			return "0"
+		}
+		return s
+	}
+	for i, it := range items {
+		if _, err := tx.Exec(ctx, `INSERT INTO ordenes_venta_lineas (orden_id, linea, producto, descripcion, unidad, cantidad, valor_unitario,
+				subtotal, igv, total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			id, i+1, it.Producto, it.Descripcion, it.Unidad, cero(it.Cantidad), cero(it.ValorUnitario), cero(it.Subtotal), cero(it.IGV),
+			cero(it.Total)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AnularOrden voids an order still to be exchanged.

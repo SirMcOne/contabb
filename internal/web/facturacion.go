@@ -149,62 +149,6 @@ func (s *Server) facturacionSerie(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/facturacion/config", http.StatusSeeOther)
 }
 
-// ---- productos ----
-
-func (s *Server) productos(w http.ResponseWriter, r *http.Request) {
-	if !soloPeru(w, r) {
-		return
-	}
-	se := sess(r)
-	q := r.URL.Query().Get("q")
-	list, err := s.fac.Productos(r.Context(), se.EmpresaID, q, false)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	edit := facturacion.Producto{Unidad: "NIU", Moneda: "PEN", TipoIGV: 1, Activo: true}
-	if c := r.URL.Query().Get("codigo"); c != "" {
-		for _, p := range list {
-			if p.Codigo == c {
-				edit = p
-			}
-		}
-	}
-	s.render(w, r, "productos", page{Title: "Productos y servicios", S: se, Active: "productos", Data: map[string]any{
-		"Lista": list, "Q": q, "P": edit, "TiposIGV": cpe.TiposIGV,
-	}})
-}
-
-func (s *Server) productoGuardar(w http.ResponseWriter, r *http.Request) {
-	if !soloPeru(w, r) {
-		return
-	}
-	p := facturacion.Producto{Codigo: r.FormValue("codigo"), Descripcion: r.FormValue("descripcion"), Unidad: r.FormValue("unidad"),
-		CodigoSunat: strings.TrimSpace(r.FormValue("codigo_sunat")), ValorUnitario: strings.TrimSpace(r.FormValue("valor_unitario")),
-		Moneda: r.FormValue("moneda"), TipoIGV: atoi(r.FormValue("tipo_igv"), 1), CuentaVentas: strings.TrimSpace(r.FormValue("cuenta_ventas")),
-		Activo: r.FormValue("activo") == "on"}
-	if err := s.fac.GuardarProducto(r.Context(), sess(r).EmpresaID, p); err != nil {
-		if msg, ok := msgError(err); ok {
-			setFlash(w, msg)
-		} else {
-			s.serverError(w, err)
-			return
-		}
-	} else {
-		setFlash(w, "Producto "+strings.ToUpper(p.Codigo)+" guardado.")
-	}
-	http.Redirect(w, r, "/productos", http.StatusSeeOther)
-}
-
-func (s *Server) apiProductos(w http.ResponseWriter, r *http.Request) {
-	list, err := s.fac.Productos(r.Context(), sess(r).EmpresaID, r.URL.Query().Get("q"), true)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	writeJSON(w, list)
-}
-
 // ---- comprobantes ----
 
 func (s *Server) cpeLista(w http.ResponseWriter, r *http.Request) {

@@ -13,15 +13,15 @@ func TestOrdenesDeVenta(t *testing.T) {
 		return cpe.Comprobante{FechaEmision: "2026-11-04", ClienteTipoDoc: "6", ClienteDoc: doc, ClienteNombre: "CLIENTE " + doc,
 			ClienteDireccion: "LIMA", Moneda: moneda, Items: []cpe.Item{{Unidad: "NIU", Descripcion: desc, Cantidad: "2", ValorUnitario: "50", TipoIGV: 1}}}
 	}
-	if _, err := s.GuardarOrden(ctx, emp, 0, 0, cpe.Comprobante{FechaEmision: "2026-11-04"}); err == nil {
+	if _, err := s.GuardarOrden(ctx, emp, 0, 0, cpe.Comprobante{FechaEmision: "2026-11-04"}, ""); err == nil {
 		t.Fatal("order without customer or items accepted")
 	}
-	a, err := s.GuardarOrden(ctx, emp, 0, 0, orden("20101710913", "PEN", "CAJAS"))
+	a, err := s.GuardarOrden(ctx, emp, 0, 0, orden("20101710913", "PEN", "CAJAS"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := s.GuardarOrden(ctx, emp, 0, 0, orden("20101710913", "PEN", "BOLSAS"))
-	otro, _ := s.GuardarOrden(ctx, emp, 0, 0, orden("20100070970", "PEN", "CAJAS"))
+	b, _ := s.GuardarOrden(ctx, emp, 0, 0, orden("20101710913", "PEN", "BOLSAS"), "")
+	otro, _ := s.GuardarOrden(ctx, emp, 0, 0, orden("20100070970", "PEN", "CAJAS"), "")
 	oa, err := s.Orden(ctx, emp, a)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestOrdenesDeVenta(t *testing.T) {
 	if o, _ := s.Orden(ctx, emp, otro); o.Estado != OrdenPendiente || o.CpeID != 0 {
 		t.Errorf("deleted draft: %+v", o)
 	}
-	if _, err := s.GuardarOrden(ctx, emp, 0, otro, orden("20100070970", "USD", "CAJAS GRANDES")); err != nil {
+	if _, err := s.GuardarOrden(ctx, emp, 0, otro, orden("20100070970", "USD", "CAJAS GRANDES"), ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AnularOrden(ctx, emp, otro); err != nil {
@@ -100,7 +100,7 @@ func TestOrdenesDeVenta(t *testing.T) {
 	if err != nil || len(list) != 3 || list[0].Estado != OrdenAnulada || list[0].Datos.Moneda != "USD" {
 		t.Fatalf("list %+v %v", list, err)
 	}
-	if _, err := s.GuardarOrden(ctx, emp, 0, otro, orden("20100070970", "USD", "X")); err == nil {
+	if _, err := s.GuardarOrden(ctx, emp, 0, otro, orden("20100070970", "USD", "X"), ""); err == nil {
 		t.Error("voided order changed")
 	}
 }

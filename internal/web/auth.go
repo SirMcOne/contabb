@@ -46,6 +46,7 @@ var Permisos = []struct{ Clave, Descripcion string }{
 	{"empresa", "Datos de la empresa"},
 	{"facturar", "Emitir comprobantes electrónicos"},
 	{"facturacion", "Configurar facturación, series y productos"},
+	{"compras", "Compras: órdenes de compra, registrar las compras y configurar compras"},
 	{"activos", "Activos fijos: registrar, calcular la depreciación y dar de baja"},
 	{"letras", "Letras de cambio: canjear, cobrar, pagar, descontar, renovar y devengar intereses"},
 	{"alquileres", "Alquileres: contratos, cronogramas, garantías y adelantos"},

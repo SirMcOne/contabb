@@ -1,0 +1,45 @@
+{{define "content"}}
+{{$d := .Data}}
+<p><a href="/productos">← Productos y servicios</a></p>
+<div class="titlebar"><h1>Importar productos y servicios</h1></div>
+<ol>
+  <li>Descargue la <a href="/productos/plantilla">plantilla CSV</a> (o <a href="/productos/csv">el catálogo actual</a> para corregirlo), ábrala
+    en Excel y borre la fila de ejemplo.</li>
+  <li>Llene una fila por producto o servicio. Solo el código y la descripción son obligatorios; las columnas vacías toman lo mismo que el
+    formulario de un producto nuevo. Los sí/no van como S o N.</li>
+  <li>Guárdela como CSV o como libro de Excel (.xlsx) y súbala aquí. Se revisan todas las filas antes de guardar: si una tiene errores, no se
+    importa ninguna y se indica qué corregir en cada fila.</li>
+</ol>
+<form method="post" action="/productos/importar" enctype="multipart/form-data" class="inline-form regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Archivo CSV o Excel <input type="file" name="archivo" accept=".csv,.txt,.xlsx" required></label>
+  <button class="primary">Revisar e importar</button>
+</form>
+<p class="muted">Los códigos que ya existen se <strong>actualizan</strong> con los datos del archivo; los demás se crean. Los valores van sin
+  IGV y aceptan coma o punto decimal.</p>
+
+<h2>Columnas</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Columna</th><th>Contenido</th></tr></thead>
+  <tbody>
+    <tr><td class="code">codigo</td><td>Código del producto (hasta 30 caracteres)</td></tr>
+    <tr><td class="code">descripcion</td><td>Descripción</td></tr>
+    <tr><td class="code">tipo</td><td>B bien o S servicio (si está vacío: S cuando la unidad es ZZ)</td></tr>
+    <tr><td class="code">unidad</td><td>Unidad de medida: NIU, ZZ, KGM, LTR…</td></tr>
+    <tr><td class="code">categoria</td><td>Código de una <a href="/productos/categorias">categoría</a> ya registrada{{if $d.Categorias}}:
+      {{range $i, $c := $d.Categorias}}{{if $i}}, {{end}}<span class="code">{{$c.Codigo}}</span>{{end}}{{end}}</td></tr>
+    <tr><td class="code">marca</td><td>Marca</td></tr>
+    <tr><td class="code">valor_venta</td><td>Valor de venta sin IGV</td></tr>
+    <tr><td class="code">valor_compra</td><td>Valor de compra referencial sin IGV</td></tr>
+    <tr><td class="code">moneda</td><td>PEN, USD, EUR o GBP</td></tr>
+    <tr><td class="code">tipo_igv</td><td>{{range $i, $t := $d.TiposIGV}}{{if $i}}, {{end}}{{$t.Codigo}} {{$t.Nombre}}{{end}}</td></tr>
+    <tr><td class="code">codigo_sunat</td><td>Código de producto SUNAT (8 dígitos)</td></tr>
+    <tr><td class="code">cuenta_ventas</td><td>Cuenta de ventas; vacía: la de la categoría o la de la configuración</td></tr>
+    <tr><td class="code">cuenta_compras</td><td>Cuenta de compras o gasto; vacía: la de la categoría o la de la configuración</td></tr>
+    <tr><td class="code">inventariable</td><td>S o N{{if not $d.Inventario}} (la empresa no lleva inventarios: deje N){{end}}</td></tr>
+    <tr><td class="code">tipo_existencia</td><td>{{range $i, $t := $d.TiposExistencia}}{{if $i}}, {{end}}{{$t.Codigo}} {{$t.Nombre}}{{end}}</td></tr>
+    <tr><td class="code">detraccion</td><td>Código de bien o servicio sujeto a detracción (tabla 54, 3 dígitos)</td></tr>
+    <tr><td class="code">activo</td><td>S o N (vacío: S)</td></tr>
+  </tbody>
+</table></div>
+{{end}}

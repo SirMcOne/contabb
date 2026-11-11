@@ -69,6 +69,7 @@ func (s *Server) ordenForm(w http.ResponseWriter, r *http.Request) {
 	v := cpe.Comprobante{FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", PorcentajeIGV: "18.00", ClienteTipoDoc: "1",
 		Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}}
 	var id int64
+	var lista string
 	if pid, _ := strconv.ParseInt(r.URL.Query().Get("plantilla"), 10, 64); pid != 0 {
 		p, err := s.fac.Plantilla(r.Context(), se.EmpresaID, pid)
 		if err != nil {
@@ -87,19 +88,20 @@ func (s *Server) ordenForm(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/ordenes/"+strconv.FormatInt(oid, 10), http.StatusSeeOther)
 			return
 		}
-		id, v = oid, o.Datos
+		id, v, lista = oid, o.Datos, o.Lista
 	}
-	s.renderOrdenForm(w, r, id, v, nil)
+	s.renderOrdenForm(w, r, id, v, lista, nil)
 }
 
-func (s *Server) renderOrdenForm(w http.ResponseWriter, r *http.Request, id int64, v cpe.Comprobante, errs []string) {
+func (s *Server) renderOrdenForm(w http.ResponseWriter, r *http.Request, id int64, v cpe.Comprobante, lista string, errs []string) {
 	se := sess(r)
 	if len(v.Items) == 0 {
 		v.Items = []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}
 	}
 	plantillas, _ := s.fac.Plantillas(r.Context(), se.EmpresaID)
+	listas, _ := s.fac.ListasPrecios(r.Context(), se.EmpresaID, true)
 	s.render(w, r, "orden_form", page{Title: "Orden de venta", S: se, Active: "ordenes", Errors: errs, Data: map[string]any{
-		"ID": id, "V": v, "TiposIGV": cpe.TiposIGV, "Plantillas": plantillas}})
+		"ID": id, "V": v, "TiposIGV": cpe.TiposIGV, "Plantillas": plantillas, "Listas": listas, "Lista": lista}})
 }
 
 func (s *Server) ordenGuardar(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +113,7 @@ func (s *Server) ordenGuardar(w http.ResponseWriter, r *http.Request) {
 	v, err := leerCPE(r)
 	if err == nil {
 		var nuevo int64
-		if nuevo, err = s.fac.GuardarOrden(r.Context(), se.EmpresaID, se.UsuarioID, id, v); err == nil {
+		if nuevo, err = s.fac.GuardarOrden(r.Context(), se.EmpresaID, se.UsuarioID, id, v, r.FormValue("lista_precios")); err == nil {
 			id = nuevo
 		}
 	}
@@ -121,7 +123,7 @@ func (s *Server) ordenGuardar(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		s.renderOrdenForm(w, r, id, v, []string{m})
+		s.renderOrdenForm(w, r, id, v, r.FormValue("lista_precios"), []string{m})
 		return
 	}
 	setFlash(w, "Orden de venta guardada.")

@@ -25,7 +25,7 @@ Las credenciales se guardan cifradas.
 
 ## Productos y servicios
 
-En **Facturación → Productos y servicios** se registra el catálogo: código, descripción, unidad, valor unitario sin IGV, tipo de IGV, código de SUNAT y cuenta de ventas. Al escribir el código en un comprobante, sus datos se completan solos.
+En **Facturación → Productos y servicios** se registra el catálogo: código, descripción, unidad, valor unitario sin IGV, tipo de IGV, código de SUNAT y cuenta de ventas. Al escribir el código en un comprobante, sus datos se completan solos. El mismo catálogo sirve para las compras, con categorías, listas de precios e importación desde Excel: vea el manual **Catálogo, listas de precios y órdenes de compra**.
 
 ## Emitir un comprobante
 

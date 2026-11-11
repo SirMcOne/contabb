@@ -1,0 +1,70 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$puede := and (.S.Puede "compras") $o.Editable}}
+<div class="titlebar">
+  <h1>Orden de compra {{$o.Codigo}} <span class="estado estado-oc-{{$o.Estado}}">{{if eq $o.Estado "emitida"}}por registrar{{else}}{{$o.Estado}}{{end}}</span></h1>
+  <div class="no-print actions-inline">
+    {{if $puede}}
+      <a class="button" href="/compras/ordenes/{{$o.ID}}/editar">Modificar</a>
+      <form method="post" action="/compras/ordenes/{{$o.ID}}/anular" class="inline" data-confirm="¿Anular la orden {{$o.Codigo}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>
+    {{end}}
+    <a class="button" href="/compras/ordenes/{{$o.ID}}/impresion">Imprimir o PDF</a>
+  </div>
+</div>
+{{if $o.ComprobanteID}}<p>Registrada con el comprobante {{$o.DocTipo}} <strong>{{$o.DocNumero}}</strong>:
+  <a href="/comprobantes/{{$o.ComprobanteID}}">ver el asiento</a>. Si anula el asiento, la orden vuelve a estar por registrar.</p>{{end}}
+{{if not $o.Enviada.IsZero}}<p class="muted">Enviada a {{$o.EnviadaA}} el {{fechahora $o.Enviada}}.</p>{{end}}
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
+  <div class="wide"><dt>Proveedor</dt><dd>{{$o.ProveedorNombre}} {{if $o.ProveedorDoc}}<span class="code">{{$o.ProveedorDoc}}</span>{{end}}</dd></div>
+  <div><dt>Moneda</dt><dd>{{$o.Moneda}}</dd></div>
+  {{if $o.CondicionPago}}<div><dt>Condición de pago</dt><dd>{{$o.CondicionPago}}</dd></div>{{end}}
+  {{if not $o.FechaEntrega.IsZero}}<div><dt>Entrega</dt><dd>{{fecha $o.FechaEntrega}}</dd></div>{{end}}
+  {{if $o.LugarEntrega}}<div class="wide"><dt>Lugar de entrega</dt><dd>{{$o.LugarEntrega}}</dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Producto</th><th>Descripción</th><th class="num">Cant.</th><th>Unid.</th><th class="num">Valor unit.</th><th>IGV</th><th>Cuenta</th><th>C. costo</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{range $o.Lineas}}<tr><td class="code">{{.Producto}}</td><td>{{.Descripcion}}</td><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td>
+    <td class="num">{{.ValorUnitario}}</td><td>{{if eq .TipoIGV 8}}exonerado{{else if eq .TipoIGV 9}}inafecto{{else}}gravado{{end}}</td>
+    <td class="code">{{.Cuenta}}</td><td>{{.CentroCosto}}</td><td class="num">{{amt0 .Total}}</td></tr>{{end}}</tbody>
+  <tfoot>
+    <tr><td colspan="8">Valor de venta gravado</td><td class="num">{{amt0 $o.Gravada}}</td></tr>
+    {{if $o.NoGravada}}<tr><td colspan="8">Exonerado e inafecto</td><td class="num">{{amt0 $o.NoGravada}}</td></tr>{{end}}
+    <tr><td colspan="8">IGV</td><td class="num">{{amt0 $o.IGV}}</td></tr>
+    <tr class="title"><td colspan="8">Total</td><td class="num">{{$o.Moneda}} {{amt0 $o.Total}}</td></tr>
+  </tfoot>
+</table>
+</div>
+{{if $o.Observaciones}}<p>{{$o.Observaciones}}</p>{{end}}
+
+{{if and (.S.Puede "compras") (ne $o.Estado "anulada")}}
+<div class="no-print">
+<h2>Enviar al proveedor</h2>
+<form method="post" action="/compras/ordenes/{{$o.ID}}/correo" class="inline-form regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Correo <input type="text" name="para" value="{{or $o.EnviadaA $o.ProveedorEmail}}" size="40" required></label>
+  <button>Enviar por correo</button>
+</form>
+</div>
+{{end}}
+
+{{if $puede}}
+<div class="no-print">
+<h2>Registrar la compra</h2>
+<p class="muted">Con la factura del proveedor: genera el asiento en el subdiario de compras (cada línea a su cuenta, el IGV y la cuenta por
+  pagar al proveedor) y el documento entra al registro de compras.</p>
+<form method="post" action="/compras/ordenes/{{$o.ID}}/registrar" class="form-grid regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Tipo de comprobante <select name="doc_tipo" required>{{range $d.Documentos}}<option value="{{.Clave}}" {{if eq .CodigoFiscal "01"}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Serie y número <input name="doc_numero" placeholder="F001-123" maxlength="20" required></label>
+  <label>Fecha de emisión <input type="date" name="emision" value="{{$d.Hoy}}" required></label>
+  <label>Vencimiento <input type="date" name="vencimiento"></label>
+  <label>Fecha contable <input type="date" name="fecha_contable" title="Vacía: la de emisión"></label>
+  {{if ne $o.Moneda "PEN"}}<label>Tipo de cambio <input name="tipo_cambio" inputmode="decimal" placeholder="el del día"></label>{{end}}
+  <div class="actions wide"><button class="primary">Registrar compra</button></div>
+</form>
+</div>
+{{end}}
+<p><a href="/compras/ordenes">← Órdenes de compra</a></p>
+{{end}}

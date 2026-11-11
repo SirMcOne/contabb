@@ -33,6 +33,7 @@ El menú está agrupado por módulos y cada grupo se puede plegar:
 | Contabilidad | Comprobantes contables (asientos), periodos y tipo de cambio |
 | Registros SUNAT | Registro de compras y de ventas, PLE, SIRE y validez de comprobantes |
 | Facturación | Comprobantes electrónicos, envío a SUNAT, órdenes y plantillas de venta, guías, productos y configuración |
+| Compras | Órdenes de compra, el catálogo de productos y la configuración de compras e inventarios |
 | Activos fijos | Registro de activos, inmuebles, depreciación y reportes |
 | Alquileres | Contratos, facturación de cuotas y configuración |
 | Letras de cambio | Letras por cobrar y por pagar, devengo de intereses y reportes |

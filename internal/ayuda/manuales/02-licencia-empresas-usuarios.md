@@ -46,7 +46,8 @@ Para cada usuario se indica:
 | Cerrar y reabrir periodos | Cierre mensual |
 | Datos de la empresa | Razón social y RUC |
 | Emitir comprobantes electrónicos | Facturas, boletas, notas, guías, órdenes y plantillas de venta |
-| Configurar facturación, series y productos | Credenciales, series, cuentas de provisión |
+| Configurar facturación, series y productos | Credenciales, series, cuentas de provisión, catálogo, categorías y listas de precios |
+| Compras | Órdenes de compra, registrarlas como compra y configurar compras |
 | Activos fijos | Registrar, calcular la depreciación y dar de baja |
 | Letras de cambio | Canjear, cobrar, pagar, descontar, renovar y devengar |
 | Alquileres | Contratos, cronogramas, garantías y adelantos |

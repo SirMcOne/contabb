@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "facturacion"}}
+<p><a href="/productos">← Productos y servicios</a></p>
+<h1>Listas de precios</h1>
+<p class="muted">Precios distintos para un tipo de cliente (mayoristas, minoristas, distribuidores) o para un cliente. Al elegir una lista en
+  la orden de venta, los productos toman su valor; los que no están en la lista conservan el del catálogo.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Moneda</th><th class="num">Productos</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code"><a href="/productos/listas/{{.Codigo}}">{{.Codigo}}</a></td><td>{{.Descripcion}}</td><td>{{.Moneda}}</td>
+    <td class="num">{{.Productos}}</td>
+    <td>{{if $puede}}<form method="post" action="/productos/listas/{{.Codigo}}/eliminar" class="inline" data-confirm="¿Eliminar la lista {{.Codigo}} y sus precios?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><button class="link danger">Eliminar</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="5" class="empty">Sin listas de precios.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $puede}}
+<h2>Nueva lista de precios</h2>
+<form method="post" action="/productos/listas" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Código <input name="codigo" maxlength="10" required placeholder="MAYOR"></label>
+  <label class="wide">Descripción <input name="descripcion" maxlength="100" required placeholder="Precios por mayor"></label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD")}}<option>{{$m}}</option>{{end}}</select></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <div class="actions wide"><button class="primary">Crear</button></div>
+</form>
+{{end}}
+{{end}}

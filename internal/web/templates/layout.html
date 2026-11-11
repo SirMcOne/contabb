@@ -52,6 +52,13 @@
     <a href="/productos" {{if eq $a "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
     {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq $a "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>
+  <details class="grupo" data-grupo="compras" {{if or (eq $a "compras-ordenes") (eq $a "compras-config")}}open{{end}}>
+    <summary>Compras</summary>
+    <a href="/compras/ordenes" {{if eq $a "compras-ordenes"}}aria-current="page"{{end}}>Órdenes de compra</a>
+    {{if .S.Puede "compras"}}<a href="/compras/ordenes/nueva">Nueva orden de compra</a>{{end}}
+    <a href="/productos">Productos y servicios</a>
+    <a href="/compras/config" {{if eq $a "compras-config"}}aria-current="page"{{end}}>Configuración</a>
+  </details>
   <details class="grupo" data-grupo="activos" {{if or (eq $a "activos") (eq $a "activos-inm") (eq $a "activos-dep") (eq $a "activos-movimiento") (eq $a "activos-rollforward") (eq $a "activos-nic12") (eq $a "activos-gastos") (eq $a "activos-cat")}}open{{end}}>
     <summary>Activos fijos</summary>
     <a href="/activos" {{if eq $a "activos"}}aria-current="page"{{end}}>Registro de activos</a>
