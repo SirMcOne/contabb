@@ -36,13 +36,22 @@ type Config struct {
 	CtaIGV        string // 40111
 	CtaCompras    string // for items with no account of their own or of their category
 	CondicionPago string
+
+	AprobacionMonto money.Amount // orders from this total in soles need approval; 0: none do
+	ExigirRecepcion bool         // register only orders fully received
+	SubdiarioPagos  string
+	CtaDetracciones string // cash or bank paying the SPOT deposits; empty: the payment's own
+	AgenteRetencion bool   // the company withholds 3% of the IGV
+	CtaRetenciones  string // 40113
 }
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	var c Config
-	err := s.pool.QueryRow(ctx, `SELECT inventario, subdiario, cta_pagar_mn, cta_pagar_me, cta_igv, cta_compras, condicion_pago
+	err := s.pool.QueryRow(ctx, `SELECT inventario, subdiario, cta_pagar_mn, cta_pagar_me, cta_igv, cta_compras, condicion_pago,
+			aprobacion_monto, exigir_recepcion, subdiario_pagos, cta_detracciones, agente_retencion, cta_retenciones
 		FROM compras_config WHERE empresa_id=$1`, empresa).Scan(&c.Inventario, &c.Subdiario, &c.CtaPagarMN, &c.CtaPagarME, &c.CtaIGV,
-		&c.CtaCompras, &c.CondicionPago)
+		&c.CtaCompras, &c.CondicionPago, &c.AprobacionMonto, &c.ExigirRecepcion, &c.SubdiarioPagos, &c.CtaDetracciones, &c.AgenteRetencion,
+		&c.CtaRetenciones)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -51,21 +60,32 @@ func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 
 func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) error {
 	c.Subdiario, c.CondicionPago = strings.TrimSpace(c.Subdiario), strings.TrimSpace(c.CondicionPago)
+	c.SubdiarioPagos = strings.TrimSpace(c.SubdiarioPagos)
 	var errs contab.ValidationError
-	if c.Subdiario != "" {
+	for _, sd := range []string{c.Subdiario, c.SubdiarioPagos} {
+		if sd == "" {
+			continue
+		}
 		var ok bool
 		s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tablas_generales WHERE empresa_id=$1 AND tabla=$2 AND clave=$3)`,
-			empresa, contab.TablaSubdiarios, c.Subdiario).Scan(&ok)
+			empresa, contab.TablaSubdiarios, sd).Scan(&ok)
 		if !ok {
-			errs = append(errs, fmt.Sprintf("el subdiario %s no existe", c.Subdiario))
+			errs = append(errs, fmt.Sprintf("el subdiario %s no existe", sd))
 		}
+	}
+	if c.AprobacionMonto < 0 {
+		errs = append(errs, "el monto que requiere aprobación no puede ser negativo")
+	}
+	if c.AgenteRetencion && strings.TrimSpace(c.CtaRetenciones) == "" {
+		errs = append(errs, "indique la cuenta de las retenciones del IGV")
 	}
 	for _, x := range []struct {
 		cta     *string
 		prefijo string
 		nombre  string
 	}{{&c.CtaPagarMN, "42", "cuentas por pagar en soles"}, {&c.CtaPagarME, "42", "cuentas por pagar en dólares"},
-		{&c.CtaIGV, "40", "IGV"}, {&c.CtaCompras, "6", "compras"}} {
+		{&c.CtaIGV, "40", "IGV"}, {&c.CtaCompras, "6", "compras"}, {&c.CtaDetracciones, "10", "pago de detracciones"},
+		{&c.CtaRetenciones, "40", "retenciones del IGV"}} {
 		*x.cta = strings.TrimSpace(*x.cta)
 		if *x.cta == "" {
 			continue
@@ -89,11 +109,15 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 		return errs
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO compras_config (empresa_id, inventario, subdiario, cta_pagar_mn, cta_pagar_me, cta_igv, cta_compras,
-			condicion_pago) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			condicion_pago, aprobacion_monto, exigir_recepcion, subdiario_pagos, cta_detracciones, agente_retencion, cta_retenciones)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		ON CONFLICT (empresa_id) DO UPDATE SET inventario=EXCLUDED.inventario, subdiario=EXCLUDED.subdiario,
 			cta_pagar_mn=EXCLUDED.cta_pagar_mn, cta_pagar_me=EXCLUDED.cta_pagar_me, cta_igv=EXCLUDED.cta_igv,
-			cta_compras=EXCLUDED.cta_compras, condicion_pago=EXCLUDED.condicion_pago`,
-		empresa, c.Inventario, c.Subdiario, c.CtaPagarMN, c.CtaPagarME, c.CtaIGV, c.CtaCompras, c.CondicionPago)
+			cta_compras=EXCLUDED.cta_compras, condicion_pago=EXCLUDED.condicion_pago, aprobacion_monto=EXCLUDED.aprobacion_monto,
+			exigir_recepcion=EXCLUDED.exigir_recepcion, subdiario_pagos=EXCLUDED.subdiario_pagos, cta_detracciones=EXCLUDED.cta_detracciones,
+			agente_retencion=EXCLUDED.agente_retencion, cta_retenciones=EXCLUDED.cta_retenciones`,
+		empresa, c.Inventario, c.Subdiario, c.CtaPagarMN, c.CtaPagarME, c.CtaIGV, c.CtaCompras, c.CondicionPago, c.AprobacionMonto,
+		c.ExigirRecepcion, c.SubdiarioPagos, c.CtaDetracciones, c.AgenteRetencion, c.CtaRetenciones)
 	return err
 }
 
@@ -114,14 +138,16 @@ func (s *Service) cuentaImputable(ctx context.Context, empresa int, cuenta strin
 
 // States of a purchase order.
 const (
-	Emitida    = "emitida"    // sent or to send; still to be registered
-	Registrada = "registrada" // its purchase is posted
+	PorAprobar = "por_aprobar" // its total needs an approval it does not have yet
+	Emitida    = "emitida"     // approved or needing none; still to be registered
+	Registrada = "registrada"  // its purchase is posted
 	Anulada    = "anulada"
 )
 
 // estado derives the state of an order (o) joined to its entry (c): voiding
 // the entry leaves the order to be registered again.
-const estado = `CASE WHEN o.anulada THEN 'anulada' WHEN c.id IS NOT NULL AND c.estado = 'V' THEN 'registrada' ELSE 'emitida' END`
+const estado = `CASE WHEN o.anulada THEN 'anulada' WHEN c.id IS NOT NULL AND c.estado = 'V' THEN 'registrada'
+	WHEN o.requiere_aprobacion AND o.aprobada IS NULL THEN 'por_aprobar' ELSE 'emitida' END`
 
 // Linea is a line of a purchase order.
 type Linea struct {
@@ -130,6 +156,8 @@ type Linea struct {
 	TipoIGV                       int    // 1 taxed, 8 exempt, 9 unaffected
 	Cuenta, CentroCosto           string // empty account: the item's, its category's or the setup's
 	Subtotal, IGV, Total          money.Amount
+	Recibido                      string // received or found conforming so far
+	Completa                      bool   // all of it received
 }
 
 // Orden is a purchase order.
@@ -148,27 +176,48 @@ type Orden struct {
 	DocTipo, DocNumero              string
 	Enviada                         time.Time
 	EnviadaA                        string
+	RequerimientoID, CotizacionID   int64
+	RequiereAprobacion              bool
+	Aprobada                        time.Time
+	AprobadaPor                     string
 	Lineas                          []Linea
+	Recepciones                     []Recepcion
 }
 
 // Codigo is the order's printed number.
 func (o Orden) Codigo() string { return fmt.Sprintf("OC-%06d", o.Numero) }
 
-// Editable tells whether the order can still be changed, voided or registered.
-func (o Orden) Editable() bool { return o.Estado == Emitida }
+// Editable tells whether the order can still be changed or voided.
+func (o Orden) Editable() bool { return o.Estado == Emitida || o.Estado == PorAprobar }
+
+// EstadoTexto is the state as shown to the user.
+func (o Orden) EstadoTexto() string {
+	switch o.Estado {
+	case Emitida:
+		return "por registrar"
+	case PorAprobar:
+		return "por aprobar"
+	}
+	return o.Estado
+}
 
 const ordenSelect = `SELECT o.id, o.numero, o.fecha, o.proveedor_tipo_doc, o.proveedor_doc, o.proveedor_nombre, o.proveedor_email,
 		o.moneda, o.condicion_pago, o.fecha_entrega, o.lugar_entrega, o.observaciones, o.gravada, o.no_gravada,
 		o.igv, o.total, ` + estado + `, CASE WHEN c.estado = 'V' THEN c.id ELSE 0 END, o.doc_tipo, o.doc_numero,
-		o.enviada, o.enviada_a
-	FROM ordenes_compra o LEFT JOIN comprobantes c ON c.id = o.comprobante_id`
+		o.enviada, o.enviada_a, COALESCE(o.requerimiento_id, 0), COALESCE(o.cotizacion_id, 0), o.requiere_aprobacion, o.aprobada,
+		COALESCE(u.nombre, '')
+	FROM ordenes_compra o LEFT JOIN comprobantes c ON c.id = o.comprobante_id LEFT JOIN usuarios u ON u.id = o.aprobada_por`
 
 func scanOrden(r pgx.CollectableRow) (Orden, error) {
 	var o Orden
-	var entrega, enviada *time.Time
+	var entrega, enviada, aprobada *time.Time
 	err := r.Scan(&o.ID, &o.Numero, &o.Fecha, &o.ProveedorTipoDoc, &o.ProveedorDoc, &o.ProveedorNombre, &o.ProveedorEmail, &o.Moneda,
 		&o.CondicionPago, &entrega, &o.LugarEntrega, &o.Observaciones, &o.Gravada, &o.NoGravada, &o.IGV, &o.Total, &o.Estado,
-		&o.ComprobanteID, &o.DocTipo, &o.DocNumero, &enviada, &o.EnviadaA)
+		&o.ComprobanteID, &o.DocTipo, &o.DocNumero, &enviada, &o.EnviadaA, &o.RequerimientoID, &o.CotizacionID, &o.RequiereAprobacion,
+		&aprobada, &o.AprobadaPor)
+	if aprobada != nil {
+		o.Aprobada = *aprobada
+	}
 	if entrega != nil {
 		o.FechaEntrega = *entrega
 	}
@@ -210,14 +259,36 @@ func (s *Service) Orden(ctx context.Context, empresa int, id int64) (Orden, erro
 	if err != nil {
 		return o, err
 	}
-	rows, err = s.pool.Query(ctx, `SELECT producto, descripcion, unidad, trim_scale(cantidad)::text, trim_scale(valor_unitario)::text,
-			tipo_igv, cuenta, centro_costo, subtotal, igv, total
-		FROM ordenes_compra_lineas WHERE orden_id=$1 ORDER BY linea`, id)
+	rows, err = s.pool.Query(ctx, `SELECT l.producto, l.descripcion, l.unidad, trim_scale(l.cantidad)::text, trim_scale(l.valor_unitario)::text,
+			l.tipo_igv, l.cuenta, l.centro_costo, l.subtotal, l.igv, l.total, trim_scale(COALESCE(r.cantidad, 0))::text,
+			COALESCE(r.cantidad, 0) >= l.cantidad
+		FROM ordenes_compra_lineas l
+		LEFT JOIN (SELECT rl.linea, sum(rl.cantidad) AS cantidad FROM recepciones_lineas rl JOIN recepciones r ON r.id = rl.recepcion_id
+			WHERE r.orden_id=$1 AND NOT r.anulada GROUP BY rl.linea) r ON r.linea = l.linea
+		WHERE l.orden_id=$1 ORDER BY l.linea`, id)
 	if err != nil {
 		return o, err
 	}
-	o.Lineas, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Linea])
+	if o.Lineas, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Linea]); err != nil {
+		return o, err
+	}
+	o.Recepciones, err = s.recepciones(ctx, id)
 	return o, err
+}
+
+// Recibida tells whether all of the order was received or found conforming.
+func (o Orden) Recibida() bool {
+	for _, l := range o.Lineas {
+		if !l.Completa {
+			return false
+		}
+	}
+	return len(o.Lineas) > 0
+}
+
+// PorRecibir tells whether part of the order is still to be received.
+func (o Orden) PorRecibir() bool {
+	return (o.Estado == Emitida || o.Estado == Registrada) && !o.Recibida()
 }
 
 // calcular checks an order and computes its amounts.
@@ -335,6 +406,10 @@ func (s *Service) Guardar(ctx context.Context, empresa, usuario int, o Orden) (i
 	if err := s.calcular(ctx, empresa, &o); err != nil {
 		return 0, err
 	}
+	aprobar, err := s.requiereAprobacion(ctx, empresa, o.Moneda, o.Fecha, o.Total)
+	if err != nil {
+		return 0, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -350,11 +425,14 @@ func (s *Service) Guardar(ctx context.Context, empresa, usuario int, o Orden) (i
 			uid = usuario
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO ordenes_compra (empresa_id, numero, fecha, proveedor_tipo_doc, proveedor_doc, proveedor_nombre,
-				proveedor_email, moneda, condicion_pago, fecha_entrega, lugar_entrega, observaciones, gravada, no_gravada, igv, total, usuario_id)
-			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+				proveedor_email, moneda, condicion_pago, fecha_entrega, lugar_entrega, observaciones, gravada, no_gravada, igv, total, usuario_id,
+				requiere_aprobacion, requerimiento_id, cotizacion_id)
+			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+				NULLIF($18::bigint, 0), NULLIF($19::bigint, 0)
 			FROM ordenes_compra WHERE empresa_id=$1 RETURNING id`,
 			empresa, o.Fecha, o.ProveedorTipoDoc, o.ProveedorDoc, o.ProveedorNombre, o.ProveedorEmail, o.Moneda, o.CondicionPago,
-			nullFecha(o.FechaEntrega), o.LugarEntrega, o.Observaciones, o.Gravada, o.NoGravada, o.IGV, o.Total, uid).Scan(&id)
+			nullFecha(o.FechaEntrega), o.LugarEntrega, o.Observaciones, o.Gravada, o.NoGravada, o.IGV, o.Total, uid, aprobar,
+			o.RequerimientoID, o.CotizacionID).Scan(&id)
 		if err != nil {
 			return 0, err
 		}
@@ -364,14 +442,21 @@ func (s *Service) Guardar(ctx context.Context, empresa, usuario int, o Orden) (i
 			WHERE o.id=$1 AND o.empresa_id=$2 FOR UPDATE OF o`, id, empresa).Scan(&est); err != nil {
 			return 0, contab.ValidationError{"la orden de compra no existe"}
 		}
-		if est != Emitida {
-			return 0, contab.ValidationError{"solo se modifican las órdenes por registrar"}
+		if est != Emitida && est != PorAprobar {
+			return 0, contab.ValidationError{"solo se modifican las órdenes por aprobar o por registrar"}
 		}
+		var recibida bool
+		tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM recepciones WHERE orden_id=$1 AND NOT anulada)`, id).Scan(&recibida)
+		if recibida {
+			return 0, contab.ValidationError{"la orden ya tiene recepciones: anúlelas antes de modificarla"}
+		}
+		// any change takes away the approval the order had
 		if _, err := tx.Exec(ctx, `UPDATE ordenes_compra SET fecha=$3, proveedor_tipo_doc=$4, proveedor_doc=$5, proveedor_nombre=$6,
 				proveedor_email=$7, moneda=$8, condicion_pago=$9, fecha_entrega=$10, lugar_entrega=$11, observaciones=$12, gravada=$13,
-				no_gravada=$14, igv=$15, total=$16, modificado=now() WHERE id=$1 AND empresa_id=$2`,
+				no_gravada=$14, igv=$15, total=$16, requiere_aprobacion=$17, aprobada=NULL, aprobada_por=NULL, modificado=now()
+			WHERE id=$1 AND empresa_id=$2`,
 			id, empresa, o.Fecha, o.ProveedorTipoDoc, o.ProveedorDoc, o.ProveedorNombre, o.ProveedorEmail, o.Moneda, o.CondicionPago,
-			nullFecha(o.FechaEntrega), o.LugarEntrega, o.Observaciones, o.Gravada, o.NoGravada, o.IGV, o.Total); err != nil {
+			nullFecha(o.FechaEntrega), o.LugarEntrega, o.Observaciones, o.Gravada, o.NoGravada, o.IGV, o.Total, aprobar); err != nil {
 			return 0, err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM ordenes_compra_lineas WHERE orden_id=$1`, id); err != nil {
@@ -389,6 +474,37 @@ func (s *Service) Guardar(ctx context.Context, empresa, usuario int, o Orden) (i
 	return id, tx.Commit(ctx)
 }
 
+// requiereAprobacion tells whether an order's total, in soles, reaches the
+// amount the setup has approved orders from. Dollars convert at the order
+// date's selling rate; with no rate the order needs approval.
+func (s *Service) requiereAprobacion(ctx context.Context, empresa int, moneda string, fecha time.Time, total money.Amount) (bool, error) {
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil || cfg.AprobacionMonto <= 0 {
+		return false, err
+	}
+	if moneda == "USD" {
+		tc, _, err := s.contab.RateFor(ctx, fecha, contab.ConvVenta)
+		if err != nil || tc <= 0 {
+			return true, nil
+		}
+		total = total.Mul(tc)
+	}
+	return total >= cfg.AprobacionMonto, nil
+}
+
+// Aprobar approves an order whose total needs it.
+func (s *Service) Aprobar(ctx context.Context, empresa, usuario int, id int64) error {
+	o, err := s.Orden(ctx, empresa, id)
+	if err != nil {
+		return err
+	}
+	if o.Estado != PorAprobar {
+		return contab.ValidationError{"la orden no está por aprobar"}
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE ordenes_compra SET aprobada=now(), aprobada_por=$3 WHERE id=$1 AND empresa_id=$2`, id, empresa, usuario)
+	return err
+}
+
 // Anular voids an order still to be registered.
 func (s *Service) Anular(ctx context.Context, empresa int, id int64) error {
 	o, err := s.Orden(ctx, empresa, id)
@@ -396,7 +512,12 @@ func (s *Service) Anular(ctx context.Context, empresa int, id int64) error {
 		return err
 	}
 	if !o.Editable() {
-		return contab.ValidationError{"solo se anulan las órdenes por registrar"}
+		return contab.ValidationError{"solo se anulan las órdenes por aprobar o por registrar"}
+	}
+	var recibida bool
+	s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM recepciones WHERE orden_id=$1 AND NOT anulada)`, id).Scan(&recibida)
+	if recibida {
+		return contab.ValidationError{"la orden ya tiene recepciones: anúlelas antes de anular la orden"}
 	}
 	_, err = s.pool.Exec(ctx, `UPDATE ordenes_compra SET anulada=true, modificado=now() WHERE id=$1 AND empresa_id=$2`, id, empresa)
 	return err
@@ -418,6 +539,7 @@ type Factura struct {
 	Vencimiento   time.Time
 	FechaContable time.Time // zero: the issue date
 	TipoCambio    string    // empty: the day's selling rate
+	Total         string    // the invoice's total, to match against the order; empty: not checked
 }
 
 // Registrar posts the purchase of an order with its supplier's invoice, in
@@ -430,14 +552,27 @@ func (s *Service) Registrar(ctx context.Context, empresa, usuario int, id int64,
 	if err != nil {
 		return 0, "", err
 	}
-	if !o.Editable() {
-		return 0, "", contab.ValidationError{"la orden ya está " + o.Estado}
+	if o.Estado != Emitida {
+		return 0, "", contab.ValidationError{"la orden está " + o.EstadoTexto()}
 	}
 	cfg, err := s.Config(ctx, empresa)
 	if err != nil {
 		return 0, "", err
 	}
 	var errs contab.ValidationError
+	// the three-way match: what was ordered, received and invoiced
+	if t := strings.TrimSpace(f.Total); t != "" {
+		total, err := money.ParseAmount(strings.ReplaceAll(t, ",", ""))
+		if err != nil {
+			errs = append(errs, "el total de la factura no es un importe válido")
+		} else if total != o.Total {
+			errs = append(errs, fmt.Sprintf("el total de la factura (%s) no coincide con el de la orden (%s): corrija la orden o pida al proveedor una nota de crédito",
+				total.Display(), o.Total.Display()))
+		}
+	}
+	if cfg.ExigirRecepcion && !o.Recibida() {
+		errs = append(errs, "la orden no está recibida por completo: registre la recepción o la conformidad antes de la factura")
+	}
 	if cfg.Subdiario == "" || cfg.CtaPagarMN == "" || (o.IGV != 0 && cfg.CtaIGV == "") {
 		errs = append(errs, "complete el subdiario y las cuentas en la configuración de compras")
 	}

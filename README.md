@@ -104,6 +104,14 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   enviadas por correo al proveedor; con la factura del proveedor se registran como compra: asiento en el subdiario de
   compras (cada línea a su cuenta y centro de costo, IGV y cuenta por pagar con el proveedor como anexo), documento en el
   registro de compras y control de facturas duplicadas. Anular el asiento deja la orden por registrar de nuevo.
+- Compras y proveedores (SRM): requerimientos internos con aprobación; cotizaciones de proveedores y cuadro
+  comparativo que resalta el menor precio por línea y la mejor cotización completa, y genera la orden con la elegida.
+  Aprobación de órdenes desde un monto configurable; recepción de bienes o conformidad de servicios (parcial o total,
+  con guía) y cruce de tres vías al registrar la factura (lo pedido, lo recibido y el total facturado). Cuentas por
+  pagar desde los asientos (42 y 43) con antigüedad de saldos; programación de pagos aprobada antes de pagarse, con
+  detracción propuesta según la tabla 54 de los productos y retención del 3 % para agentes de retención; el pago genera
+  su asiento y lleva la constancia de la detracción al registro de compras. Evaluación de proveedores (calidad, plazo,
+  precio y servicio) con su puntualidad de entrega.
 - Trabajadores (Perú): ficha de cada trabajador con los datos que pide el T-Registro
   (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
   remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
@@ -256,7 +264,7 @@ internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (compro
 internal/localization/pe/tregistro.go archivos de carga masiva del T-Registro (Anexo 3 de la Planilla Electrónica)
 internal/localization/pe/plame.go    archivos de importación del PLAME y de AFPnet
 internal/facturacion/        configuración, series, catálogo de productos y listas de precios, emisión y asiento de provisión
-internal/compras/            órdenes de compra, su registro como compra y la configuración de compras e inventarios
+internal/compras/            requerimientos, cotizaciones, órdenes de compra, recepciones, cuentas por pagar y pagos, proveedores
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras

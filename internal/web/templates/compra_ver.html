@@ -1,8 +1,11 @@
 {{define "content"}}
 {{$d := .Data}}{{$o := $d.O}}{{$puede := and (.S.Puede "compras") $o.Editable}}
 <div class="titlebar">
-  <h1>Orden de compra {{$o.Codigo}} <span class="estado estado-oc-{{$o.Estado}}">{{if eq $o.Estado "emitida"}}por registrar{{else}}{{$o.Estado}}{{end}}</span></h1>
+  <h1>Orden de compra {{$o.Codigo}} <span class="estado estado-oc-{{$o.Estado}}">{{$o.EstadoTexto}}</span></h1>
   <div class="no-print actions-inline">
+    {{if and (.S.Puede "compras_aprobar") (eq $o.Estado "por_aprobar")}}
+      <form method="post" action="/compras/ordenes/{{$o.ID}}/aprobar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Aprobar</button></form>
+    {{end}}
     {{if $puede}}
       <a class="button" href="/compras/ordenes/{{$o.ID}}/editar">Modificar</a>
       <form method="post" action="/compras/ordenes/{{$o.ID}}/anular" class="inline" data-confirm="¿Anular la orden {{$o.Codigo}}?">
@@ -13,7 +16,10 @@
 </div>
 {{if $o.ComprobanteID}}<p>Registrada con el comprobante {{$o.DocTipo}} <strong>{{$o.DocNumero}}</strong>:
   <a href="/comprobantes/{{$o.ComprobanteID}}">ver el asiento</a>. Si anula el asiento, la orden vuelve a estar por registrar.</p>{{end}}
+{{if eq $o.Estado "por_aprobar"}}<p class="flash">El total de la orden requiere aprobación antes de enviarla al proveedor, recibirla o registrarla.</p>{{end}}
+{{if not $o.Aprobada.IsZero}}<p class="muted">Aprobada por {{$o.AprobadaPor}} el {{fechahora $o.Aprobada}}.</p>{{end}}
 {{if not $o.Enviada.IsZero}}<p class="muted">Enviada a {{$o.EnviadaA}} el {{fechahora $o.Enviada}}.</p>{{end}}
+{{if $o.RequerimientoID}}<p class="muted">Del <a href="/compras/requerimientos/{{$o.RequerimientoID}}">requerimiento y su cuadro comparativo</a>.</p>{{end}}
 <dl class="facts">
   <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
   <div class="wide"><dt>Proveedor</dt><dd>{{$o.ProveedorNombre}} {{if $o.ProveedorDoc}}<span class="code">{{$o.ProveedorDoc}}</span>{{end}}</dd></div>
@@ -25,7 +31,7 @@
 <div class="table-wrap">
 <table class="grid">
   <thead><tr><th>Producto</th><th>Descripción</th><th class="num">Cant.</th><th>Unid.</th><th class="num">Valor unit.</th><th>IGV</th><th>Cuenta</th><th>C. costo</th><th class="num">Importe</th></tr></thead>
-  <tbody>{{range $o.Lineas}}<tr><td class="code">{{.Producto}}</td><td>{{.Descripcion}}</td><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td>
+  <tbody>{{range $o.Lineas}}<tr><td class="code">{{.Producto}}</td><td>{{.Descripcion}}</td><td class="num">{{.Cantidad}}{{if ne .Recibido "0"}}<br><small class="{{if .Completa}}ok{{else}}muted{{end}}">recibido {{.Recibido}}</small>{{end}}</td><td>{{.Unidad}}</td>
     <td class="num">{{.ValorUnitario}}</td><td>{{if eq .TipoIGV 8}}exonerado{{else if eq .TipoIGV 9}}inafecto{{else}}gravado{{end}}</td>
     <td class="code">{{.Cuenta}}</td><td>{{.CentroCosto}}</td><td class="num">{{amt0 .Total}}</td></tr>{{end}}</tbody>
   <tfoot>
@@ -38,7 +44,39 @@
 </div>
 {{if $o.Observaciones}}<p>{{$o.Observaciones}}</p>{{end}}
 
-{{if and (.S.Puede "compras") (ne $o.Estado "anulada")}}
+<h2 id="recepciones">Recepción o conformidad</h2>
+{{if $o.Recepciones}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Número</th><th>Guía</th><th>Recibido</th><th>Observaciones</th><th>Por</th><th></th></tr></thead>
+  <tbody>{{range $o.Recepciones}}<tr {{if .Anulada}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td><td class="code">{{.Codigo}}</td><td class="code">{{.Guia}}</td>
+    <td>{{range $i, $l := .Lineas}}{{if $i}}; {{end}}{{$l.Cantidad}} {{$l.Descripcion}}{{end}}</td>
+    <td>{{.Observaciones}}</td><td>{{.Usuario}}</td>
+    <td>{{if and ($.S.Puede "compras") (not .Anulada) (ne $o.Estado "anulada")}}<form method="post" action="/compras/ordenes/{{$o.ID}}/recepciones/{{.ID}}/anular" class="inline" data-confirm="¿Anular la recepción {{.Codigo}}?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><button class="link">Anular</button></form>{{else if .Anulada}}anulada{{end}}</td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+{{else}}<p class="muted">Aún no se registra la recepción de los bienes ni la conformidad de los servicios.</p>{{end}}
+{{if and (.S.Puede "compras") $o.PorRecibir}}
+<form method="post" action="/compras/ordenes/{{$o.ID}}/recibir" class="form-grid regbox no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{$d.Hoy}}" required></label>
+  <label>Guía de remisión <input name="guia" maxlength="20" placeholder="T001-123"></label>
+  <div class="wide table-wrap">
+  <table class="grid items">
+    <thead><tr><th>Descripción</th><th class="num">Pedido</th><th class="num">Recibido</th><th class="num">Se recibe ahora</th></tr></thead>
+    <tbody>{{range $o.Lineas}}<tr><td>{{.Descripcion}}</td><td class="num">{{.Cantidad}} {{.Unidad}}</td><td class="num">{{.Recibido}}</td>
+      <td>{{if .Completa}}<input type="hidden" name="r_cantidad">completo{{else}}<input name="r_cantidad" inputmode="decimal" class="num w-num" aria-label="Cantidad recibida de {{.Descripcion}}">{{end}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <label class="wide">Observaciones <input name="observaciones" maxlength="500" placeholder="Estado de los bienes, conformidad del servicio…"></label>
+  <div class="actions wide"><button>Registrar recepción</button></div>
+</form>
+{{end}}
+
+{{if and (.S.Puede "compras") (ne $o.Estado "anulada") (ne $o.Estado "por_aprobar")}}
 <div class="no-print">
 <h2>Enviar al proveedor</h2>
 <form method="post" action="/compras/ordenes/{{$o.ID}}/correo" class="inline-form regbox">
@@ -49,7 +87,7 @@
 </div>
 {{end}}
 
-{{if $puede}}
+{{if and $puede (eq $o.Estado "emitida")}}
 <div class="no-print">
 <h2>Registrar la compra</h2>
 <p class="muted">Con la factura del proveedor: genera el asiento en el subdiario de compras (cada línea a su cuenta, el IGV y la cuenta por
@@ -62,6 +100,8 @@
   <label>Vencimiento <input type="date" name="vencimiento"></label>
   <label>Fecha contable <input type="date" name="fecha_contable" title="Vacía: la de emisión"></label>
   {{if ne $o.Moneda "PEN"}}<label>Tipo de cambio <input name="tipo_cambio" inputmode="decimal" placeholder="el del día"></label>{{end}}
+  <label>Total de la factura <input name="total" inputmode="decimal" placeholder="{{$o.Total}}" title="Se compara con el total de la orden"></label>
+  {{if not $o.Recibida}}<p class="wide muted">La orden aún no está recibida por completo.</p>{{end}}
   <div class="actions wide"><button class="primary">Registrar compra</button></div>
 </form>
 </div>

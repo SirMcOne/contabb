@@ -19,6 +19,20 @@
       orden va a su propia cuenta, o a la del producto, a la de su categoría o, por último, a la cuenta de compras por defecto.</p>
   </div></fieldset>
   <label class="wide">Condición de pago propuesta <input name="condicion_pago" value="{{$c.CondicionPago}}" maxlength="100" placeholder="Crédito 30 días"></label>
+  <fieldset class="wide"><legend>Aprobación y recepción</legend><div class="form-grid">
+    <label>Las órdenes desde este total (S/) requieren aprobación <input name="aprobacion_monto" value="{{if $c.AprobacionMonto}}{{$c.AprobacionMonto}}{{end}}" inputmode="decimal" placeholder="Vacío: ninguna"></label>
+    <label class="check"><input type="checkbox" name="exigir_recepcion" {{if $c.ExigirRecepcion}}checked{{end}}> Registrar la factura solo de las órdenes recibidas por completo</label>
+    <p class="wide muted">Las órdenes en dólares se comparan al tipo de cambio de su fecha. Aprueban los usuarios con el permiso «Aprobar
+      requerimientos, órdenes de compra y programaciones de pago».</p>
+  </div></fieldset>
+  <fieldset class="wide"><legend>Pagos</legend><div class="form-grid">
+    <label>Subdiario de pagos <select name="subdiario_pagos"><option value="">—</option>{{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.SubdiarioPagos}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Cuenta que paga las detracciones <input name="cta_detracciones" value="{{$c.CtaDetracciones}}" inputmode="numeric" placeholder="La del pago"></label>
+    <label class="check"><input type="checkbox" name="agente_retencion" {{if $c.AgenteRetencion}}checked{{end}}> La empresa es agente de retención del IGV</label>
+    <label>Cuenta de las retenciones del IGV <input name="cta_retenciones" value="{{$c.CtaRetenciones}}" inputmode="numeric" placeholder="401141"></label>
+    <p class="wide muted">Al programar un pago se propone la detracción según el código de la tabla 54 de los productos de la orden, y la
+      retención del 3 % si la empresa es agente de retención y el documento no tiene detracción, ambas desde S/ 700.</p>
+  </div></fieldset>
   {{if $puede}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
 </form>
 {{end}}

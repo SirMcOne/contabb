@@ -12,6 +12,7 @@ import (
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/localization/pe/see"
+	"contabb/internal/money"
 )
 
 // ---- órdenes de compra ----
@@ -145,7 +146,8 @@ func (s *Server) compraRegistrar(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	f := compras.Factura{TipoDoc: r.FormValue("doc_tipo"), Numero: r.FormValue("doc_numero"), Emision: fechaDe(r, "emision"),
-		Vencimiento: fechaDe(r, "vencimiento"), FechaContable: fechaDe(r, "fecha_contable"), TipoCambio: r.FormValue("tipo_cambio")}
+		Vencimiento: fechaDe(r, "vencimiento"), FechaContable: fechaDe(r, "fecha_contable"), TipoCambio: r.FormValue("tipo_cambio"),
+		Total: r.FormValue("total")}
 	vid, aviso, err := s.cmp.Registrar(r.Context(), se.EmpresaID, se.UsuarioID, id, f)
 	if err != nil {
 		msg, ok := msgError(err)
@@ -263,7 +265,21 @@ func (s *Server) comprasConfigGuardar(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := compras.Config{Inventario: r.FormValue("inventario") == "on", Subdiario: r.FormValue("subdiario"), CtaPagarMN: r.FormValue("cta_pagar_mn"),
 		CtaPagarME: r.FormValue("cta_pagar_me"), CtaIGV: r.FormValue("cta_igv"), CtaCompras: r.FormValue("cta_compras"),
-		CondicionPago: r.FormValue("condicion_pago")}
+		CondicionPago: r.FormValue("condicion_pago"), ExigirRecepcion: r.FormValue("exigir_recepcion") == "on",
+		SubdiarioPagos: r.FormValue("subdiario_pagos"), CtaDetracciones: r.FormValue("cta_detracciones"),
+		AgenteRetencion: r.FormValue("agente_retencion") == "on", CtaRetenciones: r.FormValue("cta_retenciones")}
+	var errs []string
+	if v := strings.ReplaceAll(strings.TrimSpace(r.FormValue("aprobacion_monto")), ",", ""); v != "" {
+		a, err := money.ParseAmount(v)
+		if err != nil {
+			errs = append(errs, "el monto que requiere aprobación no es un importe válido")
+		}
+		cfg.AprobacionMonto = a
+	}
+	if len(errs) > 0 {
+		s.renderComprasConfig(w, r, cfg, errs)
+		return
+	}
 	if err := s.cmp.GuardarConfig(r.Context(), sess(r).EmpresaID, cfg); err != nil {
 		msg, ok := msgError(err)
 		if !ok {

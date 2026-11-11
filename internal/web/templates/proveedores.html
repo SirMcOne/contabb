@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Proveedores</h1>
+<p class="muted">Los proveedores de las órdenes de compra, con lo comprado, la puntualidad de sus entregas (recepción completa hasta la fecha
+  de entrega de la orden) y su evaluación promedio, del 1 al 5.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{$d.Q}}" placeholder="Proveedor o RUC" aria-label="Buscar">
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Proveedor</th><th class="num">Órdenes</th><th class="num">Comprado S/</th><th class="num">Comprado US$</th>
+    <th class="num">Entregas a tiempo</th><th class="num">Evaluación</th><th>Última orden</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr>
+    <td><a class="code" href="/compras/proveedores/{{.Doc}}">{{.Doc}}</a> {{.Nombre}}</td>
+    <td class="num">{{.Ordenes}}</td>
+    <td class="num">{{amt .CompradoMN}}</td>
+    <td class="num">{{amt .CompradoUS}}</td>
+    <td class="num">{{if ge .PctATiempo 0}}{{.PctATiempo}}% <small class="muted">de {{.Entregas}}</small>{{end}}</td>
+    <td class="num">{{if .Evaluaciones}}{{printf "%.1f" .Puntaje}} <small class="muted">({{.Evaluaciones}})</small>{{end}}</td>
+    <td>{{fecha .UltimaOrden}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">No hay órdenes de compra con proveedor identificado.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

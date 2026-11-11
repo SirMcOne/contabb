@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}
+<div class="titlebar">
+  <h1>Programar pagos en {{if eq $p.Moneda "US"}}dólares{{else}}soles{{end}}</h1>
+  <a class="button" href="/compras/pagos/nueva?moneda={{if eq $p.Moneda "US"}}MN{{else}}US{{end}}">Ver los documentos en {{if eq $p.Moneda "US"}}soles{{else}}dólares{{end}}</a>
+</div>
+<form class="filters" method="get" action="/compras/pagos/nueva">
+  <input type="hidden" name="moneda" value="{{$p.Moneda}}">
+  <input name="q" value="{{$d.Q}}" placeholder="Proveedor o RUC" aria-label="Buscar">
+  <button>Buscar</button>
+</form>
+<form method="post" action="/compras/pagos" id="programar-pagos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="moneda" value="{{$p.Moneda}}">
+  <label>Fecha del pago <input type="date" name="fecha" value="{{iso $p.Fecha}}" required></label>
+  <label>Cuenta de caja o bancos <input name="cuenta_caja" value="{{$p.CuentaCaja}}" inputmode="numeric" placeholder="104101" required></label>
+  <label>Anexo de la cuenta <input name="anexo_caja" value="{{$p.AnexoCaja}}" maxlength="20" placeholder="Si la cuenta lo pide"></label>
+  <label>Referencia <input name="referencia" value="{{$p.Referencia}}" maxlength="60" placeholder="Transferencia, cheque…"></label>
+  <label class="wide">Observaciones <input name="observaciones" value="{{$p.Observaciones}}" maxlength="300"></label>
+
+  <div class="wide table-wrap">
+  <table class="grid items">
+    <thead><tr><th></th><th>Proveedor</th><th>Documento</th><th>Vence</th><th class="num">Por programar</th><th class="num">A pagar</th>
+      <th class="num">Detracción</th><th class="num">Retención</th><th class="num">Al proveedor</th></tr></thead>
+    <tbody>
+    {{range $d.Docs}}{{$k := .Clave}}<tr data-doc>
+      <td><input type="checkbox" name="doc" value="{{$k}}" {{if .Elegido}}checked{{end}} aria-label="Pagar {{.TipoDoc}} {{.NumDoc}}"></td>
+      <td>{{.Proveedor}} <small class="code muted">{{.Anexo}}</small></td>
+      <td class="code">{{.TipoDoc}} {{.NumDoc}}</td>
+      <td class="{{if gt .Dias 0}}vencido{{end}}">{{fecha .FechaVen}}</td>
+      <td class="num">{{amt0 .PorProgramar}}</td>
+      <td><input name="importe_{{$k}}" value="{{.Importe}}" inputmode="decimal" class="num w-num importe" aria-label="Importe a pagar"></td>
+      <td><input name="detraccion_{{$k}}" value="{{if .Detraccion}}{{.Detraccion}}{{end}}" inputmode="decimal" class="num w-num detraccion" aria-label="Detracción"></td>
+      <td><input name="retencion_{{$k}}" value="{{if .Retencion}}{{.Retencion}}{{end}}" inputmode="decimal" class="num w-num retencion" aria-label="Retención"></td>
+      <td class="num neto"></td>
+    </tr>{{else}}<tr><td colspan="9" class="empty">No hay documentos por programar en esta moneda.</td></tr>{{end}}
+    </tbody>
+    <tfoot><tr class="title"><td colspan="9" id="pagos-total"></td></tr></tfoot>
+  </table>
+  </div>
+  <p class="wide muted">La detracción y la retención se proponen según los productos de la orden de compra (tabla 54 del SPOT) y si la
+    empresa es agente de retención; revíselas antes de guardar. La detracción se deposita en la cuenta del proveedor en el Banco de la Nación.</p>
+  <div class="actions wide">
+    <button class="primary">Programar</button>
+    <a href="/compras/pagos">Cancelar</a>
+  </div>
+</form>
+{{end}}

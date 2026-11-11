@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$d := .Data}}{{$q := $d.Q}}
+<h1>{{if $q.ID}}Modificar requerimiento {{$q.Codigo}}{{else}}Nuevo requerimiento{{end}}</h1>
+{{if eq $q.Estado "rechazado"}}<p class="flash">Rechazado{{if $q.NotaRevision}}: {{$q.NotaRevision}}{{end}}. Al guardarlo vuelve a quedar pendiente de aprobación.</p>{{end}}
+<form method="post" action="/compras/requerimientos" id="requerimiento" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$q.ID}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $q.Fecha}}" required></label>
+  <label>Se requiere para el <input type="date" name="fecha_requerida" value="{{iso $q.FechaRequerida}}"></label>
+  <label>Solicitante <input name="solicitante" value="{{$q.Solicitante}}" maxlength="100" required placeholder="Persona o área"></label>
+  <label>Centro de costo <select name="centro_costo"><option value=""></option>{{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $q.CentroCosto}}selected{{end}}>{{.Clave}} {{.Descripcion}}</option>{{end}}</select></label>
+  <label class="wide">Motivo <input name="motivo" value="{{$q.Motivo}}" maxlength="500"></label>
+
+  <div class="wide table-wrap">
+  <table class="grid items" id="lineas-rq">
+    <thead><tr><th>Producto</th><th>Descripción</th><th>Unid.</th><th class="num">Cantidad</th><th></th></tr></thead>
+    <tbody>
+    {{range $q.Lineas}}<tr>
+      <td><input name="l_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"></td>
+      <td><input name="l_descripcion" value="{{.Descripcion}}" maxlength="250" class="w-desc" aria-label="Descripción"></td>
+      <td><input name="l_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
+      <td><input name="l_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
+      <td><button type="button" class="link quitar" aria-label="Quitar línea">✕</button></td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <datalist id="dl-productos"></datalist>
+  <div class="wide actions-inline"><button type="button" id="agregar-linea">Agregar línea</button>
+    <small class="muted">Elija un producto del catálogo o escriba solo la descripción.</small></div>
+
+  <div class="actions wide">
+    <button class="primary">Guardar</button>
+    <a href="{{if $q.ID}}/compras/requerimientos/{{$q.ID}}{{else}}/compras/requerimientos{{end}}">Cancelar</a>
+  </div>
+</form>
+{{end}}

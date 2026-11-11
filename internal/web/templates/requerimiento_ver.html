@@ -1,0 +1,67 @@
+{{define "content"}}
+{{$d := .Data}}{{$q := $d.Q}}{{$c := $d.C}}{{$S := .S}}
+<div class="titlebar">
+  <h1>Requerimiento {{$q.Codigo}} <span class="estado estado-rq-{{$q.Estado}}">{{$q.Estado}}</span></h1>
+  <div class="no-print actions-inline">
+    {{if and (.S.Puede "requerimientos") $q.Editable}}<a class="button" href="/compras/requerimientos/{{$q.ID}}/editar">Modificar</a>{{end}}
+    {{if and (.S.Puede "requerimientos") (ne $q.Estado "anulado") (ne $q.Estado "atendido")}}
+      <form method="post" action="/compras/requerimientos/{{$q.ID}}/anular" class="inline" data-confirm="¿Anular el requerimiento {{$q.Codigo}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>{{end}}
+  </div>
+</div>
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $q.Fecha}}</dd></div>
+  <div><dt>Solicitante</dt><dd>{{$q.Solicitante}}</dd></div>
+  {{if $q.CentroCosto}}<div><dt>Centro de costo</dt><dd>{{$q.CentroCosto}}</dd></div>{{end}}
+  {{if not $q.FechaRequerida.IsZero}}<div><dt>Se requiere para el</dt><dd>{{fecha $q.FechaRequerida}}</dd></div>{{end}}
+  {{if $q.Motivo}}<div class="wide"><dt>Motivo</dt><dd>{{$q.Motivo}}</dd></div>{{end}}
+  {{if $q.RevisadoPor}}<div class="wide"><dt>{{if eq $q.Estado "rechazado"}}Rechazado{{else}}Aprobado{{end}} por</dt>
+    <dd>{{$q.RevisadoPor}} el {{fechahora $q.Revisado}}{{if $q.NotaRevision}}: {{$q.NotaRevision}}{{end}}</dd></div>{{end}}
+  {{if $q.OrdenID}}<div><dt>Orden de compra</dt><dd><a class="code" href="/compras/ordenes/{{$q.OrdenID}}">{{$q.OrdenCodigo}}</a></dd></div>{{end}}
+</dl>
+
+{{if and (.S.Puede "compras_aprobar") (eq $q.Estado "pendiente")}}
+<form method="post" action="/compras/requerimientos/{{$q.ID}}/revisar" class="inline-form regbox no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Nota <input name="nota" maxlength="300" size="40" placeholder="Obligatoria para rechazar"></label>
+  <button class="primary" name="decision" value="aprobar">Aprobar</button>
+  <button class="danger" name="decision" value="rechazar">Rechazar</button>
+</form>
+{{end}}
+
+<h2 id="comparativo">{{if $q.Cotizaciones}}Cuadro comparativo{{else}}Lo que se requiere{{end}}</h2>
+<div class="table-wrap">
+<table class="grid comparativo">
+  <thead>
+    <tr><th>Descripción</th><th class="num">Cant.</th><th>Unid.</th>
+      {{range $i, $x := $c.Cotizaciones}}<th class="num {{if eq $i $c.Mejor}}mejor{{end}}">{{$x.ProveedorNombre}}<br><small class="muted">{{$x.Moneda}}{{if $x.Referencia}} · {{$x.Referencia}}{{end}}</small></th>{{end}}</tr>
+  </thead>
+  <tbody>
+  {{range $c.Filas}}<tr>
+    <td>{{if .Linea.Producto}}<span class="code">{{.Linea.Producto}}</span> {{end}}{{.Linea.Descripcion}}</td>
+    <td class="num">{{.Linea.Cantidad}}</td><td>{{.Linea.Unidad}}</td>
+    {{range .Celdas}}<td class="num {{if .Menor}}menor{{end}}">{{if .Cotizada}}{{.ValorUnitario}}<br><small class="muted">{{amt0 .Total}}</small>{{else}}<span class="muted">—</span>{{end}}</td>{{end}}
+  </tr>{{end}}
+  </tbody>
+  {{if $c.Cotizaciones}}<tfoot>
+    <tr class="title"><td colspan="3">Total con IGV</td>{{range $i, $x := $c.Cotizaciones}}<td class="num {{if eq $i $c.Mejor}}mejor{{end}}">{{amt0 $x.Total}}{{if not $x.Completa}}<br><small class="muted">no cotiza todo</small>{{end}}</td>{{end}}</tr>
+    <tr><td colspan="3">Plazo de entrega</td>{{range $c.Cotizaciones}}<td class="num">{{if .PlazoEntrega}}{{.PlazoEntrega}} días{{end}}</td>{{end}}</tr>
+    <tr><td colspan="3">Condición de pago</td>{{range $c.Cotizaciones}}<td class="num">{{.CondicionPago}}</td>{{end}}</tr>
+    <tr><td colspan="3">Válida hasta</td>{{range $c.Cotizaciones}}<td class="num">{{fecha .Validez}}</td>{{end}}</tr>
+    {{if and ($S.Puede "compras") $q.Cotizable}}<tr class="no-print"><td colspan="3"></td>{{range $c.Cotizaciones}}<td class="num">
+      <form method="post" action="/compras/cotizaciones/{{.ID}}/orden" class="inline" data-confirm="¿Generar la orden de compra con la cotización de {{.ProveedorNombre}}?">
+        <input type="hidden" name="csrf" value="{{$S.CSRF}}"><button class="primary">Elegir</button></form>
+      <a href="/compras/cotizaciones/{{.ID}}/editar">Modificar</a>
+      <form method="post" action="/compras/cotizaciones/{{.ID}}/eliminar" class="inline" data-confirm="¿Eliminar la cotización de {{.ProveedorNombre}}?">
+        <input type="hidden" name="csrf" value="{{$S.CSRF}}"><button class="link">Eliminar</button></form>
+    </td>{{end}}</tr>{{end}}
+    {{if $q.OrdenID}}<tr><td colspan="3">Elegida</td>{{range $c.Cotizaciones}}<td class="num">{{if .Elegida}}✔{{end}}</td>{{end}}</tr>{{end}}
+  </tfoot>{{end}}
+</table>
+</div>
+{{if $c.Cotizaciones}}<p class="muted">El menor precio de cada línea está resaltado{{if ge $c.Mejor 0}}, y en verde la cotización completa de menor total{{end}}.
+  {{if not $c.MismaMoneda}}Las cotizaciones están en monedas distintas: compárelas al tipo de cambio del día.{{end}}</p>{{end}}
+{{if and (.S.Puede "compras") $q.Cotizable}}<p class="no-print"><a class="button" href="/compras/requerimientos/{{$q.ID}}/cotizacion">Registrar cotización</a></p>{{end}}
+{{if eq $q.Estado "pendiente"}}<p class="muted">Las cotizaciones se registran cuando el requerimiento esté aprobado.</p>{{end}}
+<p><a href="/compras/requerimientos">← Requerimientos</a></p>
+{{end}}

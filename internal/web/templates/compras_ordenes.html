@@ -9,7 +9,7 @@
 <form class="filters" method="get">
   <input name="q" value="{{$d.F.Texto}}" placeholder="Proveedor o RUC" aria-label="Buscar">
   <select name="estado" aria-label="Estado"><option value="">Todos los estados</option>
-    {{range list "emitida:Por registrar" "registrada:Registradas" "anulada:Anuladas"}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $d.F.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}</select>
+    {{range list "por_aprobar:Por aprobar" "emitida:Por registrar" "registrada:Registradas" "anulada:Anuladas"}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $d.F.Estado}}selected{{end}}>{{index $o 1}}</option>{{end}}</select>
   <button>Buscar</button>
 </form>
 <div class="table-wrap">
@@ -22,7 +22,7 @@
     <td><span class="code">{{.ProveedorDoc}}</span> {{.ProveedorNombre}}</td>
     <td>{{fecha .FechaEntrega}}</td>
     <td class="num">{{.Moneda}} {{amt0 .Total}}</td>
-    <td><span class="estado estado-oc-{{.Estado}}">{{if eq .Estado "emitida"}}por registrar{{else}}{{.Estado}}{{end}}</span>{{if not .Enviada.IsZero}} <small class="muted" title="Enviada a {{.EnviadaA}}">✉</small>{{end}}</td>
+    <td><span class="estado estado-oc-{{.Estado}}">{{.EstadoTexto}}</span>{{if not .Enviada.IsZero}} <small class="muted" title="Enviada a {{.EnviadaA}}">✉</small>{{end}}</td>
     <td>{{if .ComprobanteID}}<a class="code" href="/comprobantes/{{.ComprobanteID}}">{{.DocNumero}}</a>{{end}}</td>
   </tr>{{else}}<tr><td colspan="7" class="empty">No hay órdenes de compra en el periodo.</td></tr>{{end}}
   </tbody>

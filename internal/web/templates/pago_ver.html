@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$S := .S}}
+<div class="titlebar">
+  <h1>Programación de pagos {{$p.Codigo}} <span class="estado estado-pp-{{$p.Estado}}">{{$p.Estado}}</span></h1>
+  <div class="no-print actions-inline">
+    {{if and (.S.Puede "compras_aprobar") (eq $p.Estado "pendiente")}}
+      <form method="post" action="/compras/pagos/{{$p.ID}}/aprobar" class="inline"><input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Aprobar</button></form>{{end}}
+    {{if and (.S.Puede "compras") (or (eq $p.Estado "pendiente") (eq $p.Estado "aprobada"))}}
+      <form method="post" action="/compras/pagos/{{$p.ID}}/anular" class="inline" data-confirm="¿Anular la programación {{$p.Codigo}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>{{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+{{if $p.ComprobanteID}}<p>Pagada con el <a href="/comprobantes/{{$p.ComprobanteID}}">asiento del pago</a>. Si lo anula, la programación vuelve a quedar aprobada.</p>{{end}}
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $p.Fecha}}</dd></div>
+  <div><dt>Cuenta</dt><dd class="code">{{$p.CuentaCaja}} {{$p.AnexoCaja}}</dd></div>
+  <div><dt>Moneda</dt><dd>{{if eq $p.Moneda "US"}}Dólares{{else}}Soles{{end}}</dd></div>
+  {{if $p.Referencia}}<div><dt>Referencia</dt><dd>{{$p.Referencia}}</dd></div>{{end}}
+  {{if $p.AprobadaPor}}<div><dt>Aprobada por</dt><dd>{{$p.AprobadaPor}} el {{fechahora $p.Aprobada}}</dd></div>{{end}}
+  {{if $p.Observaciones}}<div class="wide"><dt>Observaciones</dt><dd>{{$p.Observaciones}}</dd></div>{{end}}
+</dl>
+<form method="post" action="/compras/pagos/{{$p.ID}}/pagar" id="pagar">
+<input type="hidden" name="csrf" value="{{.S.CSRF}}">
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Proveedor</th><th>Documento</th><th>Vence</th><th class="num">Importe</th><th class="num">Detracción</th><th>Constancia</th>
+    <th class="num">Retención</th><th class="num">Al proveedor</th></tr></thead>
+  <tbody>{{range $p.Lineas}}<tr>
+    <td>{{.Proveedor}} <small class="code muted">{{.Anexo}}</small></td>
+    <td class="code">{{.TipoDoc}} {{.NumDoc}}</td>
+    <td>{{fecha .FechaVen}}</td>
+    <td class="num">{{amt0 .Importe}}</td>
+    <td class="num">{{amt .Detraccion}}</td>
+    <td>{{if and .Detraccion (eq $p.Estado "aprobada")}}<input name="constancia" maxlength="20" class="w-cod" aria-label="Constancia de depósito">{{else}}<input type="hidden" name="constancia">{{.Constancia}}{{end}}</td>
+    <td class="num">{{amt .Retencion}}</td>
+    <td class="num">{{amt0 .Neto}}</td>
+  </tr>{{end}}</tbody>
+  <tfoot><tr class="title"><td colspan="3">Total</td><td class="num">{{amt0 $p.Total}}</td><td class="num">{{amt $p.Detraccion}}</td><td></td>
+    <td class="num">{{amt $p.Retencion}}</td><td class="num">{{amt0 $p.Neto}}</td></tr></tfoot>
+</table>
+</div>
+{{if and (.S.Puede "compras") (eq $p.Estado "aprobada")}}
+<div class="regbox no-print form-grid">
+  <h2 class="wide">Registrar el pago</h2>
+  <p class="wide muted">Genera el asiento en el subdiario de pagos: carga cada documento a su cuenta por pagar y abona la caja o el banco por lo
+    que recibe el proveedor{{if $p.Detraccion}}, la cuenta de las detracciones por los depósitos{{end}}{{if $p.Retencion}} y la cuenta de retenciones del IGV{{end}}.
+    {{if $p.Detraccion}}Las constancias de depósito pasan al registro de compras.{{end}}</p>
+  <label>Fecha del pago <input type="date" name="fecha" value="{{iso $p.Fecha}}" required></label>
+  <div class="actions wide"><button class="primary">Registrar pago</button></div>
+</div>
+{{end}}
+</form>
+{{if and (.S.Puede "compras_aprobar") (eq $p.Estado "pendiente")}}<p class="muted">Se paga una vez aprobada.</p>{{end}}
+<p><a href="/compras/pagos">← Programación de pagos</a></p>
+{{end}}

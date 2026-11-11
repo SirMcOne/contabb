@@ -397,6 +397,67 @@
     });
   }
 
+  // requisition form: line rows filled from the catalogue
+  var reqForm = document.getElementById("requerimiento");
+  if (reqForm) {
+    var lineasRQ = reqForm.querySelector("#lineas-rq tbody");
+    var filaRQ = lineasRQ.rows[lineasRQ.rows.length - 1].cloneNode(true);
+    filaRQ.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    var catRQ = {};
+    fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {
+      var dl = document.getElementById("dl-productos");
+      (list || []).forEach(function (p) {
+        catRQ[p.Codigo] = p;
+        var o = document.createElement("option");
+        o.value = p.Codigo;
+        o.textContent = p.Descripcion;
+        dl.appendChild(o);
+      });
+    });
+    reqForm.addEventListener("change", function (e) {
+      if (e.target.name !== "l_producto") return;
+      var p = catRQ[e.target.value.trim().toUpperCase()], tr = e.target.closest("tr");
+      if (!p) return;
+      tr.querySelector("[name=l_descripcion]").value = p.Descripcion;
+      tr.querySelector("[name=l_unidad]").value = p.Unidad;
+      if (!tr.querySelector("[name=l_cantidad]").value) tr.querySelector("[name=l_cantidad]").value = "1";
+    });
+    lineasRQ.addEventListener("click", function (e) {
+      if (e.target.classList.contains("quitar") && lineasRQ.rows.length > 1) e.target.closest("tr").remove();
+    });
+    document.getElementById("agregar-linea").addEventListener("click", function () {
+      var tr = filaRQ.cloneNode(true);
+      lineasRQ.appendChild(tr);
+      tr.querySelector("[name=l_producto]").focus();
+    });
+  }
+
+  // payment scheduling: editing a document's amounts selects it, and the
+  // selected documents are totalled
+  var pagoForm = document.getElementById("programar-pagos");
+  if (pagoForm) {
+    var cents = function (v) { var n = parseFloat(String(v || "").replace(/,/g, "")); return isNaN(n) ? 0 : Math.round(n * 100); };
+    var totalPagos = function () {
+      var t = 0, neto = 0, n = 0;
+      pagoForm.querySelectorAll("tr[data-doc]").forEach(function (tr) {
+        var neto1 = cents(tr.querySelector(".importe").value) - cents(tr.querySelector(".detraccion").value) - cents(tr.querySelector(".retencion").value);
+        tr.querySelector(".neto").textContent = (neto1 / 100).toFixed(2);
+        if (!tr.querySelector("[name=doc]").checked) return;
+        n++;
+        t += cents(tr.querySelector(".importe").value);
+        neto += neto1;
+      });
+      document.getElementById("pagos-total").textContent = n ? n + (n === 1 ? " documento · " : " documentos · ") + (t / 100).toFixed(2) + " · al proveedor " + (neto / 100).toFixed(2) : "";
+    };
+    pagoForm.addEventListener("input", function (e) {
+      var tr = e.target.closest("tr[data-doc]");
+      if (tr && e.target.name !== "doc") tr.querySelector("[name=doc]").checked = true;
+      totalPagos();
+    });
+    pagoForm.addEventListener("change", totalPagos);
+    totalPagos();
+  }
+
   var form = document.getElementById("voucher");
   if (!form) return;
 

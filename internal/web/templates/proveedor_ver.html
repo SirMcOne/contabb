@@ -1,0 +1,60 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$S := .S}}
+<h1>{{$p.Nombre}} <small class="code muted">{{$p.Doc}}</small></h1>
+<dl class="facts">
+  <div><dt>Órdenes de compra</dt><dd>{{$p.Ordenes}}</dd></div>
+  {{if $p.CompradoMN}}<div><dt>Comprado en soles</dt><dd>{{amt0 $p.CompradoMN}}</dd></div>{{end}}
+  {{if $p.CompradoUS}}<div><dt>Comprado en dólares</dt><dd>{{amt0 $p.CompradoUS}}</dd></div>{{end}}
+  <div><dt>Entregas a tiempo</dt><dd>{{if ge $p.PctATiempo 0}}{{$p.PctATiempo}}% de {{$p.Entregas}}{{else}}sin entregas con fecha comprometida{{end}}</dd></div>
+  {{if $p.Evaluaciones}}<div class="wide"><dt>Evaluación promedio ({{$p.Evaluaciones}})</dt>
+    <dd><strong>{{printf "%.1f" $p.Puntaje}}</strong> · calidad {{printf "%.1f" $p.Calidad}} · plazo {{printf "%.1f" $p.Plazo}} · precio {{printf "%.1f" $p.Precio}} · servicio {{printf "%.1f" $p.Servicio}}</dd></div>{{end}}
+</dl>
+
+{{if $d.Docs}}
+<h2>Por pagar</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Documento</th><th>Vence</th><th>Mon.</th><th class="num">Saldo</th><th class="num">Programado</th></tr></thead>
+  <tbody>{{range $d.Docs}}<tr><td class="code">{{.TipoDoc}} {{.NumDoc}}</td><td class="{{if gt .Dias 0}}vencido{{end}}">{{fecha .FechaVen}}</td><td>{{.Moneda}}</td>
+    <td class="num">{{amt0 .Saldo}}</td><td class="num">{{amt .Programado}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
+
+<h2>Evaluaciones</h2>
+{{if .S.Puede "compras"}}
+<form method="post" action="/compras/proveedores/{{$p.Doc}}/evaluar" class="form-grid regbox no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Hoy}}" required></label>
+  <label>Orden evaluada <select name="orden_id"><option value="0">General</option>{{range $d.Ordenes}}{{if ne .Estado "anulada"}}<option value="{{.ID}}">{{.Codigo}} · {{fecha .Fecha}}</option>{{end}}{{end}}</select></label>
+  {{range $x := (list "calidad:Calidad" "plazo:Cumplimiento de plazo" "precio:Precio" "servicio:Servicio y atención")}}{{$o := split $x}}
+  <label>{{index $o 1}} <select name="{{index $o 0}}" required><option value="">—</option>
+    {{range $n := (list "5:5 · excelente" "4:4 · bueno" "3:3 · regular" "2:2 · deficiente" "1:1 · malo")}}{{$v := split $n}}<option value="{{index $v 0}}">{{index $v 1}}</option>{{end}}</select></label>{{end}}
+  <label class="wide">Comentario <input name="comentario" maxlength="500"></label>
+  <div class="actions wide"><button class="primary">Registrar evaluación</button></div>
+</form>
+{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Orden</th><th class="num">Calidad</th><th class="num">Plazo</th><th class="num">Precio</th><th class="num">Servicio</th>
+    <th>Comentario</th><th>Por</th><th></th></tr></thead>
+  <tbody>{{range $d.Evaluaciones}}<tr>
+    <td>{{fecha .Fecha}}</td><td>{{if .OrdenID}}<a class="code" href="/compras/ordenes/{{.OrdenID}}">{{.OrdenCodigo}}</a>{{end}}</td>
+    <td class="num">{{.Calidad}}</td><td class="num">{{.Plazo}}</td><td class="num">{{.Precio}}</td><td class="num">{{.Servicio}}</td>
+    <td>{{.Comentario}}</td><td>{{.Usuario}}</td>
+    <td>{{if $S.Puede "compras"}}<form method="post" action="/compras/evaluaciones/{{.ID}}/eliminar" class="inline" data-confirm="¿Eliminar la evaluación?">
+      <input type="hidden" name="csrf" value="{{$S.CSRF}}"><input type="hidden" name="doc" value="{{$p.Doc}}"><button class="link">Eliminar</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="9" class="empty">Sin evaluaciones.</td></tr>{{end}}</tbody>
+</table>
+</div>
+
+<h2>Órdenes de compra</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Orden</th><th>Entrega</th><th class="num">Total</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Ordenes}}<tr {{if eq .Estado "anulada"}}class="void"{{end}}><td>{{fecha .Fecha}}</td><td class="code"><a href="/compras/ordenes/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{fecha .FechaEntrega}}</td><td class="num">{{.Moneda}} {{amt0 .Total}}</td><td><span class="estado estado-oc-{{.Estado}}">{{.EstadoTexto}}</span></td></tr>{{end}}</tbody>
+</table>
+</div>
+<p><a href="/compras/proveedores">← Proveedores</a></p>
+{{end}}

@@ -1,11 +1,23 @@
-# Catálogo, listas de precios y órdenes de compra
+# Catálogo, compras y proveedores
 
-Un solo catálogo de productos y servicios para vender y comprar, listas de precios para las órdenes de venta, y órdenes de compra que se envían al proveedor y luego se registran como compra.
+Un solo catálogo de productos y servicios para vender y comprar, listas de precios para las órdenes de venta, y el ciclo de compras completo:
+
+1. un área pide lo que necesita (**requerimiento**) y se aprueba;
+2. se registran las **cotizaciones** de los proveedores y se comparan en el **cuadro comparativo**;
+3. la cotización elegida se convierte en **orden de compra**, que se aprueba si supera el monto configurado;
+4. se registra la **recepción** de los bienes o la **conformidad** del servicio;
+5. con la factura del proveedor se **registra la compra**, cruzando lo pedido, lo recibido y lo facturado;
+6. la factura queda en **cuentas por pagar**, se **programa** su pago, se aprueba y se **paga**, con su detracción o retención;
+7. se **evalúa** al proveedor.
+
+Cada paso es opcional: se puede hacer una orden de compra sin requerimiento, o registrar la factura sin recepción.
 
 ## Permisos
 
 - **facturacion**: registrar y modificar productos, categorías y listas de precios.
-- **compras**: registrar órdenes de compra, enviarlas, registrarlas como compra y configurar compras.
+- **requerimientos**: registrar y corregir requerimientos de compra.
+- **compras**: cotizaciones, órdenes de compra, recepciones, registrar las compras, programar y pagar, evaluar proveedores y configurar compras.
+- **compras_aprobar** (aprobar compras): aprobar o rechazar requerimientos, y aprobar órdenes de compra y programaciones de pago.
 
 Sin estos permisos se puede consultar todo, pero no modificarlo.
 
@@ -70,7 +82,10 @@ En **Compras → Configuración**:
 
 - el **subdiario** del registro de compras, para que el documento entre al libro y al PLE;
 - las cuentas **por pagar** en soles y en dólares (42), la del **IGV** (40) y la **cuenta de compras por defecto**;
-- la **condición de pago** que proponen las órdenes nuevas.
+- la **condición de pago** que proponen las órdenes nuevas;
+- el **monto desde el cual las órdenes requieren aprobación**, en soles (las órdenes en dólares se convierten al tipo de cambio de su fecha). Vacío: ninguna requiere aprobación;
+- si la factura se registra **solo cuando la orden está recibida por completo**;
+- para los pagos: el **subdiario de pagos**, la cuenta que paga las detracciones (vacía: la misma del pago), si la empresa es **agente de retención** del IGV y la cuenta de las retenciones (401141).
 
 ### Registrar una orden
 
@@ -91,7 +106,10 @@ Con **Imprimir o PDF** se obtiene la orden para firmar o enviar. Con **Enviar po
 Al recibir la factura del proveedor, en la orden vaya a **Registrar la compra** e indique:
 - el tipo de comprobante y su serie y número (F001-123);
 - la fecha de emisión y el vencimiento;
-- opcionalmente la fecha contable y, en dólares, el tipo de cambio.
+- opcionalmente la fecha contable y, en dólares, el tipo de cambio;
+- opcionalmente el **total de la factura**: si no coincide con el de la orden, no se registra (corrija la orden o pida una nota de crédito).
+
+Si la configuración lo exige, la orden debe estar **recibida por completo** antes de registrar la factura. Así se cruzan las tres partes: lo pedido (la orden), lo recibido (las recepciones) y lo facturado.
 
 contabb genera el asiento en el subdiario de compras:
 
@@ -109,6 +127,67 @@ No se puede registrar dos veces la misma factura de un proveedor. Si anula el as
 
 | Estado | Significado |
 | --- | --- |
-| por registrar | Emitida; se puede modificar, enviar, anular o registrar |
+| por aprobar | Su total alcanza el monto que requiere aprobación; se puede modificar o anular, pero no enviar, recibir ni registrar |
+| por registrar | Aprobada o sin necesidad de aprobación; se puede modificar, enviar, recibir, anular o registrar |
 | registrada | Su compra ya tiene asiento |
 | anulada | Ya no se registrará |
+
+Modificar una orden aprobada le quita la aprobación. Una orden con recepciones no se modifica ni se anula: anule antes sus recepciones.
+
+## Requerimientos
+
+En **Compras → Requerimientos y cotizaciones → Nuevo requerimiento** indique la fecha, quién lo solicita, el centro de costo, el motivo, para cuándo se requiere y las líneas: un producto del catálogo o solo la descripción, con su cantidad. Cada requerimiento toma el número siguiente: RQ-000001…
+
+Queda **pendiente** hasta que un usuario con permiso para aprobar compras lo **apruebe** o lo **rechace** con una nota. Un requerimiento rechazado se corrige y vuelve a quedar pendiente. Cuando se genera su orden de compra, pasa a **atendido**.
+
+## Cotizaciones y cuadro comparativo
+
+En un requerimiento aprobado, **Registrar cotización** pide el proveedor, la fecha, su número de cotización, la moneda, la condición de pago, el plazo de entrega en días, la validez y el valor sin IGV de cada línea. Deje en blanco las líneas que el proveedor no cotiza.
+
+El **cuadro comparativo** muestra las cotizaciones lado a lado:
+- en cada línea se resalta el **menor precio**;
+- en verde, la cotización que cotiza todo con el **menor total**;
+- debajo, el plazo de entrega, la condición de pago y la validez.
+
+Si las cotizaciones están en monedas distintas, no se resaltan: compárelas al tipo de cambio del día.
+
+Con **Elegir** se genera la orden de compra con las líneas cotizadas a sus precios, el centro de costo del requerimiento y la entrega según el plazo. Revise la orden antes de enviarla. No se elige una cotización vencida.
+
+## Recepción y conformidad
+
+En la orden, **Recepción o conformidad** registra lo que llegó: la fecha, la guía de remisión del proveedor y la cantidad recibida de cada línea (para un servicio, su conformidad). Se puede recibir en varias partes, pero nunca más de lo pedido. Cada recepción toma un número: RC-000001…
+
+La orden muestra cuánto se recibió de cada línea. Una recepción errada se anula.
+
+## Cuentas por pagar
+
+**Compras → Cuentas por pagar** muestra los documentos de proveedores con saldo a una fecha, tomados de los asientos: la factura abona la cuenta 42 o 43 con su documento y los pagos la cargan con el mismo documento. Para cada documento: el importe, el saldo, los días vencidos o por vencer y lo ya programado para pagar. Arriba, la **antigüedad de saldos** por moneda: por vencer, de 1 a 30, de 31 a 60, de 61 a 90 y más de 90 días.
+
+Incluye las facturas registradas desde una orden y las registradas directamente en un comprobante, siempre que la línea de la cuenta por pagar lleve el documento.
+
+## Programación de pagos
+
+En **Compras → Programación de pagos → Programar pagos** elija la moneda, la fecha del pago, la cuenta de caja o bancos (10) y su anexo si lo pide, la referencia (transferencia o cheque) y marque los documentos a pagar. Para cada uno puede cambiar:
+
+- el **importe a pagar**: un pago parcial deja el resto por pagar;
+- la **detracción**: para facturas desde S/ 700 se propone a la mayor tasa de la tabla 54 de los productos de su orden de compra, redondeada a soles enteros;
+- la **retención**: si la empresa es agente de retención, se propone el 3 % para las facturas desde S/ 700 que no tienen detracción.
+
+Revise siempre lo propuesto: por ejemplo, no se retiene a un proveedor que es buen contribuyente o agente de retención. La detracción solo se programa en soles. Cada programación toma un número: PP-000001…
+
+La programación queda **pendiente** hasta que la apruebe un usuario con permiso para aprobar compras. Ya **aprobada**, **Registrar pago** pide la fecha del pago y la constancia de depósito de cada detracción, y genera el asiento en el subdiario de pagos:
+
+| Línea | Cuenta |
+| --- | --- |
+| Cada documento (debe) | Su cuenta por pagar, con el proveedor y el documento |
+| Lo que recibe el proveedor (haber) | La cuenta de caja o bancos |
+| Cada detracción (haber) | La cuenta que paga las detracciones, con la constancia en la glosa |
+| Las retenciones (haber) | La cuenta de retenciones del IGV |
+
+La constancia de la detracción pasa al **registro de compras** del documento. Si anula el asiento del pago, la programación vuelve a quedar aprobada. El comprobante de retención electrónico se emite aparte.
+
+## Proveedores
+
+**Compras → Proveedores** resume a los proveedores de las órdenes de compra: cuántas órdenes, cuánto se les compró en soles y en dólares, el porcentaje de **entregas a tiempo** (órdenes recibidas por completo hasta su fecha de entrega) y su **evaluación** promedio.
+
+En la ficha de un proveedor se ven sus documentos por pagar, sus órdenes y sus evaluaciones, y se registra una evaluación nueva, general o de una orden, calificando del 1 (malo) al 5 (excelente) la **calidad**, el **cumplimiento de plazo**, el **precio** y el **servicio**.

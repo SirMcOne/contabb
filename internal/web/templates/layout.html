@@ -52,10 +52,14 @@
     <a href="/productos" {{if eq $a "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
     {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq $a "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>
-  <details class="grupo" data-grupo="compras" {{if or (eq $a "compras-ordenes") (eq $a "compras-config")}}open{{end}}>
+  <details class="grupo" data-grupo="compras" {{if or (eq $a "compras-ordenes") (eq $a "compras-config") (eq $a "compras-req") (eq $a "compras-cxp") (eq $a "compras-pagos") (eq $a "compras-prov")}}open{{end}}>
     <summary>Compras</summary>
+    <a href="/compras/requerimientos" {{if eq $a "compras-req"}}aria-current="page"{{end}}>Requerimientos y cotizaciones</a>
     <a href="/compras/ordenes" {{if eq $a "compras-ordenes"}}aria-current="page"{{end}}>Órdenes de compra</a>
     {{if .S.Puede "compras"}}<a href="/compras/ordenes/nueva">Nueva orden de compra</a>{{end}}
+    <a href="/compras/por-pagar" {{if eq $a "compras-cxp"}}aria-current="page"{{end}}>Cuentas por pagar</a>
+    <a href="/compras/pagos" {{if eq $a "compras-pagos"}}aria-current="page"{{end}}>Programación de pagos</a>
+    <a href="/compras/proveedores" {{if eq $a "compras-prov"}}aria-current="page"{{end}}>Proveedores</a>
     <a href="/productos">Productos y servicios</a>
     <a href="/compras/config" {{if eq $a "compras-config"}}aria-current="page"{{end}}>Configuración</a>
   </details>

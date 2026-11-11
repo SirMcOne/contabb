@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$q := $d.Q}}
+<h1>{{if $c.ID}}Modificar cotización{{else}}Nueva cotización{{end}} · requerimiento {{$q.Codigo}}</h1>
+<form method="post" action="/compras/cotizaciones" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$c.ID}}">
+  <input type="hidden" name="requerimiento_id" value="{{$q.ID}}">
+  <fieldset class="wide">
+    <legend>Proveedor</legend>
+    <div class="form-grid">
+      <label>Documento
+        <select name="proveedor_tipo_doc">
+          {{range $x := (list "6:RUC" "1:DNI" "4:Carné de extranjería" "7:Pasaporte" "0:No domiciliado")}}{{$p := split $x}}<option value="{{index $p 0}}" {{if eq (index $p 0) $c.ProveedorTipoDoc}}selected{{end}}>{{index $p 1}}</option>{{end}}
+        </select>
+      </label>
+      <label>Número <input name="proveedor_doc" value="{{$c.ProveedorDoc}}" maxlength="15"{{if .Consulta}} data-consulta="proveedor_nombre"{{end}}></label>
+      <label class="wide">Nombre o razón social <input name="proveedor_nombre" value="{{$c.ProveedorNombre}}" maxlength="100" required></label>
+      <label class="wide">Correo <input type="email" name="proveedor_email" value="{{$c.ProveedorEmail}}" maxlength="250"></label>
+    </div>
+  </fieldset>
+  <label>Fecha <input type="date" name="fecha" value="{{iso $c.Fecha}}" required></label>
+  <label>N.º de cotización del proveedor <input name="referencia" value="{{$c.Referencia}}" maxlength="30"></label>
+  <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD")}}<option {{if eq $m $c.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Condición de pago <input name="condicion_pago" value="{{$c.CondicionPago}}" maxlength="100"></label>
+  <label>Plazo de entrega (días) <input name="plazo_entrega" value="{{if $c.PlazoEntrega}}{{$c.PlazoEntrega}}{{end}}" inputmode="numeric"></label>
+  <label>Válida hasta <input type="date" name="validez" value="{{iso $c.Validez}}"></label>
+
+  <div class="wide table-wrap">
+  <table class="grid items">
+    <thead><tr><th>Descripción</th><th class="num">Cant.</th><th>Unid.</th><th class="num">Valor unit. sin IGV</th><th>IGV</th></tr></thead>
+    <tbody>
+    {{range $i, $l := $q.Lineas}}{{$p := index $c.Precios $i}}<tr>
+      <td>{{$l.Descripcion}}</td><td class="num">{{$l.Cantidad}}</td><td>{{$l.Unidad}}</td>
+      <td><input name="p_valor" value="{{$p.ValorUnitario}}" inputmode="decimal" class="num w-num" aria-label="Valor unitario de {{$l.Descripcion}}"></td>
+      <td><select name="p_tipo_igv" aria-label="IGV"><option value="1" {{if eq $p.TipoIGV 1}}selected{{end}}>Gravado</option>
+        <option value="8" {{if eq $p.TipoIGV 8}}selected{{end}}>Exonerado</option><option value="9" {{if eq $p.TipoIGV 9}}selected{{end}}>Inafecto</option></select></td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="wide muted">Deje en blanco el valor de las líneas que el proveedor no cotiza.</p>
+  <label class="wide">Observaciones <input name="observaciones" value="{{$c.Observaciones}}" maxlength="500"></label>
+  <div class="actions wide">
+    <button class="primary">Guardar</button>
+    <a href="/compras/requerimientos/{{$q.ID}}">Cancelar</a>
+  </div>
+</form>
+{{end}}

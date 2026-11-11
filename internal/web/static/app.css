@@ -202,6 +202,14 @@ legend { color: var(--muted); font-size: .88rem; padding: 0 .3rem; }
 .estado-oc-registrada { color: var(--ok, #1a7f37); }
 .estado-oc-anulada { color: var(--danger); }
 .estado-oc-emitida { color: var(--muted, #6b7280); }
+.estado-oc-por_aprobar, .estado-rq-pendiente, .estado-pp-pendiente { color: var(--warn, #9a6700); }
+.estado-rq-aprobado, .estado-pp-aprobada { color: var(--accent, #0969da); }
+.estado-rq-atendido, .estado-pp-pagada { color: var(--ok, #1a7f37); }
+.estado-rq-rechazado, .estado-rq-anulado, .estado-pp-anulada { color: var(--danger); }
+.comparativo td.menor { background: color-mix(in srgb, var(--ok, #1a7f37) 12%, transparent); font-weight: 600; }
+.comparativo .mejor { box-shadow: inset 0 3px 0 var(--ok, #1a7f37); }
+td.vencido { color: var(--danger); font-weight: 600; }
+small.ok { color: var(--ok, #1a7f37); }
 .items input, .items select { min-width: 0; }
 .items .w-cod { width: 6.5rem; } .items .w-desc { width: 16rem; } .items .w-uni { width: 3.5rem; } .items .w-num { width: 6rem; }
 .items select[name=item_tipo_igv] { width: 9rem; }
