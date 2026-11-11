@@ -432,6 +432,36 @@
     });
   }
 
+  // datalists marked data-catalogo offer the stocked goods of the catalogue
+  var dlCatalogo = document.querySelector("datalist[data-catalogo]");
+  if (dlCatalogo) {
+    fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {
+      (list || []).forEach(function (p) {
+        if (!p.Inventariable) return;
+        var o = document.createElement("option");
+        o.value = p.Codigo;
+        o.textContent = p.Descripcion;
+        dlCatalogo.appendChild(o);
+      });
+    });
+  }
+
+  // inventory movement form: add and remove lines
+  var movForm = document.getElementById("movimiento");
+  if (movForm) {
+    var lineasMov = movForm.querySelector("#lineas-mov tbody");
+    var filaMov = lineasMov.rows[lineasMov.rows.length - 1].cloneNode(true);
+    filaMov.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    lineasMov.addEventListener("click", function (e) {
+      if (e.target.classList.contains("quitar") && lineasMov.rows.length > 1) e.target.closest("tr").remove();
+    });
+    document.getElementById("agregar-linea").addEventListener("click", function () {
+      var tr = filaMov.cloneNode(true);
+      lineasMov.appendChild(tr);
+      tr.querySelector("[name=l_producto]").focus();
+    });
+  }
+
   // payment scheduling: editing a document's amounts selects it, and the
   // selected documents are totalled
   var pagoForm = document.getElementById("programar-pagos");

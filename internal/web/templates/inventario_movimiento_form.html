@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$d := .Data}}{{$m := $d.M}}
+<h1>{{if eq $m.Tipo "E"}}Entrada{{else if eq $m.Tipo "S"}}Salida{{else}}Transferencia{{end}} de inventario</h1>
+{{if not $d.Activo}}<p class="flash">La empresa no lleva inventarios: actívelos en la <a href="/compras/config">configuración de compras</a>.</p>{{end}}
+<form method="post" action="/inventario/movimientos" id="movimiento" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="tipo" value="{{$m.Tipo}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $m.Fecha}}" required></label>
+  {{if eq $m.Tipo "T"}}<input type="hidden" name="operacion" value="11">
+  {{else}}<label>Operación (tabla 12) <select name="operacion" required><option value="">—</option>{{range $d.Operaciones}}<option value="{{.Codigo}}" {{if eq .Codigo $m.Operacion}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
+  <label>{{if eq $m.Tipo "T"}}Almacén de origen{{else}}Almacén{{end}} <select name="almacen" required><option value="">—</option>{{range $d.Almacenes}}<option value="{{.Codigo}}" {{if eq .Codigo $m.Almacen}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  {{if eq $m.Tipo "T"}}<label>Almacén de destino <select name="destino" required><option value="">—</option>{{range $d.Almacenes}}<option value="{{.Codigo}}" {{if eq .Codigo $m.Destino}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
+  <label>Tipo de documento (tabla 10) <input name="doc_tipo" value="{{$m.DocTipo}}" maxlength="2" class="w-uni" placeholder="00"></label>
+  <label>Serie y número <span class="inline"><input name="doc_serie" value="{{$m.DocSerie}}" maxlength="20" class="w-uni" aria-label="Serie">-<input name="doc_numero" value="{{$m.DocNumero}}" maxlength="20" class="w-cod" aria-label="Número"></span></label>
+  <label class="wide">Glosa <input name="glosa" value="{{$m.Glosa}}" maxlength="200"></label>
+
+  <div class="wide table-wrap">
+  <table class="grid items" id="lineas-mov">
+    <thead><tr><th>Producto</th><th>Lote</th><th>Vence</th><th class="num">Cantidad</th>{{if eq $m.Tipo "E"}}<th class="num">Costo unit. S/ sin IGV</th>{{end}}<th></th></tr></thead>
+    <tbody>
+    {{range $m.Lineas}}<tr>
+      <td><input name="l_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"></td>
+      <td><input name="l_lote" value="{{.Lote}}" maxlength="30" class="w-cod" aria-label="Lote"></td>
+      <td><input type="date" name="l_vencimiento" value="{{iso .Vencimiento}}" aria-label="Vencimiento"></td>
+      <td><input name="l_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
+      {{if eq $m.Tipo "E"}}<td><input name="l_costo" value="{{.CostoUnitario}}" inputmode="decimal" class="num w-num" aria-label="Costo unitario"></td>{{end}}
+      <td><button type="button" class="link quitar" aria-label="Quitar línea">✕</button></td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <datalist id="dl-productos" data-catalogo></datalist>
+  <div class="wide actions-inline"><button type="button" id="agregar-linea">Agregar línea</button>
+    <small class="muted">{{if eq $m.Tipo "E"}}El saldo inicial y las compras llevan su costo; las demás entradas pueden quedar al costo vigente.{{else}}Las salidas se valorizan al costo del kardex. Una salida sin lote toma los lotes que vencen primero.{{end}}</small></div>
+  <div class="actions wide">
+    <button class="primary">Registrar</button>
+    <a href="/inventario/movimientos">Cancelar</a>
+  </div>
+</form>
+{{end}}

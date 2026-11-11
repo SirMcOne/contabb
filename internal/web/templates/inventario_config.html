@@ -1,0 +1,23 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cfg}}
+<h1>Configuración de inventarios</h1>
+{{if not $d.Activo}}<p class="flash">La empresa no lleva inventarios. Actívelos en la <a href="/compras/config">configuración de compras</a>.</p>{{end}}
+<form method="post" action="/inventario/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Método de valuación <select name="metodo">
+    <option value="promedio" {{if eq $c.Metodo "promedio"}}selected{{end}}>Promedio ponderado</option>
+    <option value="peps" {{if eq $c.Metodo "peps"}}selected{{end}}>PEPS (primeras entradas, primeras salidas)</option></select></label>
+  <label>Inicio de los inventarios <input type="date" name="desde" value="{{iso $c.Desde}}"></label>
+  <label>Almacén de compras y ventas <select name="almacen"><option value="">—</option>{{range $d.Almacenes}}<option value="{{.Codigo}}" {{if eq .Codigo $c.Almacen}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <p class="wide muted">Los comprobantes, guías y recepciones anteriores al inicio no mueven el stock: registre ese día el saldo inicial
+    (operación 16) de cada bien. Las recepciones pueden elegir otro almacén; las ventas salen de este.</p>
+  <fieldset class="wide"><legend>Asiento del costeo mensual</legend><div class="form-grid">
+    <label>Subdiario <select name="subdiario"><option value="">—</option>{{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Cuenta de faltantes de inventario <input name="cta_faltantes" value="{{$c.CtaFaltantes}}" inputmode="numeric" placeholder="659…"></label>
+    <label>Cuenta de sobrantes de inventario <input name="cta_sobrantes" value="{{$c.CtaSobrantes}}" inputmode="numeric" placeholder="759…"></label>
+    <label>Cuenta de otras salidas <input name="cta_otras_salidas" value="{{$c.CtaOtrasSalidas}}" inputmode="numeric" placeholder="mermas, retiros, donaciones…"></label>
+    <p class="wide muted">El costo de ventas usa la cuenta de costo (69) y la de existencias (20) de la categoría de cada producto.</p>
+  </div></fieldset>
+  {{if .S.Puede "inventario"}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
+</form>
+{{end}}

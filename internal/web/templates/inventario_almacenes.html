@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}{{$S := .S}}
+<h1>Almacenes</h1>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Dirección</th><th>Establecimiento SUNAT</th><th>Activo</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr>
+    {{if $S.Puede "inventario"}}<td colspan="6">
+      <form method="post" action="/inventario/almacenes" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$S.CSRF}}"><input type="hidden" name="codigo" value="{{.Codigo}}">
+        <span class="code">{{.Codigo}}</span>
+        <input name="descripcion" value="{{.Descripcion}}" maxlength="100" aria-label="Descripción" required>
+        <input name="direccion" value="{{.Direccion}}" maxlength="200" aria-label="Dirección" placeholder="Dirección">
+        <input name="establecimiento" value="{{.Establecimiento}}" maxlength="4" class="w-uni" aria-label="Código de establecimiento">
+        <label class="check"><input type="checkbox" name="activo" {{if .Activo}}checked{{end}}> Activo</label>
+        <button>Guardar</button>
+      </form></td>
+    {{else}}<td class="code">{{.Codigo}}</td><td>{{.Descripcion}}</td><td>{{.Direccion}}</td><td>{{.Establecimiento}}</td><td>{{if .Activo}}sí{{else}}no{{end}}</td><td></td>{{end}}
+  </tr>{{else}}<tr><td colspan="6" class="empty">No hay almacenes.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "inventario"}}
+<h2>Nuevo almacén</h2>
+<form method="post" action="/inventario/almacenes" class="form-grid regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="activo" value="on">
+  <label>Código <input name="codigo" maxlength="10" required></label>
+  <label>Descripción <input name="descripcion" maxlength="100" required></label>
+  <label class="wide">Dirección <input name="direccion" maxlength="200"></label>
+  <label>Código de establecimiento SUNAT <input name="establecimiento" value="0000" maxlength="4"></label>
+  <div class="actions wide"><button class="primary">Agregar</button></div>
+</form>
+<p class="muted">El código de establecimiento (0000 para el domicilio fiscal) va en los libros electrónicos de inventarios.</p>
+{{end}}
+{{end}}

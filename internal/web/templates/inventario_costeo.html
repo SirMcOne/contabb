@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<h1>Costeo de {{if .S.Mes}}{{mes .S.Mes}} {{.S.Anio}}{{else}}inventarios{{end}}</h1>
+{{if not .S.Mes}}<p class="flash">Elija un mes en el periodo de arriba para calcular su costeo.</p>{{else}}
+<p class="muted">El asiento del mes con el costo que el kardex dio a las salidas: costo de ventas (69 contra 20), devoluciones de clientes,
+  faltantes y sobrantes de las tomas de inventario y otras salidas. Las compras ya llevan su asiento con el destino de la cuenta 60 (20 contra 61).
+  Se puede volver a contabilizar: el asiento del mes se actualiza.</p>
+{{if $c.ComprobanteID}}<p>Contabilizado el {{fechahora $c.Calculado}}: <a href="/comprobantes/{{$c.ComprobanteID}}">ver el asiento</a>.</p>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Concepto</th><th>Debe</th><th>Haber</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{range $c.Lineas}}<tr><td>{{.Concepto}}</td><td class="code">{{.CuentaDebe}}</td><td class="code">{{.CuentaHaber}}</td><td class="num">{{amt0 .Importe}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">El mes no tiene salidas ni ajustes que costear.</td></tr>{{end}}</tbody>
+  <tfoot><tr class="title"><td colspan="3">Total</td><td class="num">{{amt0 $c.Total}}</td></tr></tfoot>
+</table>
+</div>
+{{if $c.Faltan}}<div class="flash"><p>Para contabilizar falta:</p><ul>{{range $c.Faltan}}<li>{{.}}</li>{{end}}</ul>
+  <p>Las cuentas de existencias y de costo de ventas se indican en las <a href="/productos/categorias">categorías</a>; las demás, en la <a href="/inventario/config">configuración</a>.</p></div>{{end}}
+{{if and (.S.Puede "inventario") $c.Total (not $c.Faltan)}}
+<form method="post" action="/inventario/costeo" class="no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <button class="primary">{{if $c.ComprobanteID}}Actualizar el asiento{{else}}Contabilizar{{end}}</button>
+</form>
+{{end}}
+{{end}}
+{{end}}

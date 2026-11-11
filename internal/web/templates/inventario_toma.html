@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$t := .Data.T}}{{$abierta := and (.S.Puede "inventario") (eq $t.Estado "abierta")}}
+<div class="titlebar">
+  <h1>Toma de inventario {{$t.Codigo}} <span class="estado estado-ti-{{$t.Estado}}">{{$t.Estado}}</span></h1>
+  <div class="actions-inline no-print">
+    {{if and (.S.Puede "inventario") (ne $t.Estado "anulada")}}
+      <form method="post" action="/inventario/tomas/{{$t.ID}}/anular" class="inline" data-confirm="¿Anular la toma {{$t.Codigo}}{{if eq $t.Estado "cerrada"}} y sus ajustes{{end}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>{{end}}
+    <button data-print>Imprimir hoja de conteo</button>
+  </div>
+</div>
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $t.Fecha}}</dd></div>
+  <div><dt>Almacén</dt><dd>{{$t.Almacen}}</dd></div>
+  {{if $t.Observaciones}}<div class="wide"><dt>Observaciones</dt><dd>{{$t.Observaciones}}</dd></div>{{end}}
+  {{range $t.Movimientos}}<div><dt>Ajuste</dt><dd><a href="/inventario/movimientos/{{.ID}}">{{.Codigo}}</a> {{if eq .Tipo "E"}}sobrantes{{else}}faltantes{{end}}</dd></div>{{end}}
+</dl>
+<form method="post" action="/inventario/tomas/{{$t.ID}}/conteo">
+<input type="hidden" name="csrf" value="{{.S.CSRF}}">
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Producto</th><th>Descripción</th><th>Unid.</th><th>Lote</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
+  <tbody>{{range $t.Lineas}}<tr>
+    <td class="code">{{.Producto}}</td><td>{{.Descripcion}}</td><td>{{.Unidad}}</td><td>{{.Lote}}</td>
+    <td class="num">{{cant .Sistema}}</td>
+    <td class="num">{{if $abierta}}<input type="hidden" name="c_producto" value="{{.Producto}}"><input type="hidden" name="c_lote" value="{{.Lote}}">
+      <input name="c_contado" value="{{with .Contado}}{{cant (deref64 .)}}{{end}}" inputmode="decimal" class="num w-num" aria-label="Contado de {{.Descripcion}}">
+      {{else}}{{with .Contado}}{{cant (deref64 .)}}{{end}}{{end}}</td>
+    <td class="num {{if lt .Diferencia 0.0}}vencido{{end}}">{{if .Contado}}{{cant .Diferencia}}{{end}}</td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+{{if $abierta}}
+<div class="form-grid regbox no-print">
+  <p class="wide muted">¿Encontró un producto o lote que no está en la lista? Agréguelo:</p>
+  <label>Producto <input name="nuevo_producto" list="dl-productos" class="w-cod"></label>
+  <label>Lote <input name="nuevo_lote" maxlength="30"></label>
+  <label>Contado <input name="nuevo_contado" inputmode="decimal" class="num"></label>
+  <datalist id="dl-productos" data-catalogo></datalist>
+  <div class="actions wide">
+    <button>Guardar conteo</button>
+    <button class="primary" name="cerrar" value="1" data-confirm-click="¿Cerrar la toma y registrar las diferencias como ajustes?">Guardar y cerrar la toma</button>
+  </div>
+  <p class="wide muted">Deje en blanco lo que no contó: no se ajusta.</p>
+</div>
+{{end}}
+</form>
+<p><a href="/inventario/tomas">← Tomas de inventario</a></p>
+{{end}}

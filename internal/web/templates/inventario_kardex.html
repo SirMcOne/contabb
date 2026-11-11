@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Kardex{{with $d.K}} · {{.Codigo}} {{.Descripcion}}{{end}}</h1>
+<form class="filters" method="get">
+  <input name="producto" value="{{$d.Producto}}" list="dl-productos" placeholder="Código del producto" aria-label="Producto" required>
+  <label>Del <input type="date" name="desde" value="{{iso $d.Desde}}"></label>
+  <label>al <input type="date" name="hasta" value="{{iso $d.Hasta}}"></label>
+  <button>Ver</button>
+</form>
+<datalist id="dl-productos" data-catalogo></datalist>
+{{with $d.Error}}<p class="flash">{{.}}</p>{{end}}
+{{with $d.K}}
+<p class="muted">Método: {{if eq .Metodo "peps"}}PEPS (primeras entradas, primeras salidas){{else}}promedio ponderado{{end}} · unidad {{.Unidad}}</p>
+<div class="table-wrap">
+<table class="grid kardex">
+  <thead>
+    <tr><th rowspan="2">Fecha</th><th rowspan="2">Documento</th><th rowspan="2">Operación</th><th rowspan="2">Almacén</th>
+      <th colspan="3" class="num">Entradas</th><th colspan="3" class="num">Salidas</th><th colspan="3" class="num">Saldo</th></tr>
+    <tr><th class="num">Cant.</th><th class="num">C. unit.</th><th class="num">Total</th><th class="num">Cant.</th><th class="num">C. unit.</th><th class="num">Total</th>
+      <th class="num">Cant.</th><th class="num">C. unit.</th><th class="num">Total</th></tr>
+  </thead>
+  <tbody>
+    <tr class="title"><td>{{fecha .Desde}}</td><td colspan="9">Saldo inicial</td><td class="num">{{cant .InicialCantidad}}</td><td class="num">{{cu .InicialUnitario}}</td><td class="num">{{amt0 .InicialTotal}}</td></tr>
+    {{range .Movs}}<tr {{if .Negativo}}class="vencido"{{end}}>
+      <td>{{fecha .Fecha}}</td>
+      <td>{{if .Documento}}<span class="code">{{.DocTipo}} {{.Documento}}</span><br>{{end}}<small class="muted">{{.Glosa}}</small></td>
+      <td>{{.Operacion}} · {{nombreOperacion .Operacion}}</td>
+      <td>{{.Almacen}}{{if .Lote}}<br><small>lote {{.Lote}}</small>{{end}}</td>
+      {{if eq .Tipo "E"}}<td class="num">{{cant .Cantidad}}</td><td class="num">{{cu .CostoUnitario}}</td><td class="num">{{amt0 .Total}}</td><td></td><td></td><td></td>
+      {{else}}<td></td><td></td><td></td><td class="num">{{cant .Cantidad}}</td><td class="num">{{cu .CostoUnitario}}</td><td class="num">{{amt0 .Total}}</td>{{end}}
+      <td class="num">{{cant .SaldoCantidad}}</td><td class="num">{{cu .SaldoUnitario}}</td><td class="num">{{amt0 .SaldoTotal}}</td>
+    </tr>{{else}}<tr><td colspan="13" class="empty">Sin movimientos en el periodo.</td></tr>{{end}}
+  </tbody>
+  <tfoot><tr class="title"><td colspan="4">Totales</td><td class="num">{{cant .EntradaCantidad}}</td><td></td><td class="num">{{amt0 .EntradaTotal}}</td>
+    <td class="num">{{cant .SalidaCantidad}}</td><td></td><td class="num">{{amt0 .SalidaTotal}}</td><td colspan="3"></td></tr></tfoot>
+</table>
+</div>
+<p class="muted">Las transferencias entre almacenes no cambian el saldo ni el costo y no se muestran aquí. En rojo, las salidas que dejaron el stock negativo.</p>
+{{end}}
+{{end}}

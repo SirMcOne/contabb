@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Tomas de inventario</h1>
+<p class="muted">Una toma registra lo contado en un almacén. Al abrirla toma el stock del sistema a su fecha; al cerrarla, las diferencias se
+  registran como ajustes (tabla 12, 28): una entrada por los sobrantes y una salida por los faltantes.</p>
+{{if .S.Puede "inventario"}}
+<form method="post" action="/inventario/tomas" class="inline-form regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Hoy}}" required></label>
+  <label>Almacén <select name="almacen" required><option value="">—</option>{{range $d.Almacenes}}<option value="{{.Codigo}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Observaciones <input name="observaciones" maxlength="300"></label>
+  <button class="primary">Abrir toma</button>
+</form>
+{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Número</th><th>Almacén</th><th>Estado</th><th>Observaciones</th><th>Por</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if eq .Estado "anulada"}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td><td class="code"><a href="/inventario/tomas/{{.ID}}">{{.Codigo}}</a></td><td>{{.Almacen}}</td>
+    <td><span class="estado estado-ti-{{.Estado}}">{{.Estado}}</span></td><td>{{.Observaciones}}</td><td>{{.Usuario}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">No hay tomas de inventario.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

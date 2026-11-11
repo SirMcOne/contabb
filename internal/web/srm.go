@@ -291,9 +291,12 @@ func (s *Server) compraRecibir(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
 	id := idDe(r, "id")
 	r.ParseForm()
-	rc := compras.Recepcion{Fecha: fechaDe(r, "fecha"), Guia: r.FormValue("guia"), Observaciones: r.FormValue("observaciones")}
+	rc := compras.Recepcion{Fecha: fechaDe(r, "fecha"), Guia: r.FormValue("guia"), Almacen: r.FormValue("almacen"),
+		Observaciones: r.FormValue("observaciones")}
 	for i := range r.Form["r_cantidad"] {
-		rc.Lineas = append(rc.Lineas, compras.RecepcionLinea{Linea: i + 1, Cantidad: formCol(r, "r_cantidad", i)})
+		venc, _ := time.Parse("2006-01-02", formCol(r, "r_vencimiento", i))
+		rc.Lineas = append(rc.Lineas, compras.RecepcionLinea{Linea: i + 1, Cantidad: formCol(r, "r_cantidad", i), Lote: formCol(r, "r_lote", i),
+			Vencimiento: venc})
 	}
 	if _, err := s.cmp.Recibir(r.Context(), se.EmpresaID, se.UsuarioID, id, rc); err != nil {
 		if s.flashError(w, err) {

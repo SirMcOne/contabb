@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$m := .Data.M}}
+<div class="titlebar">
+  <h1>{{$m.TipoTexto}} {{$m.Codigo}}{{if $m.Anulado}} <span class="estado estado-oc-anulada">anulado</span>{{end}}</h1>
+  <div class="actions-inline no-print">
+    {{if and (.S.Puede "inventario") (not $m.Anulado) (eq $m.Origen "")}}
+      <form method="post" action="/inventario/movimientos/{{$m.ID}}/anular" class="inline" data-confirm="¿Anular el movimiento {{$m.Codigo}}?">
+        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>{{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $m.Fecha}}</dd></div>
+  <div><dt>Operación</dt><dd>{{$m.Operacion}} · {{nombreOperacion $m.Operacion}}</dd></div>
+  <div><dt>Almacén</dt><dd>{{$m.Almacen}}{{if $m.Destino}} → {{$m.Destino}}{{end}}</dd></div>
+  {{if or $m.DocSerie $m.DocNumero}}<div><dt>Documento</dt><dd class="code">{{$m.DocTipo}} {{$m.DocSerie}}-{{$m.DocNumero}}</dd></div>{{end}}
+  {{if $m.Glosa}}<div class="wide"><dt>Glosa</dt><dd>{{$m.Glosa}}</dd></div>{{end}}
+  {{if eq $m.Origen "toma"}}<div class="wide"><dt>Origen</dt><dd>Ajuste de una toma de inventario: se anula anulando la toma.</dd></div>{{end}}
+  {{if $m.Usuario}}<div><dt>Registrado por</dt><dd>{{$m.Usuario}}</dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Producto</th><th>Descripción</th><th>Unid.</th><th>Lote</th><th>Vence</th><th class="num">Cantidad</th>{{if eq $m.Tipo "E"}}<th class="num">Costo unit.</th>{{end}}</tr></thead>
+  <tbody>{{range $m.Lineas}}<tr><td class="code">{{.Producto}}</td><td>{{.Descripcion}}</td><td>{{.Unidad}}</td><td>{{.Lote}}</td><td>{{fecha .Vencimiento}}</td>
+    <td class="num">{{.Cantidad}}</td>{{if eq $m.Tipo "E"}}<td class="num">{{if .CostoUnitario}}{{.CostoUnitario}}{{else}}<small class="muted">al costo vigente</small>{{end}}</td>{{end}}</tr>{{end}}</tbody>
+</table>
+</div>
+<p><a href="/inventario/movimientos">← Movimientos de inventario</a></p>
+{{end}}

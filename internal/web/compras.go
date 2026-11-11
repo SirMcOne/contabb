@@ -48,8 +48,12 @@ func (s *Server) compraVer(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, r, "compra_ver", page{Title: "Orden de compra", S: se, Active: "compras-ordenes", Data: map[string]any{
-		"O": o, "Hoy": time.Now().Format("2006-01-02"), "Documentos": s.tabla(r, contab.TablaTiposDocumento)}})
+	data := map[string]any{"O": o, "Hoy": time.Now().Format("2006-01-02"), "Documentos": s.tabla(r, contab.TablaTiposDocumento)}
+	if s.inv.Activo(r.Context(), se.EmpresaID) {
+		data["Inventario"] = true
+		data["Almacenes"], _ = s.inv.Almacenes(r.Context(), se.EmpresaID, true)
+	}
+	s.render(w, r, "compra_ver", page{Title: "Orden de compra", S: se, Active: "compras-ordenes", Data: data})
 }
 
 // compraForm shows a new purchase order or one still to be registered.

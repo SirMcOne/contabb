@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Existencias al {{fecha $d.Fecha}}</h1>
+  <div class="actions-inline no-print">
+    {{if .S.Mes}}<a class="button" href="/inventario/ple/131">PLE 13.1 de {{mes .S.Mes}}</a> <a class="button" href="/inventario/ple/121">PLE 12.1</a>{{end}}
+  </div>
+</div>
+{{if not $d.Activo}}<p class="flash">La empresa no lleva inventarios. Para controlar el stock, actívelos en la <a href="/compras/config">configuración de compras</a> y marque como inventariables los bienes en su ficha.</p>{{end}}
+<form class="filters" method="get">
+  <label>Al <input type="date" name="fecha" value="{{iso $d.Fecha}}"></label>
+  <select name="almacen" aria-label="Almacén"><option value="">Todos los almacenes</option>{{range $d.Almacenes}}<option value="{{.Codigo}}" {{if eq .Codigo $d.Almacen}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select>
+  <label class="check"><input type="checkbox" name="bajo" value="1" {{if $d.Bajo}}checked{{end}}> Solo bajo el mínimo</label>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Unid.</th><th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Costo unit.</th>
+    <th class="num">Valor</th><th>Por almacén y lote</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr>
+    <td class="code">{{.Codigo}}</td>
+    <td>{{.Descripcion}}{{if .Negativo}} <small class="vencido" title="El stock quedó negativo en algún momento: revise el kardex">stock negativo</small>{{end}}</td>
+    <td>{{.Unidad}}</td>
+    <td class="num {{if .BajoMinimo}}vencido{{end}}">{{cant .Cantidad}}</td>
+    <td class="num">{{if .Minimo}}{{cant .Minimo}}{{end}}</td>
+    <td class="num">{{cu .Unitario}}</td>
+    <td class="num">{{amt0 .Total}}</td>
+    <td><small>{{range $i, $x := .Detalle}}{{if $i}}; {{end}}{{$x.Almacen}}{{if $x.Lote}} · lote {{$x.Lote}}{{if not $x.Vencimiento.IsZero}} (vence {{fecha $x.Vencimiento}}){{end}}{{end}}: {{cant $x.Cantidad}}{{end}}</small></td>
+    <td><a href="/inventario/kardex?producto={{.Codigo}}">Kardex</a></td>
+  </tr>{{else}}<tr><td colspan="9" class="empty">No hay bienes inventariables.</td></tr>{{end}}
+  </tbody>
+  <tfoot><tr class="title"><td colspan="6">Valor de las existencias</td><td class="num">{{amt0 $d.Total}}</td><td colspan="2"></td></tr></tfoot>
+</table>
+</div>
+<p class="muted">El stock se calcula de los movimientos de inventario, las recepciones de las órdenes de compra, las guías de remisión de venta
+  y los comprobantes electrónicos vendidos sin guía (los de prueba no mueven stock).</p>
+{{end}}

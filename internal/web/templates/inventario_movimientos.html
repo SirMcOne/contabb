@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Movimientos de inventario · {{if .S.Mes}}{{mes .S.Mes}} {{end}}{{.S.Anio}}</h1>
+  {{if .S.Puede "inventario"}}<div class="actions-inline">
+    <a class="button primary" href="/inventario/movimientos/nuevo?tipo=E">Entrada</a>
+    <a class="button" href="/inventario/movimientos/nuevo?tipo=S">Salida</a>
+    <a class="button" href="/inventario/movimientos/nuevo?tipo=T">Transferencia</a>
+  </div>{{end}}
+</div>
+<p class="muted">Movimientos registrados a mano: saldo inicial, compras sin orden, mermas, retiros, transferencias y ajustes de las tomas de
+  inventario. Las recepciones de órdenes de compra, las guías de venta y los comprobantes vendidos sin guía mueven el stock por sí solos.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Número</th><th>Tipo</th><th>Operación</th><th>Almacén</th><th>Documento</th><th>Glosa</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if .Anulado}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td>
+    <td class="code"><a href="/inventario/movimientos/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.TipoTexto}}</td>
+    <td>{{.Operacion}} · {{nombreOperacion .Operacion}}</td>
+    <td>{{.Almacen}}{{if .Destino}} → {{.Destino}}{{end}}</td>
+    <td class="code">{{if ne .DocTipo "00"}}{{.DocTipo}} {{end}}{{.DocSerie}}{{if .DocNumero}}-{{.DocNumero}}{{end}}</td>
+    <td>{{.Glosa}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">No hay movimientos en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

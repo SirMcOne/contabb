@@ -29,6 +29,8 @@
 
   <fieldset class="wide"><legend>Inventario</legend><div class="form-grid">
     <label class="check"><input type="checkbox" name="inventariable" {{if $p.Inventariable}}checked{{end}} {{if not $d.Inventario}}disabled{{end}}> Inventariable (lleva stock y kardex)</label>
+    <label class="check"><input type="checkbox" name="lotes" {{if $p.Lotes}}checked{{end}} {{if not $d.Inventario}}disabled{{end}}> Controlar por lotes (con vencimiento)</label>
+    <label>Stock mínimo <input name="stock_minimo" value="{{if ne $p.StockMinimo "0"}}{{$p.StockMinimo}}{{end}}" inputmode="decimal" class="num" {{if not $d.Inventario}}disabled{{end}}></label>
     <label class="wide">Tipo de existencia (tabla 5) <select name="tipo_existencia"><option value="">—</option>{{range $d.TiposExistencia}}<option value="{{.Codigo}}" {{if eq .Codigo $p.TipoExistencia}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
     <p class="wide muted">{{if $d.Inventario}}Deje sin marcar los bienes que solo quiere registrar rápido en una venta o compra, sin controlar su stock. Los servicios nunca se inventarían.{{else}}La empresa no lleva inventarios: todos los ítems son de registro rápido. Para llevar stock, actívelos en la <a href="/compras/config">configuración de compras</a>.{{end}}</p>
   </div></fieldset>

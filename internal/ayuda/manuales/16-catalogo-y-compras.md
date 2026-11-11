@@ -45,7 +45,7 @@ Llevar inventarios es **opcional**. Se activa en **Compras → Configuración �
 
 Para desactivar los inventarios, primero desmarque los productos inventariables.
 
-> El control de stock (almacenes, kardex y costo de ventas) llega en una próxima versión; por ahora la marca deja el catálogo preparado.
+El control de stock (almacenes, kardex, lotes, tomas de inventario y costo de ventas) se explica en el manual **Inventarios**.
 
 ### Categorías
 

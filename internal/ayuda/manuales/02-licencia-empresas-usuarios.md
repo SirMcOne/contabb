@@ -49,6 +49,7 @@ Para cada usuario se indica:
 | Configurar facturación, series y productos | Credenciales, series, cuentas de provisión, catálogo, categorías y listas de precios |
 | Registrar requerimientos de compra | Pedir lo que un área necesita comprar |
 | Compras | Cotizaciones, órdenes de compra, recepciones, registrarlas como compra, programar y pagar a proveedores, evaluarlos y configurar compras |
+| Inventarios | Almacenes, movimientos, tomas de inventario, costeo del mes y configuración de inventarios |
 | Aprobar compras | Aprobar requerimientos, órdenes de compra que superan el monto configurado y programaciones de pago |
 | Activos fijos | Registrar, calcular la depreciación y dar de baja |
 | Letras de cambio | Canjear, cobrar, pagar, descontar, renovar y devengar |

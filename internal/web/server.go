@@ -29,6 +29,7 @@ import (
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
 	"contabb/internal/ia"
+	"contabb/internal/inventario"
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
@@ -55,6 +56,7 @@ type Server struct {
 	alq   *alquileres.Service
 	pln   *planilla.Service
 	cmp   *compras.Service
+	inv   *inventario.Service
 	ia    *ia.Service // optional: questions in natural language
 
 	pla *plataforma.Service // the owner's console and the demo requests
@@ -155,6 +157,19 @@ var funcs = template.FuncMap{
 	// catalogo names a code of a SUNAT catalogue
 	"catalogo": func(cat []gre.Opcion, codigo string) string { return gre.Nombre(cat, codigo) },
 	"add":      func(a, b int) int { return a + b },
+	// cant shows a quantity with up to four decimals, cu a unit cost with two to four
+	"cant": func(f float64) string {
+		return strings.TrimSuffix(strings.TrimRight(strconv.FormatFloat(f, 'f', 4, 64), "0"), ".")
+	},
+	"deref64":         func(f *float64) float64 { return *f },
+	"nombreOperacion": inventario.NombreOperacion,
+	"cu": func(f float64) string {
+		s := strings.TrimRight(strconv.FormatFloat(f, 'f', 4, 64), "0")
+		if i := strings.IndexByte(s, '.'); i >= 0 && len(s)-i < 3 {
+			s += strings.Repeat("0", 3-(len(s)-i))
+		}
+		return s
+	},
 	// dict builds the data of a sub-template from key, value pairs
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
@@ -223,6 +238,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.alq = alquileres.New(pool, s.svc)
 	s.pln = planilla.New(pool, s.svc, nil)
 	s.cmp = compras.New(pool, s.svc)
+	s.inv = inventario.New(pool, s.svc)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
 	s.leg = planilla.New(pool, nil, nil)
@@ -388,6 +404,25 @@ func (s *Server) routes() {
 	s.handle("GET /compras/proveedores/{doc}", s.proveedorVer, accesoLibre)
 	s.handle("POST /compras/proveedores/{doc}/evaluar", s.proveedorEvaluar, "compras")
 	s.handle("POST /compras/evaluaciones/{id}/eliminar", s.evaluacionEliminar, "compras")
+	s.handle("GET /inventario", s.inventarioStock, accesoLibre)
+	s.handle("GET /inventario/kardex", s.inventarioKardex, accesoLibre)
+	s.handle("GET /inventario/ple/{libro}", s.inventarioPLE, accesoLibre)
+	s.handle("GET /inventario/movimientos", s.inventarioMovimientos, accesoLibre)
+	s.handle("GET /inventario/movimientos/nuevo", s.inventarioMovimientoForm, "inventario")
+	s.handle("GET /inventario/movimientos/{id}", s.inventarioMovimientoVer, accesoLibre)
+	s.handle("POST /inventario/movimientos", s.inventarioMovimientoGuardar, "inventario")
+	s.handle("POST /inventario/movimientos/{id}/anular", s.inventarioMovimientoAnular, "inventario")
+	s.handle("GET /inventario/tomas", s.inventarioTomas, accesoLibre)
+	s.handle("POST /inventario/tomas", s.inventarioTomaNueva, "inventario")
+	s.handle("GET /inventario/tomas/{id}", s.inventarioToma, accesoLibre)
+	s.handle("POST /inventario/tomas/{id}/conteo", s.inventarioTomaConteo, "inventario")
+	s.handle("POST /inventario/tomas/{id}/anular", s.inventarioTomaAnular, "inventario")
+	s.handle("GET /inventario/costeo", s.inventarioCosteo, accesoLibre)
+	s.handle("POST /inventario/costeo", s.inventarioContabilizar, "inventario")
+	s.handle("GET /inventario/almacenes", s.inventarioAlmacenes, accesoLibre)
+	s.handle("POST /inventario/almacenes", s.inventarioAlmacenGuardar, "inventario")
+	s.handle("GET /inventario/config", s.inventarioConfig, accesoLibre)
+	s.handle("POST /inventario/config", s.inventarioConfigGuardar, "inventario")
 	s.handle("GET /compras/config", s.comprasConfig, accesoLibre)
 	s.handle("POST /compras/config", s.comprasConfigGuardar, "compras")
 	s.handle("GET /cpe", s.cpeLista, accesoLibre)
