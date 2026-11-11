@@ -1,0 +1,76 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Cuentas por cobrar al {{fecha $d.F.Hasta}}</h1>
+  {{if .S.Puede "cobranza"}}<a class="button primary" href="/crm/cobranzas/nueva">Registrar cobranza</a>{{end}}
+</div>
+<p class="muted">Documentos de clientes con saldo en las cuentas 12 y 13, según los asientos contables: la venta carga la cuenta por
+  cobrar con el documento, y los cobros la abonan con el mismo documento.</p>
+<form class="filters" method="get">
+  <label>Al <input type="date" name="hasta" value="{{iso $d.F.Hasta}}"></label>
+  <input name="q" value="{{$d.F.Texto}}" placeholder="Cliente o RUC" aria-label="Buscar">
+  <select name="moneda" aria-label="Moneda"><option value="">Soles y dólares</option>
+    {{range list "MN:Soles" "US:Dólares"}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $d.F.Moneda}}selected{{end}}>{{index $o 1}}</option>{{end}}</select>
+  <select name="vendedor" aria-label="Vendedor"><option value="">Todos los vendedores</option>
+    {{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $d.F.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <label class="check"><input type="checkbox" name="vencidos" value="1" {{if $d.F.Vencidos}}checked{{end}}> Solo vencidos</label>
+  <select name="ver" aria-label="Ver"><option value="">Por cliente</option><option value="docs" {{if eq $d.Ver "docs"}}selected{{end}}>Por documento</option></select>
+  <button>Ver</button>
+</form>
+
+{{if $d.Resumen}}
+<h2>Antigüedad de saldos</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Moneda</th>{{range $d.Tramos}}<th class="num">{{.}}</th>{{end}}<th class="num">Total</th></tr></thead>
+  <tbody>{{range $d.Resumen}}<tr><td>{{if eq .Moneda "US"}}Dólares{{else}}Soles{{end}}</td>{{range .Tramos}}<td class="num">{{amt .}}</td>{{end}}<td class="num"><strong>{{amt0 .Total}}</strong></td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
+
+{{if eq $d.Ver "docs"}}
+<h2>Documentos</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cliente</th><th>Documento</th><th>Cuenta</th><th>Emisión</th><th>Vence</th><th class="num">Días</th><th>Mon.</th>
+    <th class="num">Importe</th><th class="num">Saldo</th></tr></thead>
+  <tbody>
+  {{range $d.Docs}}<tr>
+    <td>{{if .Anexo}}<a class="code" href="/crm/clientes/{{.Anexo}}">{{.Anexo}}</a>{{end}} {{.Cliente}}</td>
+    <td class="code">{{.TipoDoc}} {{.NumDoc}}</td>
+    <td class="code">{{.Cuenta}}</td>
+    <td>{{fecha .FechaDoc}}</td>
+    <td>{{fecha .FechaVen}}</td>
+    <td class="num {{if gt .Dias 0}}vencido{{end}}">{{if not .FechaVen.IsZero}}{{.Dias}}{{end}}</td>
+    <td>{{.Moneda}}</td>
+    <td class="num">{{amt0 .Importe}}</td>
+    <td class="num"><strong>{{amt0 .Saldo}}</strong></td>
+  </tr>{{else}}<tr><td colspan="9" class="empty">No hay documentos por cobrar.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<p class="muted">Días: los vencidos en positivo; los que faltan para vencer, en negativo.</p>
+{{else}}
+<h2>Clientes</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cliente</th><th>Vendedor</th><th class="num">Docs.</th><th class="num">Saldo S/</th><th class="num">Vencido S/</th>
+    <th class="num">Saldo US$</th><th class="num">Vencido US$</th><th class="num">Máx. días</th><th>Última gestión</th><th>Compromiso</th></tr></thead>
+  <tbody>
+  {{range $d.Deudores}}<tr>
+    <td><a href="/crm/clientes/{{.Anexo}}">{{.Cliente}}</a> <small class="code muted">{{.Anexo}}</small></td>
+    <td class="code">{{.Vendedor}}</td>
+    <td class="num">{{.Documentos}}</td>
+    <td class="num">{{amt .MN}}</td>
+    <td class="num {{if .VencidoMN}}vencido{{end}}">{{amt .VencidoMN}}</td>
+    <td class="num">{{amt .US}}</td>
+    <td class="num {{if .VencidoUS}}vencido{{end}}">{{amt .VencidoUS}}</td>
+    <td class="num {{if gt .MaxDias 0}}vencido{{end}}">{{if gt .MaxDias 0}}{{.MaxDias}}{{end}}</td>
+    <td>{{fecha .UltimaGestion}}</td>
+    <td>{{fecha .Compromiso}}</td>
+  </tr>{{else}}<tr><td colspan="10" class="empty">No hay documentos por cobrar.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{end}}

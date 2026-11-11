@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$c := .Data.C}}{{$v := $c.Datos}}{{$t := $v.Totales}}{{$e := .Data.Cfg}}{{$vend := .Data.Vendedor}}
+<div class="no-print actions-inline"><button data-print>Imprimir o guardar como PDF</button> <a href="/crm/cotizaciones/{{$c.ID}}">← Volver</a></div>
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $e.NombreComercial $e.RazonSocial}}</h1>
+      <p>{{$e.RazonSocial}}<br>{{$e.Direccion}}{{if $e.Distrito}} - {{$e.Distrito}} - {{$e.Provincia}} - {{$e.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$e.RUC}}</p>
+      <p><strong>COTIZACIÓN</strong></p>
+      <p><strong>{{$c.Codigo}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha</dt><dd>{{fecha $c.Fecha}}</dd></div>
+    <div><dt>Válida hasta</dt><dd>{{fecha $c.Validez}}</dd></div>
+    <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}}{{if $v.ClienteDoc}} · {{if eq $v.ClienteTipoDoc "6"}}RUC{{else if eq $v.ClienteTipoDoc "1"}}DNI{{else}}Doc.{{end}} {{$v.ClienteDoc}}{{end}}</dd></div>
+    {{if $v.ClienteDireccion}}<div class="wide"><dt>Dirección</dt><dd>{{$v.ClienteDireccion}}</dd></div>{{end}}
+    <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+    {{if $vend.Nombre}}<div><dt>Atendido por</dt><dd>{{$vend.Nombre}}{{if $vend.Email}} · {{$vend.Email}}{{end}}</dd></div>{{end}}
+  </dl>
+  <table class="grid">
+    <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Precio unit.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $v.Items}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Descripcion}}</td><td class="num">{{.PrecioUnitario}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <div class="imp-pie">
+    <div>
+      <p>SON: {{.Data.Letras}}</p>
+      {{if $c.Condiciones}}<p><strong>Condiciones:</strong> {{$c.Condiciones}}</p>{{end}}
+      {{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+      <p>Precios incluyen IGV. Cotización válida hasta el {{fecha $c.Validez}}.</p>
+    </div>
+    <dl class="imp-tot">
+      <dt>Valor de venta</dt><dd>{{$t.Gravada}}</dd>
+      <dt>IGV</dt><dd>{{$t.IGV}}</dd>
+      <dt><strong>Importe total</strong></dt><dd><strong>{{$v.Moneda}} {{$t.Total}}</strong></dd>
+    </dl>
+  </div>
+</article>
+{{end}}

@@ -52,6 +52,19 @@
     <a href="/productos" {{if eq $a "productos"}}aria-current="page"{{end}}>Productos y servicios</a>
     {{if .S.Puede "facturacion"}}<a href="/facturacion/config" {{if eq $a "fac-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>
+  <details class="grupo" data-grupo="crm" {{if or (eq $a "crm-prospectos") (eq $a "crm-oportunidades") (eq $a "crm-actividades") (eq $a "crm-cotizaciones") (eq $a "crm-cobrar") (eq $a "crm-cobranzas") (eq $a "crm-comisiones") (eq $a "crm-vendedores") (eq $a "crm-clientes") (eq $a "crm-config")}}open{{end}}>
+    <summary>Ventas y CRM</summary>
+    <a href="/crm/oportunidades" {{if eq $a "crm-oportunidades"}}aria-current="page"{{end}}>Oportunidades</a>
+    <a href="/crm/prospectos" {{if eq $a "crm-prospectos"}}aria-current="page"{{end}}>Prospectos</a>
+    <a href="/crm/actividades" {{if eq $a "crm-actividades"}}aria-current="page"{{end}}>Actividades</a>
+    <a href="/crm/cotizaciones" {{if eq $a "crm-cotizaciones"}}aria-current="page"{{end}}>Cotizaciones</a>
+    <a href="/crm/por-cobrar" {{if eq $a "crm-cobrar"}}aria-current="page"{{end}}>Cuentas por cobrar</a>
+    <a href="/crm/cobranzas" {{if eq $a "crm-cobranzas"}}aria-current="page"{{end}}>Cobranzas</a>
+    <a href="/crm/clientes" {{if eq $a "crm-clientes"}}aria-current="page"{{end}}>Clientes y crédito</a>
+    {{if .S.Puede "ventas_config"}}<a href="/crm/comisiones" {{if eq $a "crm-comisiones"}}aria-current="page"{{end}}>Comisiones</a>
+    <a href="/crm/vendedores" {{if eq $a "crm-vendedores"}}aria-current="page"{{end}}>Vendedores</a>{{end}}
+    <a href="/crm/config" {{if eq $a "crm-config"}}aria-current="page"{{end}}>Configuración</a>
+  </details>
   <details class="grupo" data-grupo="compras" {{if or (eq $a "compras-ordenes") (eq $a "compras-config") (eq $a "compras-req") (eq $a "compras-cxp") (eq $a "compras-pagos") (eq $a "compras-prov")}}open{{end}}>
     <summary>Compras</summary>
     <a href="/compras/requerimientos" {{if eq $a "compras-req"}}aria-current="page"{{end}}>Requerimientos y cotizaciones</a>

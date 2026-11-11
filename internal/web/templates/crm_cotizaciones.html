@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Cotizaciones · {{if .S.Mes}}{{mes .S.Mes}} {{end}}{{.S.Anio}}</h1>
+  {{if .S.Puede "crm"}}<a class="button primary" href="/crm/cotizaciones/nueva">Nueva cotización</a>{{end}}
+</div>
+<p class="muted">Propuestas de precio al cliente. Al aceptarla se genera la orden de venta, que luego se canjea por la factura o boleta.</p>
+<form class="filters" method="get">
+  <select name="vendedor" aria-label="Vendedor"><option value="">Todos los vendedores</option>
+    {{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $d.F.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Número</th><th>Cliente</th><th>Válida hasta</th><th>Vendedor</th><th class="num">Total</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if eq .Estado "anulada"}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td>
+    <td class="code"><a href="/crm/cotizaciones/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.Datos.ClienteNombre}}{{if .Datos.ClienteDoc}} <small class="code muted">{{.Datos.ClienteDoc}}</small>{{end}}</td>
+    <td>{{fecha .Validez}}</td>
+    <td class="code">{{.Vendedor}}</td>
+    <td class="num">{{.Datos.Moneda}} {{.Datos.Totales.Total}}</td>
+    <td><span class="estado estado-cot-{{.Estado}}">{{.Estado}}</span>{{if .OrdenID}} <a class="code" href="/ordenes/{{.OrdenID}}">{{.Orden}}</a>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">No hay cotizaciones en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

@@ -38,6 +38,8 @@ Una orden de venta es un **recibo interno**: no se envía a SUNAT ni genera asie
 
 En **Facturación → Órdenes de venta → Nueva orden**: fecha, cliente (con consulta de RUC o DNI), moneda, porcentaje de IGV, ítems (o una plantilla) y observaciones. Cada orden toma el número siguiente de la empresa: OV-000001, OV-000002…
 
+Si la empresa tiene vendedores, elija el **vendedor** de la orden: pasa al comprobante al canjearla y cuenta para su comisión. Si el cliente tiene una **línea de crédito**, la orden se revisa contra ella (ver el manual **Ventas y CRM**).
+
 Si la empresa tiene **listas de precios**, elija una en **Lista de precios** antes de escribir los productos: toman el valor de la lista en lugar del catálogo.
 
 Con **Imprimir** se obtiene el recibo interno con la leyenda «Documento interno: no es un comprobante de pago».

@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$puede := .S.Puede "crm"}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>{{if $o.ID}}{{$o.Codigo}} · {{$o.Titulo}} <span class="estado estado-op-{{$o.Etapa}}">{{nombreEtapa $o.Etapa}}</span>{{else}}Nueva oportunidad{{end}}</h1>
+  {{if and $o.ID $puede $o.Abierta}}<a class="button primary" href="/crm/cotizaciones/nueva?oportunidad={{$o.ID}}">Cotizar</a>{{end}}
+</div>
+{{if and $o.ID $puede $o.Abierta}}
+<div class="no-print actions-inline">
+  {{range $d.Etapas}}{{if and (ne .Clave $o.Etapa) (ne .Clave "perdida")}}
+  <form method="post" action="/crm/oportunidades/{{$o.ID}}/etapa" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="etapa" value="{{.Clave}}">
+    <button {{if eq .Clave "ganada"}}class="primary"{{end}}>{{if eq .Clave "ganada"}}Ganada{{else}}→ {{.Nombre}}{{end}}</button></form>{{end}}{{end}}
+  <form method="post" action="/crm/oportunidades/{{$o.ID}}/etapa" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="etapa" value="perdida">
+    <input name="motivo" placeholder="Motivo de la pérdida" aria-label="Motivo de la pérdida" maxlength="200" required> <button class="danger">Perdida</button></form>
+</div>
+{{end}}
+{{if eq $o.Etapa "perdida"}}<p>Perdida el {{fecha $o.Cerrada}}: {{$o.MotivoPerdida}}</p>{{else if eq $o.Etapa "ganada"}}<p>Ganada el {{fecha $o.Cerrada}}.</p>{{end}}
+
+<form method="post" action="/crm/oportunidades" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="id" value="{{$o.ID}}">
+  <label class="wide">Título <input name="titulo" value="{{$o.Titulo}}" maxlength="100" required></label>
+  <label>RUC o documento del cliente <input name="cliente_doc" value="{{$o.ClienteDoc}}" maxlength="15"{{if .Consulta}} data-consulta="cliente_nombre"{{end}}></label>
+  <label class="wide">Cliente <input name="cliente_nombre" value="{{$o.ClienteNombre}}" maxlength="100" required></label>
+  <label>Monto estimado <input name="monto" value="{{if $o.Monto}}{{$o.Monto}}{{end}}" inputmode="decimal"></label>
+  <label>Moneda <select name="moneda">{{range list "PEN" "USD"}}<option {{if eq . $o.Moneda}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Etapa <select name="etapa">{{range $d.Etapas}}<option value="{{.Clave}}" {{if eq .Clave $o.Etapa}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label>Probabilidad (%) <input name="probabilidad" value="{{if $o.Probabilidad}}{{$o.Probabilidad}}{{end}}" inputmode="numeric" placeholder="La de la etapa"></label>
+  <label>Cierre previsto <input type="date" name="cierre" value="{{iso $o.Cierre}}"></label>
+  <label>Vendedor <select name="vendedor"><option value="">—</option>{{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $o.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label class="wide">Motivo de la pérdida <input name="motivo_perdida" value="{{$o.MotivoPerdida}}" maxlength="200" placeholder="Solo si se perdió"></label>
+  <label class="wide">Notas <textarea name="notas" rows="3" maxlength="2000">{{$o.Notas}}</textarea></label>
+  {{if $puede}}<div class="actions wide"><button class="primary">Guardar</button> <a href="/crm/oportunidades">Cancelar</a></div>{{end}}
+</form>
+
+{{if $o.ID}}
+<h2>Cotizaciones</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Número</th><th>Fecha</th><th>Válida hasta</th><th class="num">Total</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Cotizaciones}}<tr>
+    <td class="code"><a href="/crm/cotizaciones/{{.ID}}">{{.Codigo}}</a></td><td>{{fecha .Fecha}}</td><td>{{fecha .Validez}}</td>
+    <td class="num">{{.Datos.Moneda}} {{.Datos.Totales.Total}}</td><td><span class="estado estado-cot-{{.Estado}}">{{.Estado}}</span>{{if .OrdenID}} <a class="code" href="/ordenes/{{.OrdenID}}">{{.Orden}}</a>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="5" class="empty">Sin cotizaciones.</td></tr>{{end}}</tbody>
+</table>
+</div>
+
+<h2>Actividades</h2>
+{{$volver := printf "/crm/oportunidades/%d" $o.ID}}
+{{template "crm_actividades_tabla" (dict "Lista" $d.Actividades "CSRF" $csrf "Puede" $puede "Volver" $volver)}}
+{{if $puede}}{{template "crm_actividad_form" (dict "D" $d "Campo" "oportunidad_id" "ID" $o.ID "CSRF" $csrf "Volver" $volver)}}{{end}}
+{{if $o.ClienteDoc}}<p><a href="/crm/clientes/{{$o.ClienteDoc}}">Estado de cuenta del cliente</a></p>{{end}}
+{{end}}
+<p><a href="/crm/oportunidades">← Oportunidades</a></p>
+{{end}}

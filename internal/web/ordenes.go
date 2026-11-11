@@ -3,10 +3,12 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/see"
+	"contabb/internal/money"
 )
 
 // ---- órdenes de venta ----
@@ -70,6 +72,7 @@ func (s *Server) ordenForm(w http.ResponseWriter, r *http.Request) {
 		Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}}
 	var id int64
 	var lista string
+	vendedor := s.crm.VendedorDe(r.Context(), se.EmpresaID, se.UsuarioID)
 	if pid, _ := strconv.ParseInt(r.URL.Query().Get("plantilla"), 10, 64); pid != 0 {
 		p, err := s.fac.Plantilla(r.Context(), se.EmpresaID, pid)
 		if err != nil {
@@ -88,20 +91,22 @@ func (s *Server) ordenForm(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/ordenes/"+strconv.FormatInt(oid, 10), http.StatusSeeOther)
 			return
 		}
-		id, v, lista = oid, o.Datos, o.Lista
+		id, v, lista, vendedor = oid, o.Datos, o.Lista, o.Vendedor
 	}
-	s.renderOrdenForm(w, r, id, v, lista, nil)
+	s.renderOrdenForm(w, r, id, v, lista, vendedor, nil)
 }
 
-func (s *Server) renderOrdenForm(w http.ResponseWriter, r *http.Request, id int64, v cpe.Comprobante, lista string, errs []string) {
+func (s *Server) renderOrdenForm(w http.ResponseWriter, r *http.Request, id int64, v cpe.Comprobante, lista, vendedor string, errs []string) {
 	se := sess(r)
 	if len(v.Items) == 0 {
 		v.Items = []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}
 	}
 	plantillas, _ := s.fac.Plantillas(r.Context(), se.EmpresaID)
 	listas, _ := s.fac.ListasPrecios(r.Context(), se.EmpresaID, true)
+	vendedores, _ := s.crm.Vendedores(r.Context(), se.EmpresaID, true)
 	s.render(w, r, "orden_form", page{Title: "Orden de venta", S: se, Active: "ordenes", Errors: errs, Data: map[string]any{
-		"ID": id, "V": v, "TiposIGV": cpe.TiposIGV, "Plantillas": plantillas, "Listas": listas, "Lista": lista}})
+		"ID": id, "V": v, "TiposIGV": cpe.TiposIGV, "Plantillas": plantillas, "Listas": listas, "Lista": lista, "Vendedores": vendedores,
+		"Vendedor": vendedor}})
 }
 
 func (s *Server) ordenGuardar(w http.ResponseWriter, r *http.Request) {
@@ -110,11 +115,17 @@ func (s *Server) ordenGuardar(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	vendedor := r.FormValue("vendedor")
 	v, err := leerCPE(r)
+	var aviso string
+	if err == nil {
+		aviso, err = s.creditoOrden(r, id, v)
+	}
 	if err == nil {
 		var nuevo int64
 		if nuevo, err = s.fac.GuardarOrden(r.Context(), se.EmpresaID, se.UsuarioID, id, v, r.FormValue("lista_precios")); err == nil {
 			id = nuevo
+			err = s.crm.VincularOrden(r.Context(), se.EmpresaID, id, vendedor, 0)
 		}
 	}
 	if err != nil {
@@ -123,11 +134,29 @@ func (s *Server) ordenGuardar(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		s.renderOrdenForm(w, r, id, v, r.FormValue("lista_precios"), []string{m})
+		s.renderOrdenForm(w, r, id, v, r.FormValue("lista_precios"), vendedor, []string{m})
 		return
 	}
-	setFlash(w, "Orden de venta guardada.")
+	setFlash(w, strings.TrimSpace("Orden de venta guardada. "+aviso))
 	http.Redirect(w, r, "/ordenes/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+// creditoOrden checks the customer's credit line for an order's total in
+// soles (a saved order's previous total is already in its use).
+func (s *Server) creditoOrden(r *http.Request, id int64, v cpe.Comprobante) (string, error) {
+	se := sess(r)
+	var total, previo money.Amount
+	if err := s.fac.CalcularOrden(r.Context(), se.EmpresaID, &v); err != nil {
+		return "", nil // GuardarOrden reports it
+	}
+	total, _ = money.ParseAmount(v.Totales.Total)
+	if id != 0 {
+		if o, err := s.fac.Orden(r.Context(), se.EmpresaID, id); err == nil && o.Datos.ClienteDoc == v.ClienteDoc {
+			p, _ := money.ParseAmount(o.Datos.Totales.Total)
+			previo = s.crm.EnSoles(r.Context(), p, o.Datos.Moneda)
+		}
+	}
+	return s.crm.VerificarCredito(r.Context(), se.EmpresaID, v.ClienteDoc, s.crm.EnSoles(r.Context(), total, v.Moneda), previo)
 }
 
 func (s *Server) ordenAnular(w http.ResponseWriter, r *http.Request) {

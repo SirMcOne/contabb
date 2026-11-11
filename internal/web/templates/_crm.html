@@ -1,0 +1,43 @@
+{{/* Activities of a lead or opportunity: dict Lista, CSRF, Puede, Volver. */}}
+{{define "crm_actividades_tabla"}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Tipo</th><th>Asunto</th><th>Vendedor</th><th>Resultado</th><th></th></tr></thead>
+  <tbody>
+  {{range .Lista}}<tr {{if .Vencida}}class="vencido"{{end}}>
+    <td>{{fecha .Fecha}}{{if .Hora}} {{.Hora}}{{end}}</td>
+    <td>{{nombreActividad .Tipo}}</td>
+    <td>{{.Asunto}}{{if .Notas}}<br><small class="muted">{{.Notas}}</small>{{end}}</td>
+    <td class="code">{{.Vendedor}}</td>
+    <td>{{if .Hecha.IsZero}}<span class="muted">pendiente</span>{{else}}✓ {{.Resultado}}{{end}}</td>
+    <td class="no-print">{{if and $.Puede .Hecha.IsZero}}
+      <form method="post" action="/crm/actividades/{{.ID}}/hecha" class="inline">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="volver" value="{{$.Volver}}">
+        <input name="resultado" placeholder="Resultado" aria-label="Resultado" maxlength="300"> <button>Hecha</button></form>
+      <form method="post" action="/crm/actividades/{{.ID}}/eliminar" class="inline" data-confirm="¿Eliminar la actividad?">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="volver" value="{{$.Volver}}">
+        <button class="link danger" aria-label="Eliminar">×</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Sin actividades.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{/* Form to schedule or record an activity: dict D (page data with Tipos, Vendedores, Hoy), Campo, ID, CSRF, Volver. */}}
+{{define "crm_actividad_form"}}
+<details class="no-print"><summary>Agendar o registrar una actividad</summary>
+<form method="post" action="/crm/actividades" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="volver" value="{{.Volver}}">
+  {{if .Campo}}<input type="hidden" name="{{.Campo}}" value="{{.ID}}">{{end}}
+  <label>Tipo <select name="tipo">{{range .D.Tipos}}<option value="{{.Clave}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Fecha <input type="date" name="fecha" value="{{iso .D.Hoy}}" required></label>
+  <label>Hora <input type="time" name="hora"></label>
+  <label>Vendedor <select name="vendedor"><option value="">El de la oportunidad</option>{{range .D.Vendedores}}<option value="{{.Codigo}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label class="wide">Asunto <input name="asunto" maxlength="200" required></label>
+  <label class="wide">Notas <input name="notas" maxlength="1000"></label>
+  <label class="check"><input type="checkbox" name="hecha"> Ya se hizo</label>
+  <label>Resultado <input name="resultado" maxlength="300" placeholder="Si ya se hizo"></label>
+  <div class="actions wide"><button class="primary">Guardar actividad</button></div>
+</form>
+</details>
+{{end}}

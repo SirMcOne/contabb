@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.E}}{{$puede := .S.Puede "ventas_config"}}
+<h1>Clientes y líneas de crédito</h1>
+<p class="muted">La línea de crédito limita lo que el cliente puede deber, en soles: sus documentos por cobrar más sus órdenes de venta aún
+  sin facturar. Al generar una orden que la excede, contabb la rechaza o solo avisa, según la configuración de ventas. El vendedor asignado
+  recibe la comisión de las ventas al cliente que no vienen de una orden con vendedor.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{$d.Q}}" placeholder="Cliente o RUC" aria-label="Buscar">
+  <select name="vendedor" aria-label="Vendedor"><option value="">Todos los vendedores</option>
+    {{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $d.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cliente</th><th>Vendedor</th><th class="num">Línea S/</th><th class="num">Días</th><th class="num">Deuda</th><th class="num">Órdenes</th>
+    <th class="num">Disponible</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if .Excedido}}class="vencido"{{end}}>
+    <td><a href="/crm/clientes/{{.Doc}}">{{.Nombre}}</a> <small class="code muted">{{.Doc}}</small>{{if .Bloqueado}} <strong class="vencido">bloqueado</strong>{{end}}</td>
+    <td class="code">{{.Vendedor}}</td>
+    <td class="num">{{amt .Limite}}</td><td class="num">{{if .Dias}}{{.Dias}}{{end}}</td>
+    <td class="num">{{amt .Deuda}}</td><td class="num">{{amt .Pedidos}}</td>
+    <td class="num">{{if .Limite}}{{amt0 .Disponible}}{{end}}</td>
+    <td>{{if $puede}}<a href="/crm/clientes?editar={{.Doc}}">Modificar</a>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="8" class="empty">No hay clientes con línea de crédito o vendedor.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $puede}}
+<h2>{{if $e.Doc}}Modificar {{$e.Nombre}}{{else}}Asignar línea de crédito o vendedor{{end}}</h2>
+<form method="post" action="/crm/clientes" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>RUC o documento <input name="doc" value="{{$e.Doc}}" maxlength="15" required{{if .Consulta}} data-consulta="nombre"{{end}}></label>
+  <label class="wide">Nombre o razón social <input name="nombre" value="{{$e.Nombre}}" maxlength="100" required></label>
+  <label>Línea de crédito S/ <input name="limite" value="{{if $e.Limite}}{{$e.Limite}}{{end}}" inputmode="decimal" placeholder="0: sin crédito"></label>
+  <label>Plazo (días) <input name="dias" value="{{if $e.Dias}}{{$e.Dias}}{{end}}" inputmode="numeric"></label>
+  <label>Vendedor <select name="vendedor"><option value="">—</option>{{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $e.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label class="check"><input type="checkbox" name="bloqueado" {{if $e.Bloqueado}}checked{{end}}> Crédito bloqueado</label>
+  <label class="wide">Observaciones <input name="observaciones" value="{{$e.Observaciones}}" maxlength="500"></label>
+  <div class="actions wide"><button class="primary">Guardar</button>{{if $e.Doc}} <a href="/crm/clientes">Cancelar</a>{{end}}</div>
+</form>
+{{end}}
+{{end}}

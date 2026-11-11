@@ -22,6 +22,7 @@
   <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}} {{if $v.ClienteDoc}}<span class="code">{{$v.ClienteDoc}}</span>{{end}}</dd></div>
   {{if $v.ClienteDireccion}}<div class="wide"><dt>Dirección</dt><dd>{{$v.ClienteDireccion}}</dd></div>{{end}}
   <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+  {{if $o.Vendedor}}<div><dt>Vendedor</dt><dd class="code">{{$o.Vendedor}}</dd></div>{{end}}
 </dl>
 <div class="table-wrap">
 <table class="grid">

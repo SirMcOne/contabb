@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "crm"}}{{$csrf := .S.CSRF}}
+<h1>Actividades pendientes</h1>
+<p class="muted">Llamadas, reuniones, correos, visitas y tareas por hacer hasta la fecha elegida, incluidas las atrasadas (en rojo).</p>
+<form class="filters" method="get">
+  <label>Hasta <input type="date" name="hasta" value="{{iso $d.F.Hasta}}"></label>
+  <select name="vendedor" aria-label="Vendedor"><option value="">Todos los vendedores</option>
+    {{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $d.F.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Tipo</th><th>Asunto</th><th>Sobre</th><th>Vendedor</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if .Vencida}}class="vencido"{{end}}>
+    <td>{{fecha .Fecha}}{{if .Hora}} {{.Hora}}{{end}}</td>
+    <td>{{nombreActividad .Tipo}}</td>
+    <td>{{.Asunto}}{{if .Notas}}<br><small class="muted">{{.Notas}}</small>{{end}}</td>
+    <td>{{if .OportunidadID}}<a href="/crm/oportunidades/{{.OportunidadID}}">{{.Referencia}}</a>{{else if .ProspectoID}}<a href="/crm/prospectos/{{.ProspectoID}}">{{.Referencia}}</a>{{end}}
+      {{if .ClienteNombre}}<br><small>{{.ClienteNombre}}</small>{{end}}</td>
+    <td class="code">{{.Vendedor}}</td>
+    <td class="no-print">{{if $puede}}
+      <form method="post" action="/crm/actividades/{{.ID}}/hecha" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="volver" value="/crm/actividades">
+        <input name="resultado" placeholder="Resultado" aria-label="Resultado" maxlength="300"> <button>Hecha</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">No hay actividades pendientes.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $puede}}{{template "crm_actividad_form" (dict "D" $d "Campo" "" "ID" 0 "CSRF" $csrf "Volver" "/crm/actividades")}}{{end}}
+{{end}}

@@ -50,6 +50,9 @@ Para cada usuario se indica:
 | Registrar requerimientos de compra | Pedir lo que un área necesita comprar |
 | Compras | Cotizaciones, órdenes de compra, recepciones, registrarlas como compra, programar y pagar a proveedores, evaluarlos y configurar compras |
 | Inventarios | Almacenes, movimientos, tomas de inventario, costeo del mes y configuración de inventarios |
+| Ventas y CRM | Prospectos, oportunidades, actividades y cotizaciones de venta |
+| Cobranza | Gestiones de cobranza y registrar los cobros de clientes |
+| Configurar ventas | Vendedores, comisiones, líneas de crédito de clientes y configuración de ventas |
 | Aprobar compras | Aprobar requerimientos, órdenes de compra que superan el monto configurado y programaciones de pago |
 | Activos fijos | Registrar, calcular la depreciación y dar de baja |
 | Letras de cambio | Canjear, cobrar, pagar, descontar, renovar y devengar |

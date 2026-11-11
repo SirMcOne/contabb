@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Comisiones{{if .S.Mes}} · {{mes .S.Mes}} {{.S.Anio}}{{end}}</h1>
+  {{if $d.Comisiones}}<button class="no-print" data-print>Imprimir</button>{{end}}
+</div>
+{{if not $d.Mes}}<p class="flash">Elija un mes en el periodo para calcular las comisiones.</p>{{else}}
+<p class="muted">Valor de venta sin IGV de las facturas y boletas aceptadas por SUNAT en el mes, menos las notas de crédito, por el
+  porcentaje de comisión de cada vendedor. El vendedor viene de la orden de venta canjeada o, si no tiene, del vendedor asignado al
+  cliente. Los comprobantes en dólares se convierten al tipo de cambio de venta de su fecha.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Vendedor</th><th class="num">Ventas S/</th><th class="num">Comisión %</th><th class="num">Comisión S/</th><th class="num">Meta S/</th><th class="num">Cumplimiento</th></tr></thead>
+  <tbody>
+  {{range $d.Comisiones}}<tr>
+    <td>{{if .Vendedor.Codigo}}<span class="code">{{.Vendedor.Codigo}}</span> {{end}}{{.Vendedor.Nombre}}</td>
+    <td class="num">{{amt0 .Total}}</td>
+    <td class="num">{{if .Vendedor.Codigo}}{{amt .Vendedor.Comision}}{{end}}</td>
+    <td class="num"><strong>{{amt .Comision}}</strong></td>
+    <td class="num">{{amt .Vendedor.Meta}}</td>
+    <td class="num">{{if .Vendedor.Meta}}{{.Cumplimiento}} %{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">No hay ventas ni vendedores.</td></tr>{{end}}
+  </tbody>
+  <tfoot><tr class="title"><td>Total</td><td class="num">{{amt0 $d.Ventas}}</td><td></td><td class="num">{{amt0 $d.Total}}</td><td colspan="2"></td></tr></tfoot>
+</table>
+</div>
+
+{{range $d.Comisiones}}{{if .Ventas}}
+<details>
+  <summary>{{.Vendedor.Nombre}} · {{len .Ventas}} comprobantes</summary>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Mon.</th><th class="num">Valor</th><th class="num">En soles</th></tr></thead>
+    <tbody>{{range .Ventas}}<tr>
+      <td>{{fecha .Fecha}}</td><td class="code"><a href="/cpe/{{.ID}}">{{.Tipo}} {{.Numero}}</a></td><td>{{.Cliente}}</td><td>{{.Moneda}}</td>
+      <td class="num">{{amt .Valor}}</td><td class="num">{{amt .Soles}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+</details>
+{{end}}{{end}}
+{{end}}
+{{end}}

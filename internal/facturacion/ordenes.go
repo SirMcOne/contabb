@@ -40,6 +40,7 @@ type Orden struct {
 	Cpe        string // its series and number
 	Modificado time.Time
 	Lista      string // the price list it was priced with
+	Vendedor   string // the salesperson's code
 }
 
 // Codigo is the order's printed number.
@@ -49,7 +50,8 @@ func (o Orden) Codigo() string { return fmt.Sprintf("OV-%06d", o.Numero) }
 func (o Orden) Editable() bool { return o.Estado == OrdenPendiente }
 
 const ordenSelect = `SELECT o.id, o.numero, o.fecha, o.datos, ` + ordenEstado + `, COALESCE(v.id, 0),
-		COALESCE(v.serie || '-' || COALESCE(v.numero::text, 'borrador'), ''), o.modificado, o.lista_precios
+		COALESCE(v.serie || '-' || COALESCE(v.numero::text, 'borrador'), ''), o.modificado, o.lista_precios,
+		o.vendedor
 	FROM ordenes_venta o LEFT JOIN cpe v ON v.id = o.cpe_id`
 
 func scanOrdenes(rows pgx.Rows) ([]Orden, error) {
@@ -129,6 +131,11 @@ func (s *Service) calcularOrden(ctx context.Context, empresa int, v *cpe.Comprob
 	}
 	v.Tipo = "" // the voucher type is chosen when exchanging it
 	return s.validarCuentasVentas(ctx, empresa, Config{}, *v)
+}
+
+// CalcularOrden checks a quotation or order's data and computes its totals.
+func (s *Service) CalcularOrden(ctx context.Context, empresa int, v *cpe.Comprobante) error {
+	return s.calcularOrden(ctx, empresa, v)
 }
 
 // GuardarOrden creates (id 0) or changes a sales order still to be
@@ -281,6 +288,17 @@ func (s *Service) Canjear(ctx context.Context, empresa, usuario int, ids []int64
 	v.Numero, v.FechaEmision, v.FechaVencimiento, v.Totales = 0, fecha, "", cpe.Totales{}
 	cid, err := s.Guardar(ctx, empresa, usuario, 0, v)
 	if err != nil {
+		return 0, err
+	}
+	vendedor := ""
+	for _, o := range ordenes {
+		if o.Vendedor != "" {
+			vendedor = o.Vendedor
+			break
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE cpe SET vendedor=$3 WHERE id=$1 AND empresa_id=$2`, cid, empresa, vendedor); err != nil {
+		s.pool.Exec(ctx, `DELETE FROM cpe WHERE id=$1 AND empresa_id=$2`, cid, empresa)
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE ordenes_venta SET cpe_id=$3, modificado=now() WHERE empresa_id=$1 AND id = ANY($2)`, empresa, ids, cid); err != nil {

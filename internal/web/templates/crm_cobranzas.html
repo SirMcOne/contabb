@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Cobranzas · {{if .S.Mes}}{{mes .S.Mes}} {{end}}{{.S.Anio}}</h1>
+  {{if .S.Puede "cobranza"}}<a class="button primary" href="/crm/cobranzas/nueva">Registrar cobranza</a>{{end}}
+</div>
+<p class="muted">Recibos de cobranza: cada uno abona los documentos cobrados y carga la caja o el banco en un asiento del subdiario de
+  cobranzas. Para revertir un cobro, anule su asiento.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Número</th><th>Cuenta</th><th>Referencia</th><th>Mon.</th><th class="num">Cobrado</th><th class="num">Retención</th>
+    <th class="num">Detracción</th><th class="num">Neto</th><th>Asiento</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if .Anulada}}class="void"{{end}}>
+    <td>{{fecha .Fecha}}</td>
+    <td class="code"><a href="/crm/cobranzas/{{.ID}}">{{.Codigo}}</a></td>
+    <td class="code">{{.CuentaCaja}}{{if .AnexoCaja}} {{.AnexoCaja}}{{end}}</td>
+    <td>{{.Referencia}}</td>
+    <td>{{.Moneda}}</td>
+    <td class="num">{{amt0 .Total}}</td>
+    <td class="num">{{amt .Retencion}}</td>
+    <td class="num">{{amt .Detraccion}}</td>
+    <td class="num"><strong>{{amt0 .Neto}}</strong></td>
+    <td>{{if .Anulada}}anulado{{else}}<a href="/comprobantes/{{.ComprobanteID}}">ver</a>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="10" class="empty">No hay cobranzas en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

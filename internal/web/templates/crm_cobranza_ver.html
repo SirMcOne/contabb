@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<div class="titlebar">
+  <h1>Cobranza {{$c.Codigo}}{{if $c.Anulada}} <span class="estado estado-pp-anulada">anulada</span>{{end}}</h1>
+  <div class="no-print actions-inline">
+    {{if not $c.Anulada}}<a class="button" href="/comprobantes/{{$c.ComprobanteID}}">Ver el asiento</a>{{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+{{if $c.Anulada}}<p class="muted">Su asiento se anuló o eliminó: los documentos vuelven a tener saldo por cobrar.</p>{{end}}
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $c.Fecha}}</dd></div>
+  <div><dt>Moneda</dt><dd>{{if eq $c.Moneda "US"}}Dólares{{else}}Soles{{end}}</dd></div>
+  <div><dt>Cuenta</dt><dd class="code">{{$c.CuentaCaja}}{{if $c.AnexoCaja}} {{$c.AnexoCaja}}{{end}}</dd></div>
+  {{if $c.Referencia}}<div><dt>Referencia</dt><dd>{{$c.Referencia}}</dd></div>{{end}}
+  {{if $c.Observaciones}}<div class="wide"><dt>Observaciones</dt><dd>{{$c.Observaciones}}</dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cliente</th><th>Documento</th><th>Cuenta</th><th class="num">Cobrado</th><th class="num">Retención</th><th class="num">Detracción</th><th class="num">Neto</th></tr></thead>
+  <tbody>{{range $c.Lineas}}<tr>
+    <td><a href="/crm/clientes/{{.Anexo}}">{{.Cliente}}</a> <small class="code muted">{{.Anexo}}</small></td>
+    <td class="code">{{.TipoDoc}} {{.NumDoc}}</td><td class="code">{{.Cuenta}}</td>
+    <td class="num">{{amt0 .Importe}}</td><td class="num">{{amt .Retencion}}</td><td class="num">{{amt .Detraccion}}</td><td class="num">{{amt0 .Neto}}</td>
+  </tr>{{end}}</tbody>
+  <tfoot><tr class="title"><td colspan="3">Total</td><td class="num">{{amt0 $c.Total}}</td><td class="num">{{amt $c.Retencion}}</td>
+    <td class="num">{{amt $c.Detraccion}}</td><td class="num">{{amt0 $c.Neto}}</td></tr></tfoot>
+</table>
+</div>
+<p class="no-print"><a href="/crm/cobranzas">← Cobranzas</a></p>
+{{end}}

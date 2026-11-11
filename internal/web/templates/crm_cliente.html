@@ -1,0 +1,71 @@
+{{define "content"}}
+{{$d := .Data}}{{$k := $d.K}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>Estado de cuenta · {{or $d.Nombre $d.Doc}} <small class="code muted">{{$d.Doc}}</small></h1>
+  <div class="no-print actions-inline">
+    {{if and (.S.Puede "cobranza") $d.Docs}}<a class="button primary" href="/crm/cobranzas/nueva?cliente={{$d.Doc}}">Registrar cobranza</a>{{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+
+<dl class="facts">
+  {{if $d.ConLinea}}
+  <div><dt>Línea de crédito</dt><dd>S/ {{amt0 $k.Limite}}{{if $k.Dias}} · {{$k.Dias}} días{{end}}</dd></div>
+  <div><dt>Deuda</dt><dd>S/ {{amt0 $k.Deuda}}</dd></div>
+  <div><dt>Órdenes por facturar</dt><dd>S/ {{amt0 $k.Pedidos}}</dd></div>
+  <div><dt>Disponible</dt><dd {{if lt $k.Disponible 0}}class="vencido"{{end}}>S/ {{amt0 $k.Disponible}}</dd></div>
+  {{if $k.Bloqueado}}<div><dt>Crédito</dt><dd class="vencido">Bloqueado</dd></div>{{end}}
+  {{if $k.Vendedor}}<div><dt>Vendedor</dt><dd class="code">{{$k.Vendedor}}</dd></div>{{end}}
+  {{else}}<div class="wide"><dt>Línea de crédito</dt><dd>Sin línea de crédito registrada{{if .S.Puede "ventas_config"}} · <a href="/crm/clientes?editar={{$d.Doc}}">asignar</a>{{end}}</dd></div>{{end}}
+</dl>
+
+{{if $d.Resumen}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Moneda</th>{{range $d.Tramos}}<th class="num">{{.}}</th>{{end}}<th class="num">Total</th></tr></thead>
+  <tbody>{{range $d.Resumen}}<tr><td>{{if eq .Moneda "US"}}Dólares{{else}}Soles{{end}}</td>{{range .Tramos}}<td class="num">{{amt .}}</td>{{end}}<td class="num"><strong>{{amt0 .Total}}</strong></td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
+
+<h2>Documentos pendientes</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Documento</th><th>Cuenta</th><th>Emisión</th><th>Vence</th><th class="num">Días</th><th>Mon.</th><th class="num">Importe</th><th class="num">Saldo</th></tr></thead>
+  <tbody>
+  {{range $d.Docs}}<tr>
+    <td class="code">{{.TipoDoc}} {{.NumDoc}}</td><td class="code">{{.Cuenta}}</td><td>{{fecha .FechaDoc}}</td><td>{{fecha .FechaVen}}</td>
+    <td class="num {{if gt .Dias 0}}vencido{{end}}">{{if not .FechaVen.IsZero}}{{.Dias}}{{end}}</td><td>{{.Moneda}}</td>
+    <td class="num">{{amt0 .Importe}}</td><td class="num"><strong>{{amt0 .Saldo}}</strong></td>
+  </tr>{{else}}<tr><td colspan="8" class="empty">El cliente no tiene documentos por cobrar.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Gestiones de cobranza</h2>
+{{if .S.Puede "cobranza"}}
+<form method="post" action="/crm/gestiones" class="form-grid no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="cliente_doc" value="{{$d.Doc}}"><input type="hidden" name="cliente_nombre" value="{{$d.Nombre}}">
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Hoy}}" required></label>
+  <label>Medio <select name="medio">{{range $d.Medios}}<option value="{{.Clave}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Documento <select name="documento"><option value="">Todos</option>{{range $d.Docs}}<option>{{.NumDoc}}</option>{{end}}</select></label>
+  <label class="wide">Resultado <input name="resultado" maxlength="500" required placeholder="Qué dijo el cliente"></label>
+  <label>Se comprometió a pagar el <input type="date" name="compromiso_fecha"></label>
+  <label>Importe comprometido <input name="compromiso_importe" inputmode="decimal"></label>
+  <div class="actions wide"><button class="primary">Registrar gestión</button></div>
+</form>
+{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Medio</th><th>Documento</th><th>Resultado</th><th>Compromiso</th><th>Usuario</th></tr></thead>
+  <tbody>
+  {{range $d.Gestiones}}<tr>
+    <td>{{fecha .Fecha}}</td><td>{{.Medio}}</td><td class="code">{{.Documento}}</td><td>{{.Resultado}}</td>
+    <td>{{if not .CompromisoFecha.IsZero}}{{fecha .CompromisoFecha}}{{if .CompromisoImporte}} · {{amt0 .CompromisoImporte}}{{end}}{{end}}</td><td>{{.Usuario}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Sin gestiones registradas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<p class="no-print"><a href="/crm/por-cobrar">← Cuentas por cobrar</a></p>
+{{end}}

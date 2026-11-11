@@ -477,7 +477,7 @@
         t += cents(tr.querySelector(".importe").value);
         neto += neto1;
       });
-      document.getElementById("pagos-total").textContent = n ? n + (n === 1 ? " documento · " : " documentos · ") + (t / 100).toFixed(2) + " · al proveedor " + (neto / 100).toFixed(2) : "";
+      document.getElementById("pagos-total").textContent = n ? n + (n === 1 ? " documento · " : " documentos · ") + (t / 100).toFixed(2) + " · " + (pagoForm.getAttribute("data-neto") || "al proveedor") + " " + (neto / 100).toFixed(2) : "";
     };
     pagoForm.addEventListener("input", function (e) {
       var tr = e.target.closest("tr[data-doc]");
@@ -486,6 +486,58 @@
     });
     pagoForm.addEventListener("change", totalPagos);
     totalPagos();
+  }
+
+  // opportunities board: drag a card to another stage
+  var kanban = document.querySelector("[data-kanban]");
+  if (kanban) {
+    var arrastrada = null;
+    kanban.addEventListener("dragstart", function (e) {
+      arrastrada = e.target.closest(".kanban-card");
+      if (!arrastrada) return;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", arrastrada.getAttribute("data-id"));
+      arrastrada.classList.add("arrastrando");
+    });
+    kanban.addEventListener("dragend", function () {
+      if (arrastrada) arrastrada.classList.remove("arrastrando");
+      kanban.querySelectorAll(".kanban-col.sobre").forEach(function (c) { c.classList.remove("sobre"); });
+    });
+    kanban.addEventListener("dragover", function (e) {
+      var col = e.target.closest(".kanban-col");
+      if (!col || !arrastrada) return;
+      e.preventDefault();
+      kanban.querySelectorAll(".kanban-col.sobre").forEach(function (c) { if (c !== col) c.classList.remove("sobre"); });
+      col.classList.add("sobre");
+    });
+    kanban.addEventListener("drop", function (e) {
+      var col = e.target.closest(".kanban-col");
+      if (!col || !arrastrada) return;
+      e.preventDefault();
+      col.classList.remove("sobre");
+      var card = arrastrada, origen = card.closest(".kanban-col"), etapa = col.getAttribute("data-etapa");
+      if (origen === col) return;
+      var motivo = "";
+      if (etapa === "perdida") {
+        motivo = window.prompt("¿Por qué se perdió?") || "";
+        if (!motivo.trim()) return;
+      }
+      var body = new URLSearchParams();
+      body.set("csrf", kanban.getAttribute("data-csrf"));
+      body.set("etapa", etapa);
+      body.set("motivo", motivo);
+      col.querySelector(".kanban-cards").appendChild(card);
+      fetch("/crm/oportunidades/" + card.getAttribute("data-id") + "/etapa", {
+        method: "POST", body: body, credentials: "same-origin", headers: { "X-Requested-With": "fetch" }
+      }).then(function (r) {
+        if (r.ok) { window.location.reload(); return; }
+        origen.querySelector(".kanban-cards").appendChild(card);
+        r.text().then(function (t) { window.alert(t || "No se pudo mover la oportunidad."); });
+      }).catch(function () {
+        origen.querySelector(".kanban-cards").appendChild(card);
+        window.alert("No se pudo mover la oportunidad.");
+      });
+    });
   }
 
   var form = document.getElementById("voucher");

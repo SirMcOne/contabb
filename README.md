@@ -118,6 +118,13 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   vencimiento (las salidas sin lote toman los que vencen primero), stock mínimo, tomas de inventario con ajuste de
   sobrantes y faltantes, costeo mensual contabilizado (costo de ventas 69/20, devoluciones, faltantes, sobrantes y
   otras salidas) y libros electrónicos 12.1 y 13.1.
+- Ventas y CRM: prospectos que se convierten en oportunidades, embudo de ventas en tablero (prospección, calificación,
+  propuesta, negociación, ganada o perdida) con monto ponderado por probabilidad, actividades agendadas (llamadas,
+  reuniones, correos, visitas y tareas), cotizaciones de venta con validez que se convierten en órdenes de venta,
+  vendedores con comisión sobre el valor de venta y meta mensual, líneas de crédito por cliente revisadas al generar
+  cada orden (deuda más órdenes por facturar), cuentas por cobrar desde los asientos (12 y 13) con antigüedad de
+  saldos y estado de cuenta, gestiones de cobranza con compromisos de pago, y recibos de cobranza contabilizados con
+  la retención del IGV y la detracción del cliente.
 - Trabajadores (Perú): ficha de cada trabajador con los datos que pide el T-Registro
   (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
   remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
@@ -271,6 +278,7 @@ internal/localization/pe/tregistro.go archivos de carga masiva del T-Registro (A
 internal/localization/pe/plame.go    archivos de importación del PLAME y de AFPnet
 internal/facturacion/        configuración, series, catálogo de productos y listas de precios, emisión y asiento de provisión
 internal/compras/            requerimientos, cotizaciones, órdenes de compra, recepciones, cuentas por pagar y pagos, proveedores
+internal/crm/                 prospectos, oportunidades, actividades, cotizaciones, vendedores y comisiones, crédito, cuentas por cobrar y cobranzas
 internal/inventario/          almacenes, kardex, movimientos, lotes, tomas de inventario y costeo mensual
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes

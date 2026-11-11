@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}
+<div class="titlebar">
+  <h1>Registrar cobranza en {{if eq $c.Moneda "US"}}dólares{{else}}soles{{end}}</h1>
+  <a class="button" href="/crm/cobranzas/nueva?moneda={{if eq $c.Moneda "US"}}MN{{else}}US{{end}}{{if $d.Q}}&amp;cliente={{$d.Q}}{{end}}">Ver los documentos en {{if eq $c.Moneda "US"}}soles{{else}}dólares{{end}}</a>
+</div>
+<form class="filters" method="get" action="/crm/cobranzas/nueva">
+  <input type="hidden" name="moneda" value="{{$c.Moneda}}">
+  <input name="cliente" value="{{$d.Q}}" placeholder="Cliente o RUC" aria-label="Buscar">
+  <button>Buscar</button>
+</form>
+<form method="post" action="/crm/cobranzas" id="programar-pagos" data-neto="neto" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="moneda" value="{{$c.Moneda}}">
+  <input type="hidden" name="q" value="{{$d.Q}}">
+  <label>Fecha del cobro <input type="date" name="fecha" value="{{iso $c.Fecha}}" required></label>
+  <label>Cuenta de caja o bancos <input name="cuenta_caja" value="{{$c.CuentaCaja}}" inputmode="numeric" placeholder="104101" required></label>
+  <label>Anexo de la cuenta <input name="anexo_caja" value="{{$c.AnexoCaja}}" maxlength="20" placeholder="Si la cuenta lo pide"></label>
+  <label>Referencia <input name="referencia" value="{{$c.Referencia}}" maxlength="60" placeholder="Depósito, transferencia, cheque…"></label>
+  <label class="wide">Observaciones <input name="observaciones" value="{{$c.Observaciones}}" maxlength="300"></label>
+
+  <div class="wide table-wrap">
+  <table class="grid items">
+    <thead><tr><th></th><th>Cliente</th><th>Documento</th><th>Vence</th><th class="num">Saldo</th><th class="num">Cobrado</th>
+      <th class="num">Retención</th><th class="num">Detracción</th><th class="num">Neto</th></tr></thead>
+    <tbody>
+    {{range $d.Docs}}{{$k := .Clave}}<tr data-doc>
+      <td><input type="checkbox" name="doc" value="{{$k}}" {{if .Elegido}}checked{{end}} aria-label="Cobrar {{.TipoDoc}} {{.NumDoc}}"></td>
+      <td>{{.Cliente}} <small class="code muted">{{.Anexo}}</small></td>
+      <td class="code">{{.TipoDoc}} {{.NumDoc}}</td>
+      <td class="{{if gt .Dias 0}}vencido{{end}}">{{fecha .FechaVen}}</td>
+      <td class="num">{{amt0 .Saldo}}</td>
+      <td><input name="importe_{{$k}}" value="{{.Importe}}" inputmode="decimal" class="num w-num importe" aria-label="Importe cobrado"></td>
+      <td><input name="retencion_{{$k}}" value="{{.Retencion}}" inputmode="decimal" class="num w-num retencion" aria-label="Retención"></td>
+      <td><input name="detraccion_{{$k}}" value="{{.Detraccion}}" inputmode="decimal" class="num w-num detraccion" aria-label="Detracción"></td>
+      <td class="num neto"></td>
+    </tr>{{else}}<tr><td colspan="9" class="empty">No hay documentos por cobrar en esta moneda.</td></tr>{{end}}
+    </tbody>
+    <tfoot><tr class="title"><td colspan="9" id="pagos-total"></td></tr></tfoot>
+  </table>
+  </div>
+  <p class="wide muted">Retención: el IGV que retuvo el cliente agente de retención (3 %), con su comprobante de retención. Detracción: lo
+    que el cliente depositó en la cuenta de la empresa en el Banco de la Nación. Ambas van a las cuentas de la configuración de ventas.</p>
+  <div class="actions wide">
+    <button class="primary">Registrar y contabilizar</button>
+    <a href="/crm/cobranzas">Cancelar</a>
+  </div>
+</form>
+{{end}}

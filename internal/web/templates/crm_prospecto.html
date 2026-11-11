@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$puede := .S.Puede "crm"}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>{{if $p.ID}}{{$p.Nombre}} <span class="estado estado-pr-{{$p.Estado}}">{{$p.Estado}}</span>{{else}}Nuevo prospecto{{end}}</h1>
+  {{if $p.OportunidadID}}<a class="button" href="/crm/oportunidades/{{$p.OportunidadID}}">Ver la oportunidad</a>{{end}}
+</div>
+<form method="post" action="/crm/prospectos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="id" value="{{$p.ID}}">
+  <label>Contacto <input name="contacto" value="{{$p.Contacto}}" maxlength="100"></label>
+  <label>Empresa <input name="razon_social" value="{{$p.RazonSocial}}" maxlength="100"></label>
+  <label>Documento <select name="doc_tipo">{{range list "6:RUC" "1:DNI" "4:Carné de extranjería" "7:Pasaporte"}}{{$o := split .}}<option value="{{index $o 0}}" {{if eq (index $o 0) $p.DocTipo}}selected{{end}}>{{index $o 1}}</option>{{end}}</select></label>
+  <label>Número <input name="doc" value="{{$p.Doc}}" maxlength="15"></label>
+  <label>Teléfono <input type="tel" name="telefono" value="{{$p.Telefono}}" maxlength="30"></label>
+  <label>Correo <input type="email" name="email" value="{{$p.Email}}" maxlength="250"></label>
+  <label>Origen <select name="origen"><option value="">—</option>{{range $d.Origenes}}<option {{if eq . $p.Origen}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Vendedor <select name="vendedor"><option value="">—</option>{{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $p.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  {{if ne $p.Estado "convertido"}}<label>Estado <select name="estado">{{range $d.Estados}}<option {{if eq . $p.Estado}}selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
+  <label class="wide">Notas <textarea name="notas" rows="3" maxlength="2000">{{$p.Notas}}</textarea></label>
+  {{if and $puede (ne $p.Estado "convertido")}}<div class="actions wide"><button class="primary">Guardar</button> <a href="/crm/prospectos">Cancelar</a></div>{{end}}
+</form>
+
+{{if $p.ID}}
+{{if and $puede (ne $p.Estado "convertido") (ne $p.Estado "descartado")}}
+<h2>Convertir en oportunidad</h2>
+<form method="post" action="/crm/prospectos/{{$p.ID}}/convertir" class="inline-form">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Título <input name="titulo" placeholder="Venta a {{$p.Nombre}}" maxlength="100"></label>
+  <label>Monto estimado <input name="monto" inputmode="decimal" class="w-num"></label>
+  <label>Moneda <select name="moneda"><option>PEN</option><option>USD</option></select></label>
+  <button class="primary">Convertir</button>
+</form>
+{{end}}
+
+<h2>Actividades</h2>
+{{$volver := printf "/crm/prospectos/%d" $p.ID}}
+{{template "crm_actividades_tabla" (dict "Lista" $d.Actividades "CSRF" $csrf "Puede" $puede "Volver" $volver)}}
+{{if $puede}}{{template "crm_actividad_form" (dict "D" $d "Campo" "prospecto_id" "ID" $p.ID "CSRF" $csrf "Volver" $volver)}}{{end}}
+{{end}}
+<p><a href="/crm/prospectos">← Prospectos</a></p>
+{{end}}

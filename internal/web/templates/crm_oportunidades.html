@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$d := .Data}}{{$puede := .S.Puede "crm"}}
+<div class="titlebar">
+  <h1>Oportunidades</h1>
+  {{if $puede}}<a class="button primary" href="/crm/oportunidades/nueva">Nueva oportunidad</a>{{end}}
+</div>
+<p class="muted">En curso: S/ {{amt0 $d.Abierto}} · ponderado por probabilidad: S/ {{amt0 $d.Ponderado}}. Los montos en dólares se
+  convierten al último tipo de cambio. Las ganadas y perdidas se muestran 90 días.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{$d.F.Texto}}" placeholder="Título o cliente" aria-label="Buscar">
+  <select name="vendedor" aria-label="Vendedor"><option value="">Todos los vendedores</option>
+    {{range $d.Vendedores}}<option value="{{.Codigo}}" {{if eq .Codigo $d.F.Vendedor}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<div class="kanban" {{if $puede}}data-kanban data-csrf="{{.S.CSRF}}"{{end}}>
+  {{range $d.Columnas}}<section class="kanban-col kanban-{{.Clave}}" data-etapa="{{.Clave}}">
+    <header><h2>{{.Nombre}}</h2><small>{{len .Oportunidades}} · S/ {{amt0 .Total}}</small></header>
+    <div class="kanban-cards">
+    {{range .Oportunidades}}<article class="kanban-card {{if .Atrasada}}atrasada{{end}}" {{if $puede}}draggable="true"{{end}} data-id="{{.ID}}">
+      <a href="/crm/oportunidades/{{.ID}}"><strong>{{.Titulo}}</strong></a>
+      <p>{{.ClienteNombre}}</p>
+      <p class="kanban-meta"><span>{{.Moneda}} {{amt0 .Monto}}</span> <span>{{.Probabilidad}} %</span></p>
+      <p class="kanban-meta">{{if not .Cierre.IsZero}}<span {{if .Atrasada}}class="vencido"{{end}}>cierre {{fecha .Cierre}}</span>{{end}}
+        {{if .Vendedor}}<span class="code">{{.Vendedor}}</span>{{end}}{{if .Pendientes}} <span title="Actividades pendientes">● {{.Pendientes}}</span>{{end}}</p>
+    </article>{{end}}
+    </div>
+  </section>{{end}}
+</div>
+{{if $puede}}<p class="muted no-print">Arrastre una tarjeta a otra etapa para moverla. Para marcarla como perdida se pide el motivo.</p>{{end}}
+{{end}}

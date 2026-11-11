@@ -281,3 +281,25 @@ input.invalid { border-color: var(--warn); }
 @media print {
   .boleta { break-after: page; }
 }
+.estado-pr-nuevo, .estado-cot-pendiente { color: var(--accent); }
+.estado-pr-contactado, .estado-pr-calificado, .estado-cot-aceptada { color: var(--warn); }
+.estado-pr-convertido, .estado-cot-ordenada, .estado-op-ganada { color: var(--ok); }
+.estado-pr-descartado, .estado-cot-rechazada, .estado-cot-anulada, .estado-cot-vencida, .estado-op-perdida { color: var(--danger); }
+
+/* opportunities board */
+.kanban { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: .75rem; overflow-x: auto; padding-bottom: .5rem; }
+.kanban-col { background: var(--title-row); border: 1px solid var(--border); border-radius: 8px; padding: .5rem; min-height: 12rem; }
+.kanban-col.sobre { outline: 2px dashed var(--accent); }
+.kanban-col header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .5rem; }
+.kanban-col h2 { font-size: .95rem; margin: 0; }
+.kanban-col header small { color: var(--muted); white-space: nowrap; }
+.kanban-ganada { border-top: 3px solid var(--ok); }
+.kanban-perdida { border-top: 3px solid var(--danger); }
+.kanban-cards { display: flex; flex-direction: column; gap: .5rem; min-height: 3rem; }
+.kanban-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: .5rem .6rem; font-size: .9rem; }
+.kanban-card[draggable="true"] { cursor: grab; }
+.kanban-card.arrastrando { opacity: .5; }
+.kanban-card.atrasada { border-left: 3px solid var(--danger); }
+.kanban-card p { margin: .2rem 0 0; }
+.kanban-meta { display: flex; justify-content: space-between; gap: .5rem; color: var(--muted); font-size: .8rem; }
+@media (max-width: 700px) { .kanban { grid-template-columns: repeat(6, 80vw); } }

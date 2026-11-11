@@ -1,0 +1,57 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$v := $c.Datos}}{{$t := $v.Totales}}{{$csrf := .S.CSRF}}{{$puede := .S.Puede "crm"}}
+<div class="titlebar">
+  <h1>Cotización {{$c.Codigo}} <span class="estado estado-cot-{{$c.Estado}}">{{$c.Estado}}</span></h1>
+  <div class="no-print actions-inline">
+    {{if and $puede $c.Editable}}<a class="button" href="/crm/cotizaciones/{{$c.ID}}/editar">Modificar</a>{{end}}
+    {{if $puede}}<a class="button" href="/crm/cotizaciones/nueva?copiar={{$c.ID}}">Copiar</a>{{end}}
+    <a class="button" href="/crm/cotizaciones/{{$c.ID}}/impresion">Imprimir</a>
+  </div>
+</div>
+{{if $c.OrdenID}}<p>Se convirtió en la orden de venta <a class="code" href="/ordenes/{{$c.OrdenID}}">{{$c.Orden}}</a>.</p>{{end}}
+{{if eq $c.Estado "rechazada"}}<p>El cliente la rechazó: {{$c.Motivo}}</p>{{end}}
+{{if eq $c.Estado "vencida"}}<p class="flash">Venció el {{fecha $c.Validez}}. Modifíquela para extender su validez, o cópiela.</p>{{end}}
+
+{{if and (or (eq $c.Estado "pendiente") (eq $c.Estado "aceptada")) (.S.Puede "facturar")}}
+<form method="post" action="/crm/cotizaciones/{{$c.ID}}/orden" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Fecha de la orden <input type="date" name="fecha" value="{{$d.Hoy}}"></label>
+  <button class="primary">Generar orden de venta</button>
+  <small class="muted">Se revisa la línea de crédito del cliente.</small>
+</form>
+{{end}}
+{{if and $puede $c.Editable}}
+<div class="no-print actions-inline">
+  <form method="post" action="/crm/cotizaciones/{{$c.ID}}/responder" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="respuesta" value="aceptada"><button>El cliente la aceptó</button></form>
+  <form method="post" action="/crm/cotizaciones/{{$c.ID}}/responder" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="respuesta" value="rechazada">
+    <input name="motivo" placeholder="Motivo del rechazo" aria-label="Motivo del rechazo" maxlength="200" required> <button>La rechazó</button></form>
+</div>
+{{end}}
+
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $c.Fecha}}</dd></div>
+  <div><dt>Válida hasta</dt><dd>{{fecha $c.Validez}}</dd></div>
+  <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}} {{if $v.ClienteDoc}}<a class="code" href="/crm/clientes/{{$v.ClienteDoc}}">{{$v.ClienteDoc}}</a>{{end}}</dd></div>
+  <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+  {{if $c.Vendedor}}<div><dt>Vendedor</dt><dd class="code">{{$c.Vendedor}}</dd></div>{{end}}
+  {{with $d.Op}}<div class="wide"><dt>Oportunidad</dt><dd><a href="/crm/oportunidades/{{.ID}}">{{.Codigo}} · {{.Titulo}}</a></dd></div>{{end}}
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Valor unit.</th><th class="num">Precio unit.</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{range $v.Items}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Descripcion}}</td><td class="num">{{.ValorUnitario}}</td><td class="num">{{.PrecioUnitario}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  <tfoot>
+    <tr><td colspan="5">IGV</td><td class="num">{{$t.IGV}}</td></tr>
+    <tr class="title"><td colspan="5">Total</td><td class="num">{{$v.Moneda}} {{$t.Total}}</td></tr>
+  </tfoot>
+</table>
+</div>
+{{if $c.Condiciones}}<p><strong>Condiciones:</strong> {{$c.Condiciones}}</p>{{end}}
+{{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+{{if and $puede (ne $c.Estado "ordenada") (ne $c.Estado "anulada")}}
+<form method="post" action="/crm/cotizaciones/{{$c.ID}}/anular" class="no-print" data-confirm="¿Anular la cotización {{$c.Codigo}}?">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Anular</button></form>{{end}}
+<p><a href="/crm/cotizaciones">← Cotizaciones</a></p>
+{{end}}

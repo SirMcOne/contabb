@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Vendedores</h1>
+<p class="muted">Cada vendedor gana su comisión sobre el valor de venta sin IGV. Vincúlelo a su usuario para que vea primero sus
+  actividades y quede como vendedor de lo que registra.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Nombre</th><th>Correo</th><th>Usuario</th><th class="num">Comisión %</th><th class="num">Meta mensual S/</th><th>Activo</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td>{{.Email}}</td><td>{{.Usuario}}</td>
+    <td class="num">{{amt .Comision}}</td><td class="num">{{amt .Meta}}</td><td>{{if .Activo}}sí{{else}}no{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">No hay vendedores.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<h2>Agregar o modificar</h2>
+<p class="muted">Para modificar un vendedor, escriba su mismo código.</p>
+<form method="post" action="/crm/vendedores" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Código <input name="codigo" maxlength="10" required></label>
+  <label>Nombre <input name="nombre" maxlength="100" required></label>
+  <label>Correo <input type="email" name="email" maxlength="250"></label>
+  <label>Usuario <select name="usuario_id"><option value="0">—</option>{{range $d.Usuarios}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Comisión % <input name="comision" inputmode="decimal" placeholder="2.50"></label>
+  <label>Meta mensual S/ <input name="meta" inputmode="decimal"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{end}}

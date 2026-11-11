@@ -25,6 +25,7 @@ import (
 	"contabb/internal/compras"
 	"contabb/internal/contab"
 	"contabb/internal/correo"
+	"contabb/internal/crm"
 	"contabb/internal/decolecta"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
@@ -57,6 +58,7 @@ type Server struct {
 	pln   *planilla.Service
 	cmp   *compras.Service
 	inv   *inventario.Service
+	crm   *crm.Service
 	ia    *ia.Service // optional: questions in natural language
 
 	pla *plataforma.Service // the owner's console and the demo requests
@@ -163,6 +165,8 @@ var funcs = template.FuncMap{
 	},
 	"deref64":         func(f *float64) float64 { return *f },
 	"nombreOperacion": inventario.NombreOperacion,
+	"nombreEtapa":     crm.NombreEtapa,
+	"nombreActividad": crm.NombreActividad,
 	"cu": func(f float64) string {
 		s := strings.TrimRight(strconv.FormatFloat(f, 'f', 4, 64), "0")
 		if i := strings.IndexByte(s, '.'); i >= 0 && len(s)-i < 3 {
@@ -239,6 +243,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.pln = planilla.New(pool, s.svc, nil)
 	s.cmp = compras.New(pool, s.svc)
 	s.inv = inventario.New(pool, s.svc)
+	s.crm = crm.New(pool, s.svc, s.fac)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
 	s.leg = planilla.New(pool, nil, nil)
@@ -423,6 +428,43 @@ func (s *Server) routes() {
 	s.handle("POST /inventario/almacenes", s.inventarioAlmacenGuardar, "inventario")
 	s.handle("GET /inventario/config", s.inventarioConfig, accesoLibre)
 	s.handle("POST /inventario/config", s.inventarioConfigGuardar, "inventario")
+	s.handle("GET /crm/prospectos", s.crmProspectos, accesoLibre)
+	s.handle("GET /crm/prospectos/nuevo", s.crmProspecto, "crm")
+	s.handle("GET /crm/prospectos/{id}", s.crmProspecto, accesoLibre)
+	s.handle("POST /crm/prospectos", s.crmProspectoGuardar, "crm")
+	s.handle("POST /crm/prospectos/{id}/convertir", s.crmProspectoConvertir, "crm")
+	s.handle("GET /crm/oportunidades", s.crmOportunidades, accesoLibre)
+	s.handle("GET /crm/oportunidades/nueva", s.crmOportunidad, "crm")
+	s.handle("GET /crm/oportunidades/{id}", s.crmOportunidad, accesoLibre)
+	s.handle("POST /crm/oportunidades", s.crmOportunidadGuardar, "crm")
+	s.handle("POST /crm/oportunidades/{id}/etapa", s.crmOportunidadEtapa, "crm")
+	s.handle("GET /crm/actividades", s.crmActividades, accesoLibre)
+	s.handle("POST /crm/actividades", s.crmActividadGuardar, "crm")
+	s.handle("POST /crm/actividades/{id}/hecha", s.crmActividadHecha, "crm")
+	s.handle("POST /crm/actividades/{id}/eliminar", s.crmActividadEliminar, "crm")
+	s.handle("GET /crm/cotizaciones", s.crmCotizaciones, accesoLibre)
+	s.handle("GET /crm/cotizaciones/nueva", s.crmCotizacionForm, "crm")
+	s.handle("GET /crm/cotizaciones/{id}", s.crmCotizacion, accesoLibre)
+	s.handle("GET /crm/cotizaciones/{id}/editar", s.crmCotizacionForm, "crm")
+	s.handle("GET /crm/cotizaciones/{id}/impresion", s.crmCotizacionImpresion, accesoLibre)
+	s.handle("POST /crm/cotizaciones", s.crmCotizacionGuardar, "crm")
+	s.handle("POST /crm/cotizaciones/{id}/responder", s.crmCotizacionResponder, "crm")
+	s.handle("POST /crm/cotizaciones/{id}/anular", s.crmCotizacionAnular, "crm")
+	s.handle("POST /crm/cotizaciones/{id}/orden", s.crmCotizacionOrden, "facturar")
+	s.handle("GET /crm/por-cobrar", s.crmPorCobrar, accesoLibre)
+	s.handle("GET /crm/clientes/{doc}", s.crmCliente, accesoLibre)
+	s.handle("POST /crm/gestiones", s.crmGestionGuardar, "cobranza")
+	s.handle("GET /crm/cobranzas", s.crmCobranzas, accesoLibre)
+	s.handle("GET /crm/cobranzas/nueva", s.crmCobranzaForm, "cobranza")
+	s.handle("POST /crm/cobranzas", s.crmCobranzaGuardar, "cobranza")
+	s.handle("GET /crm/cobranzas/{id}", s.crmCobranzaVer, accesoLibre)
+	s.handle("GET /crm/comisiones", s.crmComisiones, "ventas_config")
+	s.handle("GET /crm/vendedores", s.crmVendedores, "ventas_config")
+	s.handle("POST /crm/vendedores", s.crmVendedorGuardar, "ventas_config")
+	s.handle("GET /crm/clientes", s.crmClientes, accesoLibre)
+	s.handle("POST /crm/clientes", s.crmClienteGuardar, "ventas_config")
+	s.handle("GET /crm/config", s.crmConfig, accesoLibre)
+	s.handle("POST /crm/config", s.crmConfigGuardar, "ventas_config")
 	s.handle("GET /compras/config", s.comprasConfig, accesoLibre)
 	s.handle("POST /compras/config", s.comprasConfigGuardar, "compras")
 	s.handle("GET /cpe", s.cpeLista, accesoLibre)

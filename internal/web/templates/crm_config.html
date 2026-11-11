@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}
+<h1>Configuración de ventas</h1>
+<form method="post" action="/crm/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <fieldset class="wide"><legend>Cotizaciones y crédito</legend><div class="form-grid">
+    <label>Validez de las cotizaciones (días) <input name="validez_cotizacion" value="{{$c.ValidezCotizacion}}" inputmode="numeric" required></label>
+    <label class="check"><input type="checkbox" name="bloquear_credito" {{if $c.BloquearCredito}}checked{{end}}> Rechazar las órdenes que exceden la línea de crédito</label>
+    <p class="wide muted">Sin marcar, contabb genera la orden y solo avisa que excede la línea. Los clientes con el crédito bloqueado siguen la
+      misma regla.</p>
+  </div></fieldset>
+  <fieldset class="wide"><legend>Cobranzas</legend><div class="form-grid">
+    <label>Subdiario de cobranzas <select name="subdiario_cobros"><option value="">—</option>{{range $d.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.SubdiarioCobros}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label>Cuenta de las retenciones del IGV de clientes <input name="cta_retenciones" value="{{$c.CtaRetenciones}}" inputmode="numeric" placeholder="401141"></label>
+    <label>Cuenta de las detracciones (Banco de la Nación) <input name="cta_detracciones" value="{{$c.CtaDetracciones}}" inputmode="numeric" placeholder="104109"></label>
+    <p class="wide muted">El recibo de cobranza carga la caja o el banco por lo recibido, la cuenta de retenciones por el IGV que retuvo el cliente
+      y la de detracciones por lo que depositó en el Banco de la Nación, y abona la cuenta por cobrar de cada documento.</p>
+  </div></fieldset>
+  {{if .S.Puede "ventas_config"}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
+</form>
+{{end}}
