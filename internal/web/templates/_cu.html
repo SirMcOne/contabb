@@ -1,0 +1,24 @@
+{{/* tabs of the compliance pages; takes the active key */}}
+{{define "cu_tabs"}}
+<nav class="tabs no-print" aria-label="Cumplimientos">
+  <a href="/cumplimiento" {{if eq . "cu-tablero"}}aria-current="page"{{end}}>Tablero</a>
+  <a href="/cumplimiento/programacion" {{if eq . "cu-prog"}}aria-current="page"{{end}}>Programación y semáforo</a>
+  <a href="/cumplimiento/obligaciones" {{if eq . "cu-obl"}}aria-current="page"{{end}}>Obligaciones</a>
+  <a href="/cumplimiento/hallazgos" {{if eq . "cu-hal"}}aria-current="page"{{end}}>Hallazgos</a>
+  <a href="/cumplimiento/indicadores" {{if eq . "cu-ind"}}aria-current="page"{{end}}>Indicadores</a>
+</nav>
+{{end}}
+
+{{/* the compliance orders of an asset, unit, worker or contractor */}}
+{{define "cu_vinculos"}}
+<h2>Cumplimientos</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Orden</th><th>Obligación</th><th>Vence</th><th>Estado</th><th>Cierre</th></tr></thead>
+  <tbody>{{range .}}<tr {{if .Vencida}}class="vencido"{{end}}><td class="code"><a href="/cumplimiento/ordenes/{{.ID}}">{{.Folio}}</a></td>
+    <td>{{.Titulo}}</td><td>{{fecha .Vence}}</td><td>{{cuEstado .Estado}}</td>
+    <td>{{if not .Cerrada.IsZero}}{{fecha .Cerrada}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+
+{{/* the priority of an order */}}
+{{define "cu_prioridad"}}<span class="badge prioridad-{{.}}">{{if eq . "critica"}}crítica{{else}}{{.}}{{end}}</span>{{end}}

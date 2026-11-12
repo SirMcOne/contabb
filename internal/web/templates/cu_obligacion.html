@@ -1,0 +1,100 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$conf := .S.Puede "cumplimiento_config"}}{{$csrf := .S.CSRF}}
+<h1>{{if $o.ID}}{{$o.Nombre}} <small class="code muted">{{$o.Codigo}}</small>{{else}}Nueva obligación{{end}}</h1>
+{{template "cu_tabs" "cu-obl"}}
+<form method="post" action="/cumplimiento/obligaciones{{if $o.ID}}/{{$o.ID}}{{end}}" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <fieldset class="wide"><legend>Qué se debe cumplir</legend><div class="form-grid">
+    <label>Código <input name="codigo" value="{{$o.Codigo}}" maxlength="20" required></label>
+    <label class="wide">Nombre <input name="nombre" value="{{$o.Nombre}}" maxlength="150" required placeholder="Recarga de extintores"></label>
+    <label>Tipo <select name="tipo">{{range $d.Tipos}}<option value="{{.Codigo}}" {{if eq .Codigo $o.Tipo}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Categoría <input name="categoria" value="{{$o.Categoria}}" list="dl-categorias" maxlength="60"></label>
+    <datalist id="dl-categorias">{{range $d.Categorias}}<option value="{{.}}">{{end}}</datalist>
+    <label class="wide">Norma y artículo <input name="norma" value="{{$o.Norma}}" maxlength="200" placeholder="Ley 29783, art. 35"></label>
+    <label>Autoridad <input name="autoridad" value="{{$o.Autoridad}}" maxlength="100" placeholder="SUNAFIL, municipalidad, DIGESA…"></label>
+    <label>Se aplica a <input name="elemento" value="{{$o.Elemento}}" maxlength="150" placeholder="Activo, local o servicio"></label>
+    <label>Activo fijo <select name="activo"><option value="">—</option>{{range $d.Activos}}<option value="{{.ID}}" {{if eq .ID $o.ActivoID}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Unidad inmobiliaria <select name="unidad"><option value="">—</option>{{range $d.Unidades}}<option value="{{.ID}}" {{if eq .ID $o.UnidadID}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Área <select name="area"><option value="">—</option>{{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $o.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+    <label class="wide">Descripción <textarea name="descripcion" rows="2" maxlength="2000">{{$o.Descripcion}}</textarea></label>
+  </div></fieldset>
+
+  <fieldset class="wide"><legend>Riesgo</legend><div class="form-grid">
+    <label>Impacto (1 a 5) <select name="impacto">{{range $i := list "1" "2" "3" "4" "5"}}<option {{if eq $i (printf "%d" $o.Impacto)}}selected{{end}}>{{$i}}</option>{{end}}</select></label>
+    <label>Probabilidad (1 a 5) <select name="probabilidad">{{range $i := list "1" "2" "3" "4" "5"}}<option {{if eq $i (printf "%d" $o.Probabilidad)}}selected{{end}}>{{$i}}</option>{{end}}</select></label>
+    <label>Multa por incumplir (UIT) <input name="multa_uit" value="{{if ne $o.MultaUIT "0"}}{{$o.MultaUIT}}{{end}}" inputmode="decimal" class="num"></label>
+    <p class="wide muted">Riesgo = impacto × probabilidad: desde 20 es crítico, desde 12 alto, desde 6 medio. Da la prioridad de sus órdenes.
+      {{if $o.ID}}Actual: {{$o.Riesgo}} {{template "cu_prioridad" $o.Prioridad}}{{end}}</p>
+  </div></fieldset>
+
+  <fieldset class="wide"><legend>Quién</legend><div class="form-grid">
+    <label>Responsable <select name="responsable"><option value="">—</option>{{range $d.Usuarios}}<option value="{{.ID}}" {{if eq .ID $o.ResponsableID}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Aprueba <select name="aprobador"><option value="">Cualquiera con permiso</option>{{range $d.Usuarios}}<option value="{{.ID}}" {{if eq .ID $o.AprobadorID}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Lo ejecuta <select name="ejecucion"><option value="interno" {{if eq $o.Ejecucion "interno"}}selected{{end}}>Personal propio</option>
+      <option value="tercero" {{if eq $o.Ejecucion "tercero"}}selected{{end}}>Un tercero o contratista</option></select></label>
+    <label>RUC del contratista <input name="proveedor_doc" value="{{$o.ProveedorDoc}}" maxlength="11" inputmode="numeric"{{if .Consulta}} data-consulta="proveedor"{{end}}></label>
+    <label>Contratista <input name="proveedor" value="{{$o.Proveedor}}" maxlength="150"></label>
+    <label>N.º de contrato <input name="contrato" value="{{$o.Contrato}}" maxlength="60"></label>
+    <label>Plazo de atención (días) <input name="sla_dias" value="{{if $o.SLADias}}{{$o.SLADias}}{{end}}" inputmode="numeric" class="num"></label>
+    <label>Costo referencial S/ sin IGV <input name="costo" value="{{if $o.Costo}}{{$o.Costo}}{{end}}" inputmode="decimal" class="num"></label>
+    {{with $d.Plazo}}{{if .Ordenes}}<p class="wide muted">Este contratista cumplió {{.ATiempo}} de {{.Ordenes}} órdenes dentro del plazo pactado ({{.Pct}} %),
+      en {{printf "%.1f" .Dias}} días en promedio.</p>{{end}}{{end}}
+    <label class="check wide"><input type="checkbox" name="por_trabajador" {{if $o.PorTrabajador}}checked{{end}}> Cada orden lista a los trabajadores del área para
+      registrar su asistencia (capacitaciones, simulacros, exámenes médicos)</label>
+  </div></fieldset>
+
+  <fieldset class="wide"><legend>Cuándo</legend><div class="form-grid">
+    <label>Frecuencia <select name="frecuencia">{{range $d.Frecuencias}}<option value="{{.Codigo}}" {{if eq .Codigo $o.Frecuencia}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Cada cuántos días <input name="cada_dias" value="{{if $o.CadaDias}}{{$o.CadaDias}}{{end}}" inputmode="numeric" class="num" placeholder="si es cada N días"></label>
+    <label>Se programa <select name="modo">{{range $d.Modos}}<option value="{{.Codigo}}" {{if eq .Codigo $o.Modo}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Cronograma de SUNAT <select name="cronograma"><option value="">—</option>{{range $d.Cronogramas}}<option value="{{.Codigo}}" {{if eq .Codigo $o.Cronograma}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Próximo vencimiento <input type="date" name="proxima" value="{{iso $o.Proxima}}"></label>
+    <label>Abrir la orden con (días de anticipación) <input name="anticipacion" value="{{$o.Anticipacion}}" inputmode="numeric" class="num"></label>
+    <p class="wide muted"><strong>En fechas fijas</strong>: cada periodo abre su orden aunque la anterior siga abierta (por ejemplo, el 15 de cada mes).
+      <strong>Desde la última ejecución</strong>: el próximo vencimiento se cuenta desde el día en que se cierra la orden.
+      <strong>Al vencer un documento</strong>: al cerrar la orden se indica el nuevo vencimiento del documento renovado (licencia, certificado, póliza).
+      <strong>Según el cronograma de SUNAT</strong>: cada mes vence en la fecha que SUNAT fija para el último dígito del RUC de la empresa.</p>
+  </div></fieldset>
+
+  <fieldset class="wide"><legend>Cómo se ejecuta</legend><div class="form-grid">
+    <label class="wide">Checklist: un paso por línea <textarea name="checklist" rows="5" maxlength="5000" placeholder="Prueba de encendido&#10;Limpieza de bornes&#10;Medición de batería">{{range $o.Checklist}}{{.}}
+{{end}}</textarea></label>
+    <label class="check"><input type="checkbox" name="evidencia" {{if $o.Evidencia}}checked{{end}}> Exigir evidencia (foto, acta o certificado) para cerrar</label>
+    <label class="check"><input type="checkbox" name="aprobacion" {{if $o.Aprobacion}}checked{{end}}> Exigir la aprobación de otra persona</label>
+    <label class="wide">Avisar además a <input name="correos" value="{{$o.Correos}}" placeholder="correos separados por coma"></label>
+    <label class="check"><input type="checkbox" name="activa" {{if $o.Activa}}checked{{end}}> Activa</label>
+  </div></fieldset>
+  {{if $conf}}<div class="actions wide"><button class="primary">Guardar</button> <a href="/cumplimiento/obligaciones">Cancelar</a></div>{{end}}
+</form>
+
+{{if $o.ID}}
+<h2>Órdenes</h2>
+{{if and (.S.Puede "cumplimiento") $o.Activa}}<form method="post" action="/cumplimiento/obligaciones/{{$o.ID}}/orden" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Abrir una orden ahora, con fecha límite <input type="date" name="vence" value="{{$d.Hoy}}" required></label>
+  <button>Abrir orden</button>
+</form>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Orden</th><th>Vence</th><th>Estado</th><th>Responsable</th><th>Cierre</th><th class="num">Monto</th></tr></thead>
+  <tbody>{{range $d.Ordenes}}<tr {{if .Vencida}}class="vencido"{{end}}>
+    <td class="code"><a href="/cumplimiento/ordenes/{{.ID}}">{{.Folio}}</a></td><td>{{fecha .Vence}}</td><td>{{cuEstado .Estado}}</td>
+    <td>{{.Responsable}}</td><td>{{if not .Cerrada.IsZero}}{{fecha .Cerrada}} · {{.CerradaPor}}{{end}}</td><td class="num">{{if .Monto}}{{amt .Monto}}{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Aún no tiene órdenes. Se abren solas desde {{$o.Anticipacion}} días antes del próximo vencimiento.</td></tr>{{end}}</tbody>
+</table>
+</div>
+
+<h2 id="documentos">Documentos base</h2>
+<p class="muted">Manuales, pólizas, contratos o la norma: quedan a mano para quien ejecuta las órdenes.</p>
+{{if $d.Docs}}<ul>{{range $d.Docs}}<li><a href="/cumplimiento/archivos/{{.ID}}" target="_blank" rel="noopener">{{.Nombre}}</a>
+  <small class="muted">{{.SubidoPor}} · {{fecha .Creado}}</small>
+  {{if $conf}}<form method="post" action="/cumplimiento/obligaciones/{{$o.ID}}/documentos/{{.ID}}/quitar" class="inline" data-confirm="¿Quitar {{.Nombre}}?">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><button class="link">Quitar</button></form>{{end}}</li>{{end}}</ul>{{end}}
+{{if $conf}}<form method="post" action="/cumplimiento/obligaciones/{{$o.ID}}/documentos" enctype="multipart/form-data" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="file" name="archivo" required aria-label="Documento">
+  <button>Agregar documento</button>
+</form>{{end}}
+{{end}}
+<p><a href="/cumplimiento/obligaciones">← Obligaciones</a></p>
+{{end}}

@@ -65,6 +65,15 @@
     <a href="/crm/vendedores" {{if eq $a "crm-vendedores"}}aria-current="page"{{end}}>Vendedores</a>{{end}}
     <a href="/crm/config" {{if eq $a "crm-config"}}aria-current="page"{{end}}>Configuración</a>
   </details>
+  <details class="grupo" data-grupo="cumplimiento" {{if or (eq $a "cu-tablero") (eq $a "cu-prog") (eq $a "cu-obl") (eq $a "cu-config") (eq $a "cu-hal") (eq $a "cu-ind")}}open{{end}}>
+    <summary>Cumplimientos</summary>
+    <a href="/cumplimiento" {{if eq $a "cu-tablero"}}aria-current="page"{{end}}>Tablero</a>
+    <a href="/cumplimiento/programacion" {{if eq $a "cu-prog"}}aria-current="page"{{end}}>Programación y semáforo</a>
+    <a href="/cumplimiento/obligaciones" {{if eq $a "cu-obl"}}aria-current="page"{{end}}>Obligaciones</a>
+    <a href="/cumplimiento/hallazgos" {{if eq $a "cu-hal"}}aria-current="page"{{end}}>Hallazgos y acciones</a>
+    <a href="/cumplimiento/indicadores" {{if eq $a "cu-ind"}}aria-current="page"{{end}}>Indicadores</a>
+    <a href="/cumplimiento/config" {{if eq $a "cu-config"}}aria-current="page"{{end}}>Configuración</a>
+  </details>
   <details class="grupo" data-grupo="compras" {{if or (eq $a "compras-ordenes") (eq $a "compras-config") (eq $a "compras-req") (eq $a "compras-cxp") (eq $a "compras-pagos") (eq $a "compras-ret") (eq $a "compras-prov")}}open{{end}}>
     <summary>Compras</summary>
     <a href="/compras/requerimientos" {{if eq $a "compras-req"}}aria-current="page"{{end}}>Requerimientos y cotizaciones</a>
@@ -164,6 +173,7 @@
   <a href="/plataforma/contactos" {{if eq $a "contactos"}}aria-current="page"{{end}}>Solicitudes de demo</a>
   <a href="/plataforma/correo" {{if eq $a "correo"}}aria-current="page"{{end}}>Correo y demo</a>
   <a href="/plataforma/legislacion" {{if eq $a "legislacion"}}aria-current="page"{{end}}>Legislación laboral</a>
+  <a href="/plataforma/cronograma" {{if eq $a "cronograma"}}aria-current="page"{{end}}>Cronograma de SUNAT</a>
 </nav>
 {{end}}
 <main {{if or .S .P}}class="with-nav"{{end}}>

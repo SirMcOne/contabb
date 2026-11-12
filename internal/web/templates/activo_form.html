@@ -191,4 +191,5 @@
   <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar el activo</button></form>{{end}}
 {{else}}<p class="muted">Activo en uso.</p>{{end}}
 {{end}}
+{{with .Data.Cumplimientos}}{{template "cu_vinculos" .}}{{end}}
 {{end}}

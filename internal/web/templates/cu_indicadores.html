@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$i := .Data.I}}
+<h1>Indicadores de cumplimiento</h1>
+{{template "cu_tabs" "cu-ind"}}
+<p class="muted">Doce meses, del {{fecha $i.Desde}} al {{fecha $i.Hasta}} (cambie el periodo en la barra superior). Lo abierto, vencido y la
+  exposición a multas son de hoy.</p>
+<div class="kpis">
+  <div class="kpi"><span class="kpi-valor">{{if lt $i.Pct 0}}—{{else}}{{$i.Pct}} %{{end}}</span>
+    <span class="kpi-nombre">a tiempo</span><small>{{$i.ATiempo}} de {{$i.Finalizadas}} órdenes finalizadas</small></div>
+  <div class="kpi"><span class="kpi-valor {{if $i.Vencidas}}vencido{{end}}">{{$i.Vencidas}}</span>
+    <span class="kpi-nombre">vencidas hoy</span><small>de {{$i.Abiertas}} órdenes abiertas</small></div>
+  <div class="kpi"><span class="kpi-valor">{{if $i.UIT}}S/ {{amt0 $i.Exposicion}}{{else}}{{$i.MultaUIT}} UIT{{end}}</span>
+    <span class="kpi-nombre">exposición a multas</span><small>{{$i.MultaUIT}} UIT de las obligaciones vencidas{{if $i.UIT}} · UIT S/ {{amt0 $i.UIT}}{{end}}</small></div>
+  <div class="kpi"><span class="kpi-valor {{if $i.HVencidos}}vencido{{end}}">{{$i.HAbiertos}}</span>
+    <span class="kpi-nombre">hallazgos abiertos</span><small>{{$i.HVencidos}} vencidos · {{$i.HCerrados}} cerrados en el periodo</small></div>
+  <div class="kpi"><span class="kpi-valor">S/ {{amt0 $i.Monto}}</span>
+    <span class="kpi-nombre">ejecutado</span><small>monto de las órdenes finalizadas</small></div>
+</div>
+
+<h2>Por mes</h2>
+<div class="table-wrap"><table class="grid indicadores">
+  <thead><tr><th>Mes</th><th class="num">Finalizadas</th><th class="num">A tiempo</th><th>Cumplimiento a tiempo</th></tr></thead>
+  <tbody>{{range $i.Meses}}<tr><td>{{mes .NumMes}} {{.Mes.Year}}</td><td class="num">{{.Finalizadas}}</td><td class="num">{{.ATiempo}}</td>
+    <td>{{if ge .Pct 0}}<meter min="0" max="100" value="{{.Pct}}" aria-label="{{.Pct}} % a tiempo"></meter> {{.Pct}} %{{else}}<span class="muted">sin órdenes</span>{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Por área</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Área</th><th class="num">Finalizadas</th><th class="num">A tiempo</th><th class="num">Abiertas</th><th class="num">Vencidas</th>
+    <th class="num">Ejecutado S/</th></tr></thead>
+  <tbody>{{range $i.PorArea}}<tr><td>{{.Area}}</td><td class="num">{{.Finalizadas}}</td>
+    <td class="num">{{if ge .Pct 0}}{{.Pct}} %{{end}}</td><td class="num">{{.Abiertas}}</td>
+    <td class="num">{{if .Vencidas}}<span class="vencido">{{.Vencidas}}</span>{{else}}0{{end}}</td><td class="num">{{amt .Monto}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Aún no hay órdenes.</td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Contratistas</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Contratista</th><th class="num">Con plazo pactado</th><th class="num">Dentro del plazo</th><th class="num">Días promedio</th>
+    <th class="num">Ejecutado S/</th></tr></thead>
+  <tbody>{{range $i.Contratistas}}<tr><td><a href="/compras/proveedores/{{.Doc}}">{{.Nombre}}</a> <small class="code muted">{{.Doc}}</small></td>
+    <td class="num">{{.Finalizadas}}</td><td class="num">{{if ge .Pct 0}}{{.Pct}} %{{end}}</td><td class="num">{{printf "%.1f" .Dias}}</td>
+    <td class="num">{{amt .Monto}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Sin órdenes de contratistas finalizadas en el periodo.</td></tr>{{end}}</tbody>
+</table></div>
+
+<h2>Hallazgos abiertos por severidad</h2>
+<p>Crítica: <strong>{{index $i.HPorSeveridad "critica"}}</strong> · Mayor: <strong>{{index $i.HPorSeveridad "mayor"}}</strong> ·
+  Menor: <strong>{{index $i.HPorSeveridad "menor"}}</strong>{{if $i.HNoEficaz}} · {{$i.HNoEficaz}} verificaciones no eficaces en el periodo{{end}}.
+  <a href="/cumplimiento/hallazgos">Ver hallazgos</a></p>
+{{end}}

@@ -10,6 +10,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/contab"
+	"contabb/internal/cumplimiento"
 	"contabb/internal/etiquetas"
 	"contabb/internal/money"
 )
@@ -219,6 +220,7 @@ func (s *Server) renderUnidad(w http.ResponseWriter, r *http.Request, u activos.
 		contratos, _ := s.alq.ContratosDeUnidad(ctx, u.ID)
 		estados, _ := s.alq.EstadosComerciales(ctx, se.EmpresaID, u.InmuebleID, fechaConsulta(r))
 		data["Contratos"], data["EstadoComercial"] = contratos, estados[u.ID]
+		data["Cumplimientos"] = s.cuVinculos(r, cumplimiento.Vinculo{UnidadID: u.ID})
 		if u.SaldoArea() > 0 {
 			data["CostoM2"] = costo.MulDiv(1_000_000, int64(u.SaldoArea()))
 		}

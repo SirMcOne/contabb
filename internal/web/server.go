@@ -26,6 +26,7 @@ import (
 	"contabb/internal/contab"
 	"contabb/internal/correo"
 	"contabb/internal/crm"
+	"contabb/internal/cumplimiento"
 	"contabb/internal/decolecta"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
@@ -59,7 +60,9 @@ type Server struct {
 	cmp   *compras.Service
 	inv   *inventario.Service
 	crm   *crm.Service
-	ia    *ia.Service // optional: questions in natural language
+	cu    *cumplimiento.Service
+	cron  *cumplimiento.Cronograma // SUNAT's schedule, loaded from the console
+	ia    *ia.Service              // optional: questions in natural language
 
 	pla *plataforma.Service // the owner's console and the demo requests
 	leg *planilla.Service   // the labour legislation, kept from the console
@@ -167,6 +170,14 @@ var funcs = template.FuncMap{
 	"deref64":         func(f *float64) float64 { return *f },
 	"nombreOperacion": inventario.NombreOperacion,
 	"nombreEtapa":     crm.NombreEtapa,
+	"cuEstado":        cumplimiento.NombreEstado,
+	"cuTipo":          cumplimiento.NombreTipo,
+	"cuFrecuencia":    cumplimiento.NombreFrecuencia,
+	"cuModo":          cumplimiento.NombreModo,
+	"cuEstadoH":       cumplimiento.NombreEstadoHallazgo,
+	"cuOrigen":        cumplimiento.NombreOrigen,
+	"cuTipoH":         cumplimiento.NombreTipoHallazgo,
+	"cuTipoAccion":    cumplimiento.NombreTipoAccion,
 	"nombreActividad": crm.NombreActividad,
 	"cu": func(f float64) string {
 		s := strings.TrimRight(strconv.FormatFloat(f, 'f', 4, 64), "0")
@@ -245,6 +256,8 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.cmp = compras.New(pool, s.svc)
 	s.inv = inventario.New(pool, s.svc)
 	s.crm = crm.New(pool, s.svc, s.fac)
+	s.cu = cumplimiento.New(pool, s.svc, s.fac, s.cmp)
+	s.cron = cumplimiento.NuevoCronograma(pool)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
 	s.leg = planilla.New(pool, nil, nil)
@@ -597,6 +610,34 @@ func (s *Server) routes() {
 	s.handle("GET /planilla/declaraciones/{cual}", s.declaracionArchivo, permPlanilla)
 	s.handle("GET /planilla/reportes/{cual}", s.planillaReportes, permPlanillaVer)
 
+	s.handle("GET /cumplimiento", s.cuTablero, accesoLibre)
+	s.handle("GET /cumplimiento/programacion", s.cuProgramacion, accesoLibre)
+	s.handle("GET /cumplimiento/obligaciones", s.cuObligaciones, accesoLibre)
+	s.handle("GET /cumplimiento/obligaciones/nueva", s.cuObligacion, "cumplimiento_config")
+	s.handle("GET /cumplimiento/obligaciones/{id}", s.cuObligacion, accesoLibre)
+	s.handle("POST /cumplimiento/obligaciones", s.cuObligacionGuardar, "cumplimiento_config")
+	s.handle("POST /cumplimiento/obligaciones/{id}", s.cuObligacionGuardar, "cumplimiento_config")
+	s.handle("POST /cumplimiento/obligaciones/{id}/documentos", s.cuDocumento, "cumplimiento_config")
+	s.handle("POST /cumplimiento/obligaciones/{id}/documentos/{doc}/quitar", s.cuDocumento, "cumplimiento_config")
+	s.handle("POST /cumplimiento/obligaciones/{id}/orden", s.cuNuevaOrden, "cumplimiento")
+	s.handle("GET /cumplimiento/ordenes/{id}", s.cuOrden, accesoLibre)
+	s.handle("POST /cumplimiento/ordenes/{id}/{grupo}/{accion}", s.cuOrdenAccionPermiso, accesoLibre)
+	s.handle("GET /cumplimiento/archivos/{id}", s.cuArchivo, accesoLibre)
+	s.handle("GET /cumplimiento/config", s.cuConfig, accesoLibre)
+	s.handle("GET /cumplimiento/hallazgos", s.cuHallazgos, accesoLibre)
+	s.handle("GET /cumplimiento/hallazgos/nuevo", s.cuHallazgoNuevo, "cumplimiento")
+	s.handle("POST /cumplimiento/hallazgos", s.cuHallazgoCrear, "cumplimiento")
+	s.handle("GET /cumplimiento/hallazgos/{id}", s.cuHallazgo, accesoLibre)
+	s.handle("POST /cumplimiento/hallazgos/{id}/{accion}", s.cuHallazgoAccion, accesoLibre)
+	s.handle("GET /cumplimiento/plantillas", s.cuPlantillas, accesoLibre)
+	s.handle("POST /cumplimiento/plantillas", s.cuPlantillasImportar, "cumplimiento_config")
+	s.handle("GET /cumplimiento/indicadores", s.cuIndicadores, accesoLibre)
+	// the contractor's link to an order: no session, the token is the key
+	s.mux.HandleFunc("GET /p/cu/{lic}/{token}", s.cuPublica)
+	s.mux.HandleFunc("POST /p/cu/{lic}/{token}", s.cuPublica)
+	s.mux.HandleFunc("GET /p/cu/{lic}/{token}/archivos/{id}", s.cuPublicaArchivo)
+	s.handle("POST /cumplimiento/config", s.cuConfig, "cumplimiento_config")
+
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")
 
@@ -613,6 +654,7 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go s.fac.Programador(ctx) // scheduled sending of electronic vouchers
+	go s.cu.Programador(ctx)  // compliance orders and notices
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

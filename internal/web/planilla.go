@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"contabb/internal/cumplimiento"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
 	"contabb/internal/planilla"
@@ -142,6 +143,7 @@ func (s *Server) renderTrabajador(w http.ResponseWriter, r *http.Request, t plan
 			return
 		}
 		data["Periodos"], data["DHs"] = pers, dhs
+		data["Cumplimientos"] = s.cuVinculos(r, cumplimiento.Vinculo{TrabajadorID: t.ID})
 	}
 	titulo := "Nuevo trabajador"
 	if t.ID != 0 {

@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$b := $d.B}}{{$base := $d.Base}}{{$abierta := $o.Editable}}
+<div class="publica">
+<p class="muted">{{$d.Empresa}} · Orden de trabajo {{$o.Folio}}</p>
+<h1>{{$o.Titulo}}</h1>
+<dl class="facts">
+  <div><dt>Fecha límite</dt><dd {{if $o.Vencida}}class="vencido"{{end}}>{{fecha $o.Vence}}</dd></div>
+  <div><dt>Estado</dt><dd>{{cuEstado $o.Estado}}</dd></div>
+  {{if $b.Contrato}}<div><dt>Contrato</dt><dd>{{$b.Contrato}}</dd></div>{{end}}
+  {{if $b.Elemento}}<div class="wide"><dt>Lugar o equipo</dt><dd>{{$b.Elemento}}</dd></div>{{end}}
+  {{if $b.Norma}}<div class="wide"><dt>Norma</dt><dd>{{$b.Norma}}</dd></div>{{end}}
+</dl>
+{{if $b.Descripcion}}<p>{{$b.Descripcion}}</p>{{end}}
+{{if and $o.Observacion (eq $o.Estado "en_proceso")}}<p class="errors">Observación: {{$o.Observacion}}</p>{{end}}
+{{if not $abierta}}<p class="flash">El trabajo ya fue entregado para su revisión o está cerrado: este enlace es solo de consulta.</p>{{end}}
+
+{{with $d.Docs}}<h2>Documentos de referencia</h2>
+<ul>{{range .}}<li><a href="{{$base}}/archivos/{{.ID}}">{{.Nombre}}</a></li>{{end}}</ul>{{end}}
+
+{{if $d.Pasos}}<h2>Pasos</h2>
+<ul class="checklist">{{range $d.Pasos}}<li>
+  {{if $abierta}}<form method="post" enctype="multipart/form-data" class="inline">
+    <input type="hidden" name="accion" value="paso"><input type="hidden" name="n" value="{{.N}}">
+    <input type="hidden" name="hecho" value="{{if .Hecho.IsZero}}1{{else}}0{{end}}">
+    <button class="link" aria-label="{{if .Hecho.IsZero}}Marcar{{else}}Desmarcar{{end}} el paso {{.N}}">{{if .Hecho.IsZero}}☐{{else}}☑{{end}}</button></form>
+  {{else}}{{if .Hecho.IsZero}}☐{{else}}☑{{end}}{{end}}
+  {{.N}}. {{.Texto}}
+</li>{{end}}</ul>{{end}}
+
+<h2>Evidencias</h2>
+{{if $d.Archivos}}<ul>{{range $d.Archivos}}<li><a href="{{$base}}/archivos/{{.ID}}">{{.Nombre}}</a> <small class="muted">{{.Creado.Format "02/01/2006 15:04"}}</small></li>{{end}}</ul>
+{{else}}<p class="muted">Aún no hay evidencias.</p>{{end}}
+{{if $abierta}}
+<form method="post" enctype="multipart/form-data" class="inline-form">
+  <input type="hidden" name="accion" value="evidencia">
+  <input type="file" name="archivo" accept="image/*,application/pdf,.docx,.xlsx,.txt" capture="environment" required aria-label="Evidencia">
+  <button class="primary">Subir foto o documento</button> <small class="muted">Hasta {{$d.MaxMB}} MB.</small>
+</form>
+<h2>Nota para la empresa</h2>
+<form method="post" enctype="multipart/form-data" class="inline-form">
+  <input type="hidden" name="accion" value="nota">
+  <input name="nota" maxlength="1000" class="wide" placeholder="Trabajo realizado, materiales, observaciones…" aria-label="Nota" required>
+  <button>Enviar nota</button>
+</form>
+<p class="muted">Cuando termine, avise a la empresa: un responsable revisará el trabajo y lo dará por conforme.</p>
+{{end}}
+</div>
+{{end}}

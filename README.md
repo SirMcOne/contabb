@@ -128,6 +128,15 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   saldos y estado de cuenta, gestiones de cobranza con compromisos de pago, y recibos de cobranza contabilizados con
   la retención del IGV y la detracción del cliente. Órdenes de venta facturadas y entregadas en partes (guías por lo
   que falta entregar), con un enlace para que el cliente vea su orden y suba la evidencia de su pago.
+- Cumplimientos: matriz de obligaciones de cada área (normas legales, contratos, mantenimientos y procedimientos
+  internos) con norma, autoridad, multa en UIT y riesgo; recurrencias en fechas fijas, desde la última ejecución o al
+  vencer un documento, que abren órdenes con checklist y evidencias; aprobación por otra persona con su clave, sello
+  SHA-256 y órdenes cerradas que la base de datos no deja modificar; semáforo, calendario y avisos por correo. Se
+  enlaza con el ERP: orden de compra al contratista con la conformidad del servicio al cerrar, enlace para que el
+  contratista registre su trabajo, plazo de atención medido por proveedor, asistencia de los trabajadores del área e
+  historial en las fichas de activos, unidades inmobiliarias, trabajadores y proveedores. Hallazgos con causa raíz,
+  acciones correctivas y verificación de eficacia; plantillas de obligaciones de Perú; cronograma tributario de SUNAT
+  por último dígito del RUC, cargado desde la consola; e indicadores de cumplimiento, exposición a multas y contratistas.
 - Trabajadores (Perú): ficha de cada trabajador con los datos que pide el T-Registro
   (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
   remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
@@ -284,6 +293,7 @@ internal/compras/            requerimientos, cotizaciones, órdenes de compra, r
 internal/crm/                 prospectos, oportunidades, actividades, cotizaciones, vendedores y comisiones, crédito, cuentas por cobrar y cobranzas
 internal/inventario/          almacenes, kardex, movimientos, lotes, tomas de inventario y costeo mensual
 internal/series/              números de serie: su estado se calcula de los documentos que mueven el bien
+internal/cumplimiento/        obligaciones, recurrencias, órdenes con checklist y evidencias, aprobación, inmutabilidad y avisos
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras

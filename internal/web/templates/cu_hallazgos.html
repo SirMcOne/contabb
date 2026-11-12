@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Hallazgos y acciones</h1>
+  {{if .S.Puede "cumplimiento"}}<a class="button primary" href="/cumplimiento/hallazgos/nuevo">Nuevo hallazgo</a>{{end}}
+</div>
+{{template "cu_tabs" "cu-hal"}}
+<p class="muted">No conformidades, observaciones y oportunidades de mejora encontradas en las órdenes, auditorías o inspecciones. Cada una se
+  trata con su causa raíz y acciones; al terminar, alguien distinto del responsable verifica que fueron eficaces.</p>
+<form class="filters" method="get">
+  <select name="estado" aria-label="Estado"><option value="">Abiertos</option>
+    {{range $d.Estados}}<option value="{{.Codigo}}" {{if eq .Codigo $d.F.Estado}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <select name="area" aria-label="Área"><option value="">Todas las áreas</option>
+    {{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $d.F.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Hallazgo</th><th>Fecha</th><th>Tipo</th><th>Severidad</th><th>Descripción</th><th>Área</th><th>Responsable</th><th>Límite</th>
+    <th>Acciones</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if .Vencido}}class="vencido"{{end}}>
+    <td class="code"><a href="/cumplimiento/hallazgos/{{.ID}}">{{.Folio}}</a></td><td>{{fecha .Fecha}}</td><td>{{cuTipoH .Tipo}}</td>
+    <td>{{.Severidad}}</td><td>{{.Descripcion}}{{if .Orden}} <small class="muted">· {{.Orden}}</small>{{end}}</td><td>{{.Area}}</td>
+    <td>{{.Responsable}}</td><td>{{fecha .Limite}}</td><td class="num">{{.Hechas}} / {{.Acciones}}</td>
+    <td><span class="estado estado-hal-{{.Estado}}">{{cuEstadoH .Estado}}</span></td>
+  </tr>{{else}}<tr><td colspan="10" class="empty">No hay hallazgos.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Programación y semáforo</h1>
+{{template "cu_tabs" "cu-prog"}}
+<p class="muted">Cada obligación activa se mide por su orden abierta más próxima o, si no tiene, por su próximo vencimiento. Está
+  <strong>por vencer</strong> desde {{$d.Cfg.DiasAviso}} días antes (configurable).</p>
+<form class="filters" method="get">
+  <select name="area" aria-label="Área"><option value="">Todas las áreas</option>
+    {{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $d.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  <select name="estado" aria-label="Semáforo"><option value="">Todo el semáforo</option>
+    {{range $e := list "vencido:Vencido" "por_vencer:Por vencer" "vigente:Vigente" "sin_programar:Sin programar"}}{{$p := split $e}}<option value="{{index $p 0}}" {{if eq (index $p 0) $d.Estado}}selected{{end}}>{{index $p 1}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<p class="semaforo-resumen">
+  <span class="semaforo semaforo-vencido">{{index $d.Cuenta "vencido"}} vencidas</span>
+  <span class="semaforo semaforo-por_vencer">{{index $d.Cuenta "por_vencer"}} por vencer</span>
+  <span class="semaforo semaforo-vigente">{{index $d.Cuenta "vigente"}} vigentes</span>
+  {{with index $d.Cuenta "sin_programar"}}<span class="semaforo semaforo-sin_programar">{{.}} sin programar</span>{{end}}
+</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Semáforo</th><th>Obligación</th><th>Área</th><th>Frecuencia</th><th>Próximo vencimiento</th><th class="num">Abiertas</th>
+    <th>Último cierre</th><th>Responsable</th></tr></thead>
+  <tbody>
+  {{range $d.Filas}}<tr>
+    <td><span class="semaforo semaforo-{{.Semaforo}}">{{if eq .Semaforo "por_vencer"}}por vencer{{else if eq .Semaforo "sin_programar"}}sin programar{{else}}{{.Semaforo}}{{end}}</span></td>
+    <td><a href="/cumplimiento/obligaciones/{{.ID}}">{{.Nombre}}</a> <small class="code muted">{{.Codigo}}</small></td>
+    <td>{{.Area}}</td>
+    <td>{{cuFrecuencia .Frecuencia}}{{if eq .Frecuencia "dias"}} ({{.CadaDias}}){{end}}</td>
+    <td>{{if .Abiertas}}{{fecha .PrimeraAbierta}} <small class="muted">(orden)</small>{{else if not .Proxima.IsZero}}{{fecha .Proxima}}{{end}}</td>
+    <td class="num">{{if .Abiertas}}{{.Abiertas}}{{end}}</td>
+    <td>{{if not .UltimoCierre.IsZero}}{{fecha .UltimoCierre}}{{end}}</td>
+    <td>{{.Responsable}}</td>
+  </tr>{{else}}<tr><td colspan="8" class="empty">No hay obligaciones activas{{if $d.Estado}} en ese estado{{end}}.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Calendario · {{mes $d.MesNum}} {{$d.Mes.Year}}</h2>
+<p class="muted">Muestra las órdenes que vencen en el mes del periodo y los próximos vencimientos de las obligaciones sin orden abierta.
+  Cambie el mes en la barra superior.</p>
+<div class="table-wrap">
+<table class="calendario">
+  <thead><tr><th>Lun</th><th>Mar</th><th>Mié</th><th>Jue</th><th>Vie</th><th>Sáb</th><th>Dom</th></tr></thead>
+  <tbody>
+  {{range $d.Semanas}}<tr>{{range .}}<td class="{{if not .EnMes}}fuera{{end}} {{if .Fecha.Equal $d.HoyFecha}}hoy{{end}}">
+    <span class="dia">{{.Fecha.Day}}</span>
+    {{range .Ordenes}}<a class="evento {{if .Vencida}}vencido{{end}} {{if not .Abierta}}cerrado{{end}}" href="/cumplimiento/ordenes/{{.ID}}" title="{{.Folio}} · {{cuEstado .Estado}}">{{.Titulo}}</a>{{end}}
+    {{range .Proximas}}<a class="evento proxima" href="/cumplimiento/obligaciones/{{.ID}}" title="Próximo vencimiento">{{.Nombre}}</a>{{end}}
+  </td>{{end}}</tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

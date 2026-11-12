@@ -1,0 +1,177 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$b := $d.B}}{{$csrf := .S.CSRF}}{{$trabaja := and (.S.Puede "cumplimiento") $o.Editable}}{{$revisa := .S.Puede "cumplimiento_aprobar"}}
+<div class="titlebar">
+  <h1>{{$o.Titulo}} <small class="code muted">{{$o.Folio}}</small> <span class="estado estado-cu-{{$o.Estado}}">{{cuEstado $o.Estado}}</span></h1>
+  <div class="no-print actions-inline">
+    {{if and (.S.Puede "cumplimiento") (eq $o.Estado "por_iniciar")}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/iniciar" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><button>Iniciar</button></form>{{end}}
+    {{if $trabaja}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/enviar" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><button class="primary">{{if $o.PideAprob}}Enviar a revisión{{else}}Finalizar{{end}}</button></form>{{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+{{template "cu_tabs" "cu-tablero"}}
+{{if and $o.Observacion (eq $o.Estado "en_proceso")}}<p class="errors">Observada: {{$o.Observacion}}</p>{{end}}
+{{if $o.CorrigeID}}<p>Corrige la <a href="/cumplimiento/ordenes/{{$o.CorrigeID}}">orden cerrada anterior</a>.</p>{{end}}
+<dl class="facts">
+  <div class="wide"><dt>Obligación</dt><dd><a href="/cumplimiento/obligaciones/{{$o.ObligacionID}}">{{$b.Nombre}}</a> <span class="code muted">{{$b.Codigo}}</span>
+    {{if $b.Norma}}· {{$b.Norma}}{{end}}{{if $b.Autoridad}} · {{$b.Autoridad}}{{end}}</dd></div>
+  <div><dt>Vence</dt><dd {{if $o.Vencida}}class="vencido"{{end}}>{{fecha $o.Vence}}{{if $o.Vencida}} (vencida){{end}}</dd></div>
+  <div><dt>Prioridad</dt><dd>{{template "cu_prioridad" $o.Prioridad}}</dd></div>
+  <div><dt>Responsable</dt><dd>{{or $o.Responsable "—"}}</dd></div>
+  <div><dt>Aprueba</dt><dd>{{if $o.PideAprob}}{{or $o.Aprobador "cualquiera con permiso"}}{{else}}no requiere{{end}}</dd></div>
+  {{if $o.Area}}<div><dt>Área</dt><dd>{{$o.Area}}</dd></div>{{end}}
+  {{if eq $b.Ejecucion "tercero"}}<div class="wide"><dt>Contratista</dt><dd>{{$b.Proveedor}}{{if $b.Contrato}} · contrato {{$b.Contrato}}{{end}}{{if $b.SLADias}} · atiende en {{$b.SLADias}} días{{end}}</dd></div>{{end}}
+  {{if $b.MultaUIT}}{{if ne $b.MultaUIT "0"}}<div><dt>Multa por incumplir</dt><dd>{{$b.MultaUIT}} UIT</dd></div>{{end}}{{end}}
+</dl>
+{{if $b.Descripcion}}<p>{{$b.Descripcion}}</p>{{end}}
+
+<h2 id="checklist">Checklist {{if $o.Pasos}}<small class="muted">{{$o.Hechos}} de {{$o.Pasos}}</small>{{end}}</h2>
+{{if $d.Pasos}}<ul class="checklist">{{range $d.Pasos}}<li>
+  {{if $trabaja}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/paso" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="n" value="{{.N}}">
+    <input type="hidden" name="hecho" value="{{if .Hecho.IsZero}}1{{else}}0{{end}}">
+    <button class="link" aria-label="{{if .Hecho.IsZero}}Marcar{{else}}Desmarcar{{end}} el paso {{.N}}">{{if .Hecho.IsZero}}☐{{else}}☑{{end}}</button></form>
+  {{else}}{{if .Hecho.IsZero}}☐{{else}}☑{{end}}{{end}}
+  {{.N}}. {{.Texto}} {{if not .Hecho.IsZero}}<small class="muted">· {{.HechoPor}} · {{.Hecho.Format "02/01/2006 15:04"}}</small>{{end}}
+</li>{{end}}</ul>{{else}}<p class="muted">La obligación no tiene checklist.</p>{{end}}
+
+<h2 id="evidencias">Evidencias {{if $o.PideEvidencia}}<small class="muted">obligatorias para cerrar</small>{{end}}</h2>
+{{if $d.Archivos}}<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Archivo</th><th>Subido por</th><th>Fecha</th><th>Huella SHA-256</th><th></th></tr></thead>
+  <tbody>{{range $d.Archivos}}<tr><td><a href="/cumplimiento/archivos/{{.ID}}" target="_blank" rel="noopener">{{.Nombre}}</a></td><td>{{.SubidoPor}}</td>
+    <td>{{.Creado.Format "02/01/2006 15:04"}}</td><td class="code"><small>{{slice .SHA256 0 16}}…</small></td>
+    <td>{{if $trabaja}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/quitar" class="inline" data-confirm="¿Quitar {{.Nombre}}?">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="archivo" value="{{.ID}}"><button class="link">Quitar</button></form>{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<p class="muted">Sin evidencias.</p>{{end}}
+{{if $trabaja}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/evidencia" enctype="multipart/form-data" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="file" name="archivo" accept="image/*,application/pdf,.docx,.xlsx,.txt" capture="environment" required aria-label="Evidencia">
+  <button>Subir evidencia</button> <small class="muted">Foto, PDF u Office, hasta {{$d.MaxMB}} MB.</small>
+</form>{{end}}
+
+{{with $d.Asistentes}}
+<h2 id="asistentes">Trabajadores {{if $o.Asistentes}}<small class="muted">{{$o.Asistieron}} de {{$o.Asistentes}} asistieron</small>{{end}}</h2>
+{{if $trabaja}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/asistencia" class="no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">{{end}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Asistió</th><th>Trabajador</th><th>Documento</th><th>Área</th><th>Nota</th></tr></thead>
+  <tbody>{{range .}}<tr>
+    <td>{{if $trabaja}}<input type="hidden" name="trabajador" value="{{.TrabajadorID}}"><input type="checkbox" name="asistio_{{.TrabajadorID}}" {{if .Asistio}}checked{{end}} aria-label="Asistió {{.Nombre}}">{{else}}{{if .Asistio}}sí{{else}}no{{end}}{{end}}</td>
+    <td><a href="/planilla/trabajadores/{{.TrabajadorID}}">{{.Nombre}}</a></td><td class="code">{{.Doc}}</td><td>{{.Area}}</td>
+    <td>{{if $trabaja}}<input name="nota_{{.TrabajadorID}}" value="{{.Nota}}" maxlength="200" aria-label="Nota de {{.Nombre}}">{{else}}{{.Nota}}{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{if $trabaja}}<div class="inline-form">
+  <label>Agregar trabajador <select name="agregar"><option value="">—</option>{{range $d.Trabajadores}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+  <button>Guardar asistencia</button></div>
+</form>{{end}}
+{{else}}{{if and $trabaja $b.PorTrabajador}}
+<h2 id="asistentes">Trabajadores</h2>
+<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/asistencia" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Agregar trabajador <select name="agregar" required><option value="">—</option>{{range $d.Trabajadores}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+  <button>Agregar</button>
+</form>{{end}}{{end}}
+
+{{if eq $b.Ejecucion "tercero"}}
+<h2 id="contratista">Contratista</h2>
+{{with $d.OC}}<p>Orden de compra <a class="code" href="/compras/ordenes/{{.ID}}">{{.Codigo}}</a> · {{.EstadoTexto}} · {{.Moneda}} {{amt .Total}}
+  {{if .DocNumero}}· factura <span class="code">{{.DocNumero}}</span>{{end}}{{if .ComprobanteID}} · <a href="/comprobantes/{{.ComprobanteID}}">asiento de la compra</a>{{end}}</p>{{end}}
+{{if and (not $d.OC) $o.Abierta (.S.Puede "compras") (.S.Puede "cumplimiento")}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/orden_compra" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <button>Generar la orden de compra</button>
+  <small class="muted">Al contratista {{$b.Proveedor}}, por el costo referencial{{if $b.Costo}} (S/ {{amt $b.Costo}} sin IGV){{end}}, con entrega a la fecha límite.</small>
+</form>{{end}}
+{{if and $d.Conformidad (.S.Puede "compras")}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/revision/conformidad" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><button class="primary">Registrar la conformidad en la orden de compra</button></form>{{end}}
+{{if and (.S.Puede "cumplimiento") $o.Editable}}
+  {{if $d.Enlace}}<p>El contratista registra los pasos, sube fotos y deja notas en este enlace, sin usuario de contabb:</p>
+  <div class="inline-form no-print">
+    <input id="enlace-cu" value="{{$d.Enlace}}" readonly class="wide" aria-label="Enlace del contratista">
+    <button type="button" data-copiar="enlace-cu">Copiar</button>
+    <form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/revocar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Desactivar</button></form>
+  </div>
+  {{else}}<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/compartir" class="no-print"><input type="hidden" name="csrf" value="{{$csrf}}">
+    <button>Crear enlace para el contratista</button></form>{{end}}
+{{end}}
+{{end}}
+
+<h2>Datos de la ejecución</h2>
+{{if $trabaja}}
+<form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/trabajo/datos" class="form-grid no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Monto ejecutado S/ <input name="monto" value="{{if $o.Monto}}{{$o.Monto}}{{end}}" inputmode="decimal" class="num"></label>
+  <label>Factura u orden de compra <input name="documento" value="{{$o.Documento}}" maxlength="40" placeholder="E001-77 u OC-000012"></label>
+  {{if eq $o.Modo "vencimiento"}}<label>Nuevo vencimiento del documento <input type="date" name="nuevo_vence" value="{{iso $o.NuevoVence}}" required></label>{{end}}
+  <label class="wide">Notas <textarea name="notas" rows="3" maxlength="4000">{{$o.Notas}}</textarea></label>
+  <div class="actions wide"><button>Guardar datos</button></div>
+</form>
+{{else}}
+<dl class="facts">
+  <div><dt>Monto</dt><dd>{{if $o.Monto}}S/ {{amt $o.Monto}}{{else}}—{{end}}</dd></div>
+  <div><dt>Factura u orden de compra</dt><dd>{{or $o.Documento "—"}}</dd></div>
+  {{if not $o.NuevoVence.IsZero}}<div><dt>Nuevo vencimiento</dt><dd>{{fecha $o.NuevoVence}}</dd></div>{{end}}
+  {{if $o.Notas}}<div class="wide"><dt>Notas</dt><dd>{{$o.Notas}}</dd></div>{{end}}
+  {{if $o.Justificacion}}<div class="wide"><dt>No aplica porque</dt><dd>{{$o.Justificacion}}</dd></div>{{end}}
+</dl>
+{{end}}
+
+{{if not $o.Abierta}}
+<p class="sello">Cerrada el {{$o.Cerrada.Format "02/01/2006 15:04"}} por {{$o.CerradaPor}}. Sello SHA-256: <span class="code">{{$o.Sello}}</span>.
+  Una orden cerrada no se modifica ni se borra.</p>
+{{end}}
+
+{{if $revisa}}
+{{if and (eq $o.Estado "en_revision") (not $d.Ejecutor)}}
+<div class="regbox no-print">
+  <h2>Revisión</h2>
+  <form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/revision/aprobar" class="form-grid">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label class="wide">Nota <input name="nota" maxlength="300" placeholder="Conforme"></label>
+    <label>Confirme con su clave <input type="password" name="clave" autocomplete="current-password" required></label>
+    <div class="actions wide"><button class="primary">Aprobar y cerrar</button></div>
+  </form>
+  <form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/revision/observar" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input name="nota" maxlength="300" placeholder="Qué se debe corregir" aria-label="Observación" required>
+    <button>Observar y devolver</button>
+  </form>
+</div>
+{{else if eq $o.Estado "en_revision"}}<p class="muted">Usted la envió a revisión: la aprueba otra persona.</p>{{end}}
+{{if $o.Abierta}}
+<details class="no-print">
+  <summary>Marcar «no aplica»</summary>
+  <form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/revision/noaplica" class="form-grid">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label class="wide">Por qué no aplica <input name="justificacion" maxlength="500" required></label>
+    <label>Confirme con su clave <input type="password" name="clave" autocomplete="current-password" required></label>
+    <div class="actions wide"><button class="danger">Cerrar como «no aplica»</button></div>
+  </form>
+</details>
+{{else}}
+<details class="no-print">
+  <summary>Corregir</summary>
+  <p class="muted">Una orden cerrada no se edita: la corrección es una orden nueva vinculada a esta.</p>
+  <form method="post" action="/cumplimiento/ordenes/{{$o.ID}}/revision/corregir" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input name="motivo" maxlength="300" placeholder="Qué se corrige" aria-label="Motivo" required>
+    <button>Abrir orden de corrección</button>
+  </form>
+</details>
+{{end}}
+{{end}}
+
+<h2>Hallazgos</h2>
+{{with $d.Hallazgos}}<ul>{{range .}}<li><a class="code" href="/cumplimiento/hallazgos/{{.ID}}">{{.Folio}}</a> {{cuTipoH .Tipo}} {{.Severidad}} ·
+  {{.Descripcion}} · <span class="estado estado-hal-{{.Estado}}">{{cuEstadoH .Estado}}</span></li>{{end}}</ul>{{end}}
+{{if .S.Puede "cumplimiento"}}<p class="no-print"><a class="button" href="/cumplimiento/hallazgos/nuevo?orden={{$o.ID}}">Registrar un hallazgo</a>
+  <small class="muted">Una no conformidad u observación encontrada en esta orden, para tratarla con acciones correctivas.</small></p>{{end}}
+
+<h2>Historial</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead>
+  <tbody>{{range $d.Historial}}<tr><td>{{.Fecha.Format "02/01/2006 15:04"}}</td><td>{{.Usuario}}</td><td>{{.Accion}}</td><td>{{.Detalle}}</td></tr>{{end}}</tbody>
+</table></div>
+<p><a href="/cumplimiento">← Tablero</a></p>
+{{end}}

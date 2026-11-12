@@ -9,7 +9,9 @@ import (
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
 	"contabb/internal/ayuda"
+	"contabb/internal/compras"
 	"contabb/internal/contab"
+	"contabb/internal/cumplimiento"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
 	"contabb/internal/letras"
@@ -499,5 +501,156 @@ func TestRetencionesYSeriesRender(t *testing.T) {
 				t.Errorf("%s: missing %q", nombre, w)
 			}
 		}
+	}
+}
+
+func TestCumplimientoRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vence := time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC)
+	o := cumplimiento.Orden{ID: 3, Numero: 7, ObligacionID: 2, Titulo: "Recarga de extintores", Vence: vence, Prioridad: "critica",
+		Estado: cumplimiento.EnRevision, Pasos: 2, Hechos: 2, PideAprob: true, PideEvidencia: true, Modo: "vencimiento", Responsable: "ANA"}
+	b := cumplimiento.Obligacion{ID: 2, Codigo: "EXT-01", Nombre: "Recarga de extintores", Tipo: "legal", Norma: "NTP 350.043-1",
+		Impacto: 5, Probabilidad: 4, Frecuencia: "anual", Modo: "vencimiento", MultaUIT: "0.5", Activa: true, Checklist: []string{"Retirar"},
+		Ejecucion: "tercero", Proveedor: "EXTINTORES SAC"}
+	cols := []cuColumna{{Clave: "por_iniciar", Nombre: "Por iniciar"}, {Clave: "en_revision", Nombre: "En revisión", Ordenes: []cumplimiento.Orden{o}}}
+	dia := cuDia{Fecha: vence, EnMes: true, Ordenes: []cumplimiento.Orden{o}}
+	cerrada := o
+	cerrada.Estado, cerrada.Cerrada, cerrada.CerradaPor, cerrada.Sello = cumplimiento.Finalizada, vence, "LUIS", strings.Repeat("a", 64)
+	paginas := map[string]map[string]any{
+		"cu_tablero": {"Columnas": cols, "F": cumplimiento.FiltroOrdenes{}, "Vencidas": 1},
+		"cu_programacion": {"Filas": []struct {
+			cumplimiento.Obligacion
+			Semaforo string
+		}{{b, "vencido"}}, "Cuenta": map[string]int{"vencido": 1}, "Cfg": cumplimiento.Config{DiasAviso: 7},
+			"Semanas": [][]cuDia{{dia}}, "Mes": vence, "MesNum": 11, "HoyFecha": vence},
+		"cu_obligaciones": {"Lista": []cumplimiento.Obligacion{b}, "F": cumplimiento.FiltroObligaciones{}},
+		"cu_obligacion": {"O": b, "Tipos": cumplimiento.Tipos, "Frecuencias": cumplimiento.Frecuencias, "Modos": cumplimiento.Modos,
+			"Ordenes": []cumplimiento.Orden{o}, "Docs": []cumplimiento.Archivo{{ID: 9, Nombre: "poliza.pdf"}}},
+		"cu_orden": {"O": o, "B": b, "Pasos": []cumplimiento.Paso{{N: 1, Texto: "Retirar", Hecho: vence, HechoPor: "ANA"}},
+			"Archivos": []cumplimiento.Archivo{{ID: 4, Nombre: "foto.png", SHA256: strings.Repeat("b", 64)}}, "MaxMB": 10},
+		"cu_config": {"Cfg": cumplimiento.Config{DiasAviso: 7}},
+	}
+	want := map[string][]string{
+		"cu_tablero":      {"Recarga de extintores", "CU-000007", "crítica", "/cumplimiento/ordenes/3", "1 vencida"},
+		"cu_programacion": {"semaforo-vencido", "EXT-01", "Calendario · Noviembre 2026", "/cumplimiento/ordenes/3"},
+		"cu_obligaciones": {"EXT-01", "NTP 350.043-1", "20", "0.5"},
+		"cu_obligacion":   {`value="EXT-01"`, "EXTINTORES SAC", "CU-000007", "poliza.pdf", "Retirar\n"},
+		"cu_orden":        {"CU-000007", "Aprobar y cerrar", "Observar y devolver", `name="clave"`, "foto.png", "bbbbbbbbbbbbbbbb"},
+		"cu_config":       {`name="dias_aviso" value="7"`},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	// a closed order shows its seal and offers only a correction
+	var buf strings.Builder
+	s.pages["cu_orden"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: map[string]any{"O": cerrada, "B": b, "MaxMB": 10}})
+	if !strings.Contains(buf.String(), strings.Repeat("a", 64)) || !strings.Contains(buf.String(), "Abrir orden de corrección") ||
+		strings.Contains(buf.String(), "Subir evidencia") {
+		t.Error("closed order page")
+	}
+}
+
+func TestCumplimientoEnlacesRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vence := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	o := cumplimiento.Orden{ID: 5, Numero: 2, ObligacionID: 3, Titulo: "Mantenimiento del montacargas", Vence: vence, Prioridad: "media",
+		Estado: cumplimiento.EnProceso, Pasos: 1, PideAprob: true, OrdenCompraID: 8, Asistentes: 2, Asistieron: 1}
+	b := cumplimiento.Obligacion{ID: 3, Codigo: "MANT-MON", Nombre: "Mantenimiento del montacargas", Ejecucion: "tercero",
+		ProveedorDoc: "20100070970", Proveedor: "TALLER DEL NORTE SAC", Costo: 85000, Contrato: "CT-2026-04", Activa: true, PorTrabajador: true}
+	oc := compras.Orden{ID: 8, Numero: 12, Estado: compras.Emitida, Moneda: "PEN", Total: 100300}
+	asis := []cumplimiento.Asistente{{TrabajadorID: 9, Doc: "40000001", Nombre: "PEREZ, ROSA", Area: "ALM", Asistio: true}}
+	data := map[string]any{"O": o, "B": b, "OC": oc, "Conformidad": false, "Asistentes": asis, "MaxMB": 10,
+		"Enlace": "https://x/p/cu/1/tok"}
+	var buf strings.Builder
+	if err := s.pages["cu_orden"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"OC-000012", "1,003.00", "PEREZ, ROSA", `name="asistio_9" checked`, "https://x/p/cu/1/tok", "1 de 2 asistieron"} {
+		if !strings.Contains(buf.String(), w) {
+			t.Errorf("cu_orden: missing %q", w)
+		}
+	}
+	buf.Reset()
+	pub := map[string]any{"O": o, "B": b, "Pasos": []cumplimiento.Paso{{N: 1, Texto: "Cambio de aceite"}}, "Empresa": "EMPRESA SAC",
+		"Docs": []cumplimiento.Archivo{{ID: 4, Nombre: "manual.pdf"}}, "MaxMB": 10, "Base": "/p/cu/1/tok"}
+	if err := s.pages["cu_publica"].Execute(&buf, page{Data: pub}); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"EMPRESA SAC", "CU-000002", "Cambio de aceite", "/p/cu/1/tok/archivos/4", `value="evidencia"`, "CT-2026-04"} {
+		if !strings.Contains(buf.String(), w) {
+			t.Errorf("cu_publica: missing %q", w)
+		}
+	}
+	if strings.Contains(buf.String(), "csrf") {
+		t.Error("the contractor's page carries the session's token")
+	}
+}
+
+func TestCumplimientoMejoraRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
+	h := cumplimiento.Hallazgo{ID: 4, Numero: 1, Fecha: f, Origen: "orden", Tipo: "no_conformidad", Severidad: "mayor", OrdenID: 3,
+		Orden: "CU-000003", Descripcion: "Extintor con la tarjeta vencida", Limite: f.AddDate(0, 0, 10), Estado: cumplimiento.HPorVerificar,
+		Causa: "No estaba programada", Acciones: 1, Hechas: 1}
+	acc := []cumplimiento.Accion{{ID: 1, Tipo: "correctiva", Descripcion: "Programar la recarga anual", Limite: f, Hecha: f, HechaPor: "ANA",
+		Resultado: "programada"}}
+	ind := cumplimiento.Indicadores{Desde: f.AddDate(0, -11, 0), Hasta: f, Finalizadas: 4, ATiempo: 3, Abiertas: 2, Vencidas: 1, MultaUIT: 0.5,
+		UIT: 550000, Exposicion: 275000, Meses: []cumplimiento.FilaMes{{Mes: f, Finalizadas: 4, ATiempo: 3}},
+		PorArea: []cumplimiento.FilaArea{{Area: "ALM", Finalizadas: 4, ATiempo: 3, Vencidas: 1}}, HPorSeveridad: map[string]int{"mayor": 1}}
+	paginas := map[string]map[string]any{
+		"cu_hallazgos":      {"Lista": []cumplimiento.Hallazgo{h}, "F": cumplimiento.FiltroHallazgos{}, "Estados": cumplimiento.EstadosHallazgo},
+		"cu_hallazgo":       {"H": h, "Acciones": acc, "TiposAccion": cumplimiento.TiposAccion, "MaxMB": 10},
+		"cu_hallazgo_nuevo": {"H": h, "Origenes": cumplimiento.OrigenesHallazgo, "Tipos": cumplimiento.TiposHallazgo, "Severidades": cumplimiento.Severidades},
+		"cu_plantillas":     {"Grupos": cumplimiento.PlantillasPorCategoria(), "Usadas": map[string]bool{"PDT621": true}},
+		"cu_indicadores":    {"I": ind},
+	}
+	want := map[string][]string{
+		"cu_hallazgos":      {"HA-000001", "No conformidad", "Extintor con la tarjeta vencida", "1 / 1", "Por verificar"},
+		"cu_hallazgo":       {"HA-000001", "No estaba programada", "Programar la recarga anual", "Registrar la verificación", `name="clave"`},
+		"cu_hallazgo_nuevo": {"CU-000003", `name="descripcion"`},
+		"cu_plantillas":     {"Ley 29783, art. 35", `value="CTS"`, "Según el cronograma de SUNAT", "Seguridad y salud en el trabajo"},
+		"cu_indicadores":    {"75 %", "S/ 2,750", "0.5 UIT", "ALM", `<meter min="0" max="100" value="75"`},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	// a template already in use cannot be picked again
+	var buf strings.Builder
+	s.pages["cu_plantillas"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: paginas["cu_plantillas"]})
+	if strings.Contains(buf.String(), `value="PDT621"`) {
+		t.Error("used template offered")
+	}
+	buf.Reset()
+	if err := s.pages["plataforma_cronograma"].Execute(&buf, page{P: &plataforma.Sesion{CSRF: "tk"},
+		Data: map[string]any{"Resumen": []cumplimiento.ResumenCronograma{{Tipo: "mensuales", Anio: 2026, Meses: 12, Desde: f, Hasta: f}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "Obligaciones mensuales") || !strings.Contains(buf.String(), `value="tk"`) {
+		t.Error("schedule page")
 	}
 }

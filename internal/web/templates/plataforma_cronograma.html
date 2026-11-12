@@ -1,0 +1,22 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Cronograma de SUNAT</h1>
+<p class="muted">Las fechas de vencimiento que SUNAT publica cada año por último dígito del RUC. Las obligaciones de cumplimientos que se programan
+  «según el cronograma de SUNAT» (IGV-Renta, PLAME, libros electrónicos) toman de aquí su fecha, por el RUC de cada empresa. Cargue el cronograma del
+  año apenas SUNAT lo publique: sin él, esas obligaciones quedan sin programar.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Año</th><th>Cronograma</th><th class="num">Periodos</th><th>Desde</th><th>Hasta</th></tr></thead>
+  <tbody>{{range $d.Resumen}}<tr><td>{{.Anio}}</td><td>{{if eq .Tipo "ple"}}Libros electrónicos{{else}}Obligaciones mensuales{{end}}</td>
+    <td class="num">{{.Meses}}</td><td>{{fecha .Desde}}</td><td>{{fecha .Hasta}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Aún no se cargó ningún cronograma.</td></tr>{{end}}</tbody>
+</table></div>
+<h2>Cargar fechas</h2>
+<p class="muted">Una línea por fecha: <span class="code">tipo;periodo;dígitos;vencimiento</span>. El tipo es <span class="code">mensuales</span>
+  (IGV-Renta y PLAME) o <span class="code">ple</span> (libros electrónicos); el periodo es el mes que se declara (AAAA-MM); los dígitos son el último
+  del RUC (0, 2-3 o 4,5). Una fecha ya cargada para el mismo periodo y dígito se reemplaza. Las líneas que empiezan con # se ignoran.</p>
+<form method="post" action="/plataforma/cronograma" class="stack">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <textarea name="lineas" rows="14" class="code" placeholder="mensuales;2027-01;0;2027-02-12&#10;mensuales;2027-01;1;2027-02-15&#10;mensuales;2027-01;2-3;2027-02-16&#10;ple;2027-01;0-9;2027-02-20">{{$d.Texto}}</textarea>
+  <div class="actions"><button class="primary">Cargar</button></div>
+</form>
+{{end}}

@@ -200,4 +200,5 @@
 <p><a class="button" href="/trabajadores/{{$t.ID}}/certificado/trabajo">Certificado de trabajo</a>
   <a class="button" href="/trabajadores/{{$t.ID}}/certificado/quinta">Certificado de retenciones de quinta</a></p>
 {{end}}
+{{with .Data.Cumplimientos}}{{template "cu_vinculos" .}}{{end}}
 {{end}}

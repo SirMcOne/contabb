@@ -57,4 +57,7 @@
 </table>
 </div>
 <p><a href="/compras/proveedores">← Proveedores</a></p>
+{{with .Data.Plazo}}{{if .Ordenes}}<p>Cumplimientos como contratista: {{.ATiempo}} de {{.Ordenes}} órdenes dentro del plazo pactado
+  ({{.Pct}} %), en {{printf "%.1f" .Dias}} días en promedio.</p>{{end}}{{end}}
+{{with .Data.Cumplimientos}}{{template "cu_vinculos" .}}{{end}}
 {{end}}

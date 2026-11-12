@@ -1,0 +1,25 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Plantillas de obligaciones de Perú</h1>
+{{template "cu_tabs" "cu-obl"}}
+<p class="muted">Obligaciones típicas de una empresa peruana, con su norma, frecuencia y checklist. Marque las que aplican a su empresa: se agregan
+  activas y sin responsable, para completar. La <strong>multa</strong> queda en blanco porque depende del tamaño de la empresa y de la infracción.
+  Las que se programan con el cronograma de SUNAT toman su vencimiento del último dígito del RUC.</p>
+<form method="post" action="/cumplimiento/plantillas">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  {{range $d.Grupos}}
+  <h2>{{(index . 0).Categoria}}</h2>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th></th><th>Obligación</th><th>Norma</th><th>Frecuencia</th><th>Se programa</th></tr></thead>
+    <tbody>{{range .}}<tr {{if index $d.Usadas .Codigo}}class="void"{{end}}>
+      <td>{{if index $d.Usadas .Codigo}}<span title="Ya está en sus obligaciones">✓</span>{{else}}<input type="checkbox" name="plantilla" value="{{.Codigo}}" aria-label="Agregar {{.Nombre}}">{{end}}</td>
+      <td>{{.Nombre}} <small class="code muted">{{.Codigo}}</small>{{if .PorTrabajador}} <small class="muted">· por trabajador</small>{{end}}</td>
+      <td>{{.Norma}}{{if .Autoridad}} <small class="muted">· {{.Autoridad}}</small>{{end}}</td>
+      <td>{{cuFrecuencia .Frecuencia}}{{if eq .Frecuencia "dias"}} ({{.CadaDias}}){{end}}</td>
+      <td>{{cuModo .Modo}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{end}}
+  {{if .S.Puede "cumplimiento_config"}}<div class="actions"><button class="primary">Agregar las marcadas</button></div>{{end}}
+</form>
+{{end}}

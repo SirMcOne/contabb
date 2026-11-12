@@ -1,0 +1,13 @@
+{{define "content"}}
+{{$c := .Data.Cfg}}
+<h1>Configuración de cumplimientos</h1>
+<form method="post" action="/cumplimiento/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Días de aviso <input name="dias_aviso" value="{{$c.DiasAviso}}" inputmode="numeric" class="num" required></label>
+  <label class="wide">Avisar a <input name="correos" value="{{$c.Correos}}" placeholder="correos separados por coma"></label>
+  <p class="wide muted">Una obligación está <strong>por vencer</strong> desde estos días antes de su vencimiento. Cada día, contabb envía a
+    estos correos (y a los de cada obligación) un resumen de las órdenes que entran en ese plazo y de las vencidas; las vencidas se recuerdan
+    cada semana. Los correos salen de la cuenta de correo de la empresa (Facturación → Configuración) o de la del servidor.</p>
+  {{if .S.Puede "cumplimiento_config"}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
+</form>
+{{end}}

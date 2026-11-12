@@ -9,6 +9,7 @@ import (
 
 	"contabb/internal/compras"
 	"contabb/internal/contab"
+	"contabb/internal/cumplimiento"
 	"contabb/internal/money"
 	"contabb/internal/series"
 )
@@ -552,7 +553,8 @@ func (s *Server) proveedorVer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "proveedor_ver", page{Title: "Proveedor", S: se, Active: "compras-prov", Data: map[string]any{
-		"P": p, "Evaluaciones": evs, "Ordenes": ords, "Docs": docs, "Hoy": hoy()}})
+		"P": p, "Evaluaciones": evs, "Ordenes": ords, "Docs": docs, "Hoy": hoy(),
+		"Cumplimientos": s.cuVinculos(r, cumplimiento.Vinculo{ProveedorDoc: doc}), "Plazo": s.cuPlazo(r, doc)}})
 }
 
 func (s *Server) proveedorEvaluar(w http.ResponseWriter, r *http.Request) {

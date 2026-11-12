@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"contabb/internal/cumplimiento"
 	"contabb/internal/money"
 	"contabb/internal/planilla"
 	"contabb/internal/plataforma"
@@ -36,6 +38,36 @@ func (s *Server) UsarPlataforma(p *plataforma.Service) { s.pla = p }
 // the web server's own role can only read.
 func (s *Server) UsarLegislacion(p *planilla.Service) { s.leg = p }
 
+// UsarCronograma installs the owner's connection to load SUNAT's schedule.
+func (s *Server) UsarCronograma(c *cumplimiento.Cronograma) { s.cron = c }
+
+// plaCronograma loads SUNAT's due dates by last digit of the RUC.
+func (s *Server) plaCronograma(w http.ResponseWriter, r *http.Request) {
+	var errs []string
+	texto := ""
+	if r.Method == http.MethodPost {
+		texto = r.FormValue("lineas")
+		n, err := s.cron.Cargar(r.Context(), texto)
+		if err == nil {
+			setFlash(w, fmt.Sprintf("Cronograma cargado: %d vencimientos.", n))
+			http.Redirect(w, r, "/plataforma/cronograma", http.StatusSeeOther)
+			return
+		}
+		m, ok := msgError(err)
+		if !ok {
+			s.serverError(w, err)
+			return
+		}
+		errs = strings.Split(m, "; ")
+	}
+	resumen, err := s.cron.Resumen(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.plaRender(w, r, "plataforma_cronograma", "Cronograma de SUNAT", "cronograma", map[string]any{"Resumen": resumen, "Texto": texto}, errs...)
+}
+
 func (s *Server) rutasPlataforma() {
 	s.mux.HandleFunc("GET /plataforma/ingreso", s.soloDominio(s.plaIngresoForm))
 	s.mux.HandleFunc("POST /plataforma/ingreso", s.soloDominio(s.plaIngreso))
@@ -61,6 +93,8 @@ func (s *Server) rutasPlataforma() {
 	p("POST /plataforma/correo/prueba", s.plaCorreoPrueba)
 	p("GET /plataforma/legislacion", s.plaLegislacion)
 	p("POST /plataforma/legislacion/{que}", s.plaLegislacionGuardar)
+	p("GET /plataforma/cronograma", s.plaCronograma)
+	p("POST /plataforma/cronograma", s.plaCronograma)
 }
 
 // soloDominio hides the console on licence subdomains.

@@ -53,6 +53,9 @@ Para cada usuario se indica:
 | Ventas y CRM | Prospectos, oportunidades, actividades y cotizaciones de venta |
 | Cobranza | Gestiones de cobranza y registrar los cobros de clientes |
 | Configurar ventas | Vendedores, comisiones, líneas de crédito de clientes y configuración de ventas |
+| Cumplimientos | Ejecutar las órdenes de cumplimiento (checklist, evidencias) y abrirlas a mano |
+| Aprobar cumplimientos | Aprobar u observar las órdenes, cerrarlas como «no aplica» y corregirlas |
+| Configurar cumplimientos | Matriz de obligaciones, sus documentos y la configuración de avisos |
 | Aprobar compras | Aprobar requerimientos, órdenes de compra que superan el monto configurado y programaciones de pago |
 | Activos fijos | Registrar, calcular la depreciación y dar de baja |
 | Letras de cambio | Canjear, cobrar, pagar, descontar, renovar y devengar |

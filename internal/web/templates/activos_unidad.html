@@ -257,4 +257,5 @@
   <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Eliminar la unidad</button></form>
 {{end}}
 {{end}}
+{{with .Data.Cumplimientos}}{{template "cu_vinculos" .}}{{end}}
 {{end}}

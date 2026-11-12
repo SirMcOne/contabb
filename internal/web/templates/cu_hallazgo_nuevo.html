@@ -1,0 +1,19 @@
+{{define "content"}}
+{{$d := .Data}}{{$h := $d.H}}
+<h1>Nuevo hallazgo</h1>
+{{template "cu_tabs" "cu-hal"}}
+<form method="post" action="/cumplimiento/hallazgos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="orden" value="{{if $h.OrdenID}}{{$h.OrdenID}}{{end}}">
+  {{if $h.OrdenID}}<p class="wide">Encontrado en la orden <a class="code" href="/cumplimiento/ordenes/{{$h.OrdenID}}">{{$h.Orden}}</a>.</p>
+  {{else}}<label>Origen <select name="origen">{{range $d.Origenes}}{{if ne .Codigo "orden"}}<option value="{{.Codigo}}" {{if eq .Codigo $h.Origen}}selected{{end}}>{{.Nombre}}</option>{{end}}{{end}}</select></label>{{end}}
+  <label>Fecha <input type="date" name="fecha" value="{{iso $h.Fecha}}" required></label>
+  <label>Tipo <select name="tipo">{{range $d.Tipos}}<option value="{{.Codigo}}" {{if eq .Codigo $h.Tipo}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label>Severidad <select name="severidad">{{range $d.Severidades}}<option value="{{.Codigo}}" {{if eq .Codigo $h.Severidad}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label>Área <select name="area"><option value="">—</option>{{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $h.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Responsable <select name="responsable"><option value="">—</option>{{range $d.Usuarios}}<option value="{{.ID}}" {{if eq .ID $h.ResponsableID}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label>Resolver hasta <input type="date" name="limite" value="{{iso $h.Limite}}" required></label>
+  <label class="wide">Qué se encontró <textarea name="descripcion" rows="3" maxlength="2000" required>{{$h.Descripcion}}</textarea></label>
+  <div class="actions wide"><button class="primary">Registrar</button> <a href="/cumplimiento/hallazgos">Cancelar</a></div>
+</form>
+{{end}}

@@ -85,11 +85,17 @@ func (s *Server) ordenAccion(w http.ResponseWriter, r *http.Request) {
 
 // enlaceOrden is the absolute address of an order's customer link.
 func enlaceOrden(r *http.Request, licencia int, token string) string {
+	return enlacePublico(r, licencia, "ov", token)
+}
+
+// enlacePublico is the absolute address of a public link of kind ov (sales
+// order) or cu (compliance order).
+func enlacePublico(r *http.Request, licencia int, tipo, token string) string {
 	esquema := "https"
 	if h := r.Host; r.TLS == nil && (strings.HasPrefix(h, "localhost") || strings.HasPrefix(h, "127.0.0.1")) {
 		esquema = "http"
 	}
-	return fmt.Sprintf("%s://%s/p/ov/%d/%s", esquema, r.Host, licencia, token)
+	return fmt.Sprintf("%s://%s/p/%s/%d/%s", esquema, r.Host, tipo, licencia, token)
 }
 
 func (s *Server) ordenPagoArchivo(w http.ResponseWriter, r *http.Request) {

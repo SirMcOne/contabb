@@ -12,6 +12,7 @@ import (
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
 	"contabb/internal/contab"
+	"contabb/internal/cumplimiento"
 	"contabb/internal/etiquetas"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
@@ -99,7 +100,8 @@ func (s *Server) renderActivoForm(w http.ResponseWriter, r *http.Request, a acti
 	s.render(w, r, "activo_form", page{Title: title, S: se, Active: "activos", Errors: errs, Data: map[string]any{
 		"A": a, "Categorias": cats, "Historial": hist, "Retiros": retiros, "Estados": estadosActivo, "Centros": s.tabla(r, contab.TablaCentrosCosto),
 		"Clases": pe.ClasesTributarias, "Unidades": s.opcionesUnidades(r), "Componentes": componentesUnidad, "Reparto": filasDeReparto(a),
-		"Etq": s.bloqueEtiquetas(r, etiquetas.Activo, a.ID, se.Puede("activos")), "Hermanos": hermanos, "Empresas": s.nombresEmpresas(r)}})
+		"Etq": s.bloqueEtiquetas(r, etiquetas.Activo, a.ID, se.Puede("activos")), "Hermanos": hermanos, "Empresas": s.nombresEmpresas(r),
+		"Cumplimientos": s.cuVinculos(r, cumplimiento.Vinculo{ActivoID: a.ID})}})
 }
 
 // filasReparto is how many cost centers the asset form offers for a split.

@@ -1,0 +1,86 @@
+{{define "content"}}
+{{$d := .Data}}{{$h := $d.H}}{{$csrf := .S.CSRF}}{{$trabaja := and (.S.Puede "cumplimiento") $h.Abierto}}
+<div class="titlebar">
+  <h1>{{cuTipoH $h.Tipo}} <small class="code muted">{{$h.Folio}}</small> <span class="estado estado-hal-{{$h.Estado}}">{{cuEstadoH $h.Estado}}</span></h1>
+  <div class="no-print actions-inline"><button data-print>Imprimir</button></div>
+</div>
+{{template "cu_tabs" "cu-hal"}}
+<dl class="facts">
+  <div><dt>Fecha</dt><dd>{{fecha $h.Fecha}}</dd></div>
+  <div><dt>Origen</dt><dd>{{cuOrigen $h.Origen}}{{if $h.OrdenID}} · <a class="code" href="/cumplimiento/ordenes/{{$h.OrdenID}}">{{$h.Orden}}</a>{{end}}</dd></div>
+  {{if $h.Obligacion}}<div class="wide"><dt>Obligación</dt><dd><a href="/cumplimiento/obligaciones/{{$h.ObligacionID}}">{{$h.Obligacion}}</a></dd></div>{{end}}
+  <div><dt>Severidad</dt><dd>{{$h.Severidad}}</dd></div>
+  {{if $h.Area}}<div><dt>Área</dt><dd>{{$h.Area}}</dd></div>{{end}}
+  <div><dt>Responsable</dt><dd>{{or $h.Responsable "—"}}</dd></div>
+  <div><dt>Resolver hasta</dt><dd {{if $h.Vencido}}class="vencido"{{end}}>{{fecha $h.Limite}}{{if $h.Vencido}} (vencido){{end}}</dd></div>
+  <div><dt>Registró</dt><dd>{{$h.CreadoPor}}</dd></div>
+</dl>
+<p>{{$h.Descripcion}}</p>
+
+<h2>Causa raíz</h2>
+{{if $trabaja}}
+<form method="post" action="/cumplimiento/hallazgos/{{$h.ID}}/causa" class="form-grid no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label class="wide">Análisis (los cinco porqués, espina de pescado…)
+    <textarea name="causa" rows="4" maxlength="4000" placeholder="1. ¿Por qué ocurrió? …&#10;2. ¿Por qué? …">{{$h.Causa}}</textarea></label>
+  <label>Responsable <select name="responsable"><option value="">—</option>{{range $d.Usuarios}}<option value="{{.ID}}" {{if eq .ID $h.ResponsableID}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+  <label>Resolver hasta <input type="date" name="limite" value="{{iso $h.Limite}}"></label>
+  <div class="actions wide"><button>Guardar análisis</button></div>
+</form>
+{{else}}<p>{{or $h.Causa "—"}}</p>{{end}}
+
+<h2>Acciones</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Tipo</th><th>Acción</th><th>Responsable</th><th>Límite</th><th>Hecha</th><th>Resultado</th></tr></thead>
+  <tbody>{{range $d.Acciones}}<tr {{if .Vencida}}class="vencido"{{end}}>
+    <td>{{cuTipoAccion .Tipo}}</td><td>{{.Descripcion}}</td><td>{{.Responsable}}</td><td>{{fecha .Limite}}</td>
+    <td>{{if not .Hecha.IsZero}}{{fecha .Hecha}} · {{.HechaPor}}{{end}}</td>
+    <td>{{if .Hecha.IsZero}}{{if $trabaja}}<form method="post" action="/cumplimiento/hallazgos/{{$h.ID}}/cumplir" class="inline-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="accion" value="{{.ID}}">
+      <input name="resultado" maxlength="500" placeholder="Qué se hizo" aria-label="Resultado" required><button>Cumplida</button></form>{{end}}
+      {{else}}{{.Resultado}}{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Aún no hay acciones.</td></tr>{{end}}</tbody>
+</table></div>
+{{if $trabaja}}
+<form method="post" action="/cumplimiento/hallazgos/{{$h.ID}}/accion" class="form-grid no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Tipo <select name="tipo">{{range $d.TiposAccion}}<option value="{{.Codigo}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label class="wide">Acción <input name="descripcion" maxlength="500" required></label>
+  <label>Responsable <select name="responsable"><option value="">—</option>{{range $d.Usuarios}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Límite <input type="date" name="limite" required></label>
+  <div class="actions wide"><button>Agregar acción</button></div>
+</form>
+{{end}}
+
+<h2>Evidencias</h2>
+{{if $d.Archivos}}<ul>{{range $d.Archivos}}<li><a href="/cumplimiento/archivos/{{.ID}}" target="_blank" rel="noopener">{{.Nombre}}</a>
+  <small class="muted">{{.SubidoPor}} · {{.Creado.Format "02/01/2006 15:04"}} · SHA-256 {{slice .SHA256 0 16}}…</small></li>{{end}}</ul>
+{{else}}<p class="muted">Sin evidencias.</p>{{end}}
+{{if $trabaja}}<form method="post" action="/cumplimiento/hallazgos/{{$h.ID}}/evidencia" enctype="multipart/form-data" class="inline-form no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="file" name="archivo" accept="image/*,application/pdf,.docx,.xlsx,.txt" required aria-label="Evidencia">
+  <button>Subir evidencia</button> <small class="muted">Hasta {{$d.MaxMB}} MB.</small>
+</form>{{end}}
+
+<h2>Verificación de la eficacia</h2>
+{{if $h.Verificacion}}<p class="pre">{{$h.Verificacion}}</p>{{end}}
+{{if not $h.Verificado.IsZero}}<p class="muted">{{$h.VerificadoPor}} · {{$h.Verificado.Format "02/01/2006 15:04"}}</p>{{end}}
+{{if and (.S.Puede "cumplimiento_aprobar") (eq $h.Estado "por_verificar")}}
+<form method="post" action="/cumplimiento/hallazgos/{{$h.ID}}/verificar" class="form-grid regbox no-print">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label class="wide">Cómo verificó que las acciones funcionaron <input name="verificacion" maxlength="500" required
+    placeholder="Inspección, muestreo, indicador…"></label>
+  <label>Resultado <select name="eficaz"><option value="si">Eficaz: cerrar</option><option value="no">No eficaz: volver a tratamiento</option></select></label>
+  <label>Confirme con su clave <input type="password" name="clave" autocomplete="current-password" required></label>
+  <div class="actions wide"><button class="primary">Registrar la verificación</button></div>
+</form>
+{{else if eq $h.Estado "por_verificar"}}<p class="muted">Todas las acciones están hechas: falta que alguien con permiso verifique su eficacia.</p>{{end}}
+{{if and (.S.Puede "cumplimiento_aprobar") $h.Abierto}}
+<details class="no-print"><summary>Anular el hallazgo</summary>
+  <form method="post" action="/cumplimiento/hallazgos/{{$h.ID}}/anular" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input name="motivo" maxlength="300" placeholder="Motivo" aria-label="Motivo" required><button class="danger">Anular</button>
+  </form>
+</details>{{end}}
+<p><a href="/cumplimiento/hallazgos">← Hallazgos</a></p>
+{{end}}

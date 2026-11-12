@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Cumplimientos</h1>
+  {{if .S.Puede "cumplimiento_config"}}<a class="button" href="/cumplimiento/obligaciones/nueva">Nueva obligación</a>{{end}}
+</div>
+{{template "cu_tabs" "cu-tablero"}}
+<p class="muted">Las órdenes se abren solas según la programación de cada obligación, o a mano desde la obligación. Se ejecutan con su
+  checklist y evidencias, otra persona las aprueba y, una vez cerradas, ya no cambian.{{if $d.Vencidas}} <strong class="vencido">{{$d.Vencidas}} vencida{{if gt $d.Vencidas 1}}s{{end}}.</strong>{{end}}</p>
+<form class="filters" method="get">
+  <select name="area" aria-label="Área"><option value="">Todas las áreas</option>
+    {{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $d.F.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  <select name="responsable" aria-label="Responsable"><option value="">Todos los responsables</option>
+    {{range $d.Usuarios}}<option value="{{.ID}}" {{if and (not $d.Mias) (eq .ID $d.F.Responsable)}}selected{{end}}>{{.Nombre}}</option>{{end}}</select>
+  <label class="check"><input type="checkbox" name="mias" value="1" {{if $d.Mias}}checked{{end}}> Solo las mías</label>
+  <button>Ver</button>
+</form>
+<div class="kanban kanban-4">
+  {{range $d.Columnas}}<section class="kanban-col kanban-cu-{{.Clave}}">
+    <header><h2>{{.Nombre}}</h2><small>{{len .Ordenes}}</small></header>
+    <div class="kanban-cards">
+    {{range .Ordenes}}<article class="kanban-card {{if .Vencida}}atrasada{{end}}">
+      <a href="/cumplimiento/ordenes/{{.ID}}"><strong>{{.Titulo}}</strong></a>
+      <p class="kanban-meta"><span class="code">{{.Folio}}</span> {{template "cu_prioridad" .Prioridad}}</p>
+      {{if .Area}}<p class="muted">{{.Area}}{{if .Categoria}} · {{.Categoria}}{{end}}</p>{{else if .Categoria}}<p class="muted">{{.Categoria}}</p>{{end}}
+      <p class="kanban-meta"><span {{if .Vencida}}class="vencido"{{end}}>vence {{fecha .Vence}}</span><span>{{.Responsable}}</span></p>
+      {{if .Pasos}}<progress max="100" value="{{.Avance}}" title="Checklist: {{.Hechos}} de {{.Pasos}}">{{.Avance}} %</progress>{{end}}
+      {{if and .Observacion (eq .Estado "en_proceso")}}<p><span class="badge void">observada</span></p>{{end}}
+      {{if eq .Estado "no_aplica"}}<p><span class="badge">no aplica</span></p>{{end}}
+    </article>{{end}}
+    </div>
+  </section>{{end}}
+</div>
+{{end}}

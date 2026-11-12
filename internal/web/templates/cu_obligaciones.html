@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Obligaciones</h1>
+  <div class="actions-inline"><a class="button" href="/cumplimiento/plantillas">Plantillas de Perú</a>
+  {{if .S.Puede "cumplimiento_config"}}<a class="button primary" href="/cumplimiento/obligaciones/nueva">Nueva obligación</a>{{end}}</div>
+</div>
+{{template "cu_tabs" "cu-obl"}}
+<p class="muted">La matriz de lo que la empresa debe cumplir: normas legales, contratos, mantenimientos y procedimientos internos de cada
+  área, con su autoridad, la multa por incumplir, su riesgo y cada cuánto se repite.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{$d.F.Texto}}" placeholder="Código, nombre o norma" aria-label="Buscar">
+  <select name="area" aria-label="Área"><option value="">Todas las áreas</option>
+    {{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $d.F.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  <select name="categoria" aria-label="Categoría"><option value="">Todas las categorías</option>
+    {{range $d.Categorias}}<option {{if eq . $d.F.Categoria}}selected{{end}}>{{.}}</option>{{end}}</select>
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Obligación</th><th>Tipo</th><th>Categoría</th><th>Norma · autoridad</th><th>Área</th><th class="num">Riesgo</th>
+    <th class="num">Multa UIT</th><th>Frecuencia</th><th>Responsable</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if not .Activa}}class="void"{{end}}>
+    <td class="code"><a href="/cumplimiento/obligaciones/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.Nombre}}{{if .Elemento}} <small class="muted">· {{.Elemento}}</small>{{end}}</td>
+    <td>{{cuTipo .Tipo}}</td><td>{{.Categoria}}</td>
+    <td>{{.Norma}}{{if and .Norma .Autoridad}} · {{end}}{{.Autoridad}}</td>
+    <td>{{.Area}}</td>
+    <td class="num">{{.Riesgo}} {{template "cu_prioridad" .Prioridad}}</td>
+    <td class="num">{{if ne .MultaUIT "0"}}{{.MultaUIT}}{{end}}</td>
+    <td>{{cuFrecuencia .Frecuencia}}</td><td>{{.Responsable}}</td>
+  </tr>{{else}}<tr><td colspan="10" class="empty">No hay obligaciones registradas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
