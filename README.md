@@ -110,21 +110,24 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   con guía) y cruce de tres vías al registrar la factura (lo pedido, lo recibido y el total facturado). Cuentas por
   pagar desde los asientos (42 y 43) con antigüedad de saldos; programación de pagos aprobada antes de pagarse, con
   detracción propuesta según la tabla 54 de los productos y retención del 3 % para agentes de retención; el pago genera
-  su asiento y lleva la constancia de la detracción al registro de compras. Evaluación de proveedores (calidad, plazo,
-  precio y servicio) con su puntualidad de entrega.
+  su asiento y lleva la constancia de la detracción al registro de compras. Comprobantes de retención electrónicos
+  (tipo 20) por proveedor desde la programación pagada, enviados directo a SUNAT, con su reversión. Evaluación de
+  proveedores (calidad, plazo, precio y servicio) con su puntualidad de entrega.
 - Inventarios (opcionales por empresa, solo de los bienes marcados como inventariables): almacenes, kardex valorizado
   por promedio ponderado o PEPS calculado de las recepciones de órdenes de compra, las guías de venta, los comprobantes
   vendidos sin guía, las notas de crédito por devolución y los movimientos a mano (tabla 12); transferencias, lotes con
   vencimiento (las salidas sin lote toman los que vencen primero), stock mínimo, tomas de inventario con ajuste de
   sobrantes y faltantes, costeo mensual contabilizado (costo de ventas 69/20, devoluciones, faltantes, sobrantes y
-  otras salidas) y libros electrónicos 12.1 y 13.1.
+  otras salidas), números de serie por unidad (entran con la recepción, salen con la factura o la guía, vuelven con la
+  nota de crédito) y libros electrónicos 12.1 y 13.1.
 - Ventas y CRM: prospectos que se convierten en oportunidades, embudo de ventas en tablero (prospección, calificación,
   propuesta, negociación, ganada o perdida) con monto ponderado por probabilidad, actividades agendadas (llamadas,
   reuniones, correos, visitas y tareas), cotizaciones de venta con validez que se convierten en órdenes de venta,
   vendedores con comisión sobre el valor de venta y meta mensual, líneas de crédito por cliente revisadas al generar
   cada orden (deuda más órdenes por facturar), cuentas por cobrar desde los asientos (12 y 13) con antigüedad de
   saldos y estado de cuenta, gestiones de cobranza con compromisos de pago, y recibos de cobranza contabilizados con
-  la retención del IGV y la detracción del cliente.
+  la retención del IGV y la detracción del cliente. Órdenes de venta facturadas y entregadas en partes (guías por lo
+  que falta entregar), con un enlace para que el cliente vea su orden y suba la evidencia de su pago.
 - Trabajadores (Perú): ficha de cada trabajador con los datos que pide el T-Registro
   (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
   remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
@@ -273,13 +276,14 @@ internal/localization/pe/   Perú: RUC, SUNAT (PLE, SIRE), hoja de trabajo del P
 internal/localization/pe/cpe/        comprobantes electrónicos: modelo y cálculo de totales (como NUBEFACT)
 internal/localization/pe/gre/        guías de remisión remitente: modelo y validación
 internal/localization/pe/nubefact/   cliente de la API JSON del OSE NUBEFACT
-internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías), firma XMLDSig, SOAP y CDR
+internal/localization/pe/see/        envío directo a SUNAT: XML UBL 2.1 (comprobantes y guías) y 2.0 (retenciones), firma XMLDSig, SOAP y CDR
 internal/localization/pe/tregistro.go archivos de carga masiva del T-Registro (Anexo 3 de la Planilla Electrónica)
 internal/localization/pe/plame.go    archivos de importación del PLAME y de AFPnet
 internal/facturacion/        configuración, series, catálogo de productos y listas de precios, emisión y asiento de provisión
 internal/compras/            requerimientos, cotizaciones, órdenes de compra, recepciones, cuentas por pagar y pagos, proveedores
 internal/crm/                 prospectos, oportunidades, actividades, cotizaciones, vendedores y comisiones, crédito, cuentas por cobrar y cobranzas
 internal/inventario/          almacenes, kardex, movimientos, lotes, tomas de inventario y costeo mensual
+internal/series/              números de serie: su estado se calcula de los documentos que mueven el bien
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras

@@ -142,6 +142,9 @@ func (d Documento) EsPrueba() bool { return d.Ambiente == "beta" }
 
 // Guardar computes, validates and stores a draft; id 0 creates it.
 func (s *Service) Guardar(ctx context.Context, empresa, usuario int, id int64, v cpe.Comprobante) (int64, error) {
+	if err := s.validarSeriesCPE(ctx, empresa, id, &v, false); err != nil {
+		return 0, err
+	}
 	if err := cpe.Calcular(&v); err != nil {
 		return 0, err
 	}
@@ -301,6 +304,9 @@ func (s *Service) Emitir(ctx context.Context, empresa, usuario int, id int64) (s
 	}
 	if d.Estado != Borrador {
 		return "", contab.ValidationError{"el comprobante ya fue enviado"}
+	}
+	if err := s.validarSeriesCPE(ctx, empresa, id, &d.Datos, true); err != nil {
+		return "", err
 	}
 	v, err := s.numerar(ctx, empresa, id, cfg, d.Datos)
 	if err != nil {

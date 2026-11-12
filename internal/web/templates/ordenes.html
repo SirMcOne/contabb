@@ -4,25 +4,27 @@
   <h1>Órdenes de venta · {{mes .S.Mes}} {{.S.Anio}}</h1>
   {{if $puede}}<a class="button primary" href="/ordenes/nueva">Nueva orden</a>{{end}}
 </div>
-<p class="muted">Recibos internos: no se envían a SUNAT ni generan asiento. Marque las órdenes por canjear de un mismo cliente y canjéelas por
-  un comprobante; se crea en borrador para revisarlo y emitirlo. Recuerde que el comprobante debe emitirse al entregar el bien o al cobrar.</p>
+<p class="muted">Recibos internos: no se envían a SUNAT ni generan asiento. Marque las órdenes por facturar de un mismo cliente y canjéelas por
+  un comprobante; se crea en borrador para revisarlo y emitirlo. Para facturar o entregar una orden en partes, ábrala. Recuerde que el
+  comprobante debe emitirse al entregar el bien o al cobrar.</p>
 {{if eq .S.Mes 0}}<p class="muted">Se muestran todos los meses del año.</p>{{end}}
 <form method="post" action="/ordenes/canjear" class="stack">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <input type="hidden" name="volver" value="/ordenes">
   <div class="table-wrap">
   <table class="grid">
-    <thead><tr><th></th><th>Fecha</th><th>Orden</th><th>Cliente</th><th class="num">Total</th><th>Estado</th><th>Comprobante</th></tr></thead>
+    <thead><tr><th></th><th>Fecha</th><th>Orden</th><th>Cliente</th><th class="num">Total</th><th>Estado</th><th>Entrega</th><th>Comprobante</th></tr></thead>
     <tbody>
     {{range $d.Lista}}<tr {{if eq .Estado "anulada"}}class="void"{{end}}>
-      <td>{{if and $puede .Editable}}<input type="checkbox" name="orden" value="{{.ID}}" aria-label="Canjear {{.Codigo}}">{{end}}</td>
+      <td>{{if and $puede .PorFacturar}}<input type="checkbox" name="orden" value="{{.ID}}" aria-label="Canjear {{.Codigo}}">{{end}}</td>
       <td>{{fecha .Fecha}}</td>
-      <td class="code"><a href="/ordenes/{{.ID}}">{{.Codigo}}</a></td>
+      <td class="code"><a href="/ordenes/{{.ID}}">{{.Codigo}}</a>{{$id := .ID}}{{with index $d.PorRevisar .ID}} <a class="badge" href="/ordenes/{{$id}}#pagos" title="Evidencias de pago por revisar">{{.}} pago{{if gt . 1}}s{{end}}</a>{{end}}</td>
       <td><span class="code">{{.Datos.ClienteDoc}}</span> {{.Datos.ClienteNombre}}</td>
       <td class="num">{{.Datos.Moneda}} {{.Datos.Totales.Total}}</td>
       <td><span class="estado estado-orden-{{.Estado}}">{{.Estado}}</span></td>
-      <td>{{if and .CpeID (ne .Estado "pendiente")}}<a class="code" href="/cpe/{{.CpeID}}">{{.Cpe}}</a>{{end}}</td>
-    </tr>{{else}}<tr><td colspan="7" class="empty">No hay órdenes de venta en el periodo.</td></tr>{{end}}
+      <td>{{.Entrega}}</td>
+      <td>{{if .CpeID}}<a class="code" href="/cpe/{{.CpeID}}">{{.Cpe}}</a>{{end}}</td>
+    </tr>{{else}}<tr><td colspan="8" class="empty">No hay órdenes de venta en el periodo.</td></tr>{{end}}
     </tbody>
   </table>
   </div>

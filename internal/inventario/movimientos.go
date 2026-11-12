@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
+	"contabb/internal/series"
 )
 
 // LineaMovimiento is a good moved by hand.
@@ -19,7 +20,8 @@ type LineaMovimiento struct {
 	Lote                          string
 	Vencimiento                   time.Time
 	Cantidad                      string
-	CostoUnitario                 string // entries, in soles; empty: at the running cost
+	CostoUnitario                 string   // entries, in soles; empty: at the running cost
+	Series                        []string // of goods kept by serial number
 }
 
 // Movimiento is an entry, exit or transfer registered by hand.
@@ -83,7 +85,7 @@ func (s *Service) Movimiento(ctx context.Context, empresa int, id int64) (Movimi
 		return m, err
 	}
 	rows, err = s.pool.Query(ctx, `SELECT l.producto, COALESCE(p.descripcion, ''), COALESCE(p.unidad, ''), l.lote, l.vencimiento,
-			trim_scale(l.cantidad)::text, COALESCE(trim_scale(l.costo_unitario)::text, '')
+			trim_scale(l.cantidad)::text, COALESCE(trim_scale(l.costo_unitario)::text, ''), l.series
 		FROM inventario_movimientos_lineas l LEFT JOIN productos p ON p.empresa_id=$2 AND p.codigo = l.producto
 		WHERE l.movimiento_id=$1 ORDER BY l.linea`, id, empresa)
 	if err != nil {
@@ -92,7 +94,7 @@ func (s *Service) Movimiento(ctx context.Context, empresa int, id int64) (Movimi
 	m.Lineas, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (LineaMovimiento, error) {
 		var l LineaMovimiento
 		var venc *time.Time
-		err := r.Scan(&l.Producto, &l.Descripcion, &l.Unidad, &l.Lote, &venc, &l.Cantidad, &l.CostoUnitario)
+		err := r.Scan(&l.Producto, &l.Descripcion, &l.Unidad, &l.Lote, &venc, &l.Cantidad, &l.CostoUnitario, &l.Series)
 		if venc != nil {
 			l.Vencimiento = *venc
 		}
@@ -145,6 +147,7 @@ func (s *Service) guardarMovimiento(ctx context.Context, empresa, usuario int, m
 		errs = append(errs, "el movimiento es anterior al inicio de los inventarios")
 	}
 	var lineas []LineaMovimiento
+	var porSerie []series.Linea
 	for _, l := range m.Lineas {
 		l.Producto, l.Lote = strings.ToUpper(strings.TrimSpace(l.Producto)), strings.ToUpper(strings.TrimSpace(l.Lote))
 		if l.Producto == "" && strings.TrimSpace(l.Cantidad) == "" {
@@ -174,10 +177,17 @@ func (s *Service) guardarMovimiento(ctx context.Context, empresa, usuario int, m
 		} else if m.Operacion == "16" || m.Operacion == "02" || m.Operacion == "18" {
 			errs = append(errs, fmt.Sprintf("línea %d: indique el costo unitario", n))
 		}
+		if m.Tipo == "T" {
+			l.Series = nil // a transfer keeps the serials in stock
+		}
 		lineas = append(lineas, l)
+		porSerie = append(porSerie, series.Linea{N: n, Producto: l.Producto, Cantidad: l.Cantidad, Series: l.Series})
 	}
 	if len(lineas) == 0 {
 		errs = append(errs, "el movimiento necesita al menos un producto")
+	}
+	if m.Tipo != "T" {
+		errs = append(errs, series.Validar(ctx, s.pool, empresa, porSerie, m.Tipo == "E", origen == "", nil)...)
 	}
 	if len(errs) > 0 {
 		return 0, errs
@@ -206,8 +216,11 @@ func (s *Service) guardarMovimiento(ctx context.Context, empresa, usuario int, m
 		if l.CostoUnitario != "" {
 			costo = l.CostoUnitario
 		}
+		if l.Series == nil {
+			l.Series = []string{}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO inventario_movimientos_lineas (movimiento_id, linea, producto, lote, vencimiento, cantidad,
-				costo_unitario) VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, i+1, l.Producto, l.Lote, venc, l.Cantidad, costo); err != nil {
+				costo_unitario, series) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, i+1, l.Producto, l.Lote, venc, l.Cantidad, costo, l.Series); err != nil {
 			return 0, err
 		}
 	}

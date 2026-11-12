@@ -52,5 +52,15 @@
 {{end}}
 </form>
 {{if and (.S.Puede "compras_aprobar") (eq $p.Estado "pendiente")}}<p class="muted">Se paga una vez aprobada.</p>{{end}}
+{{if and $p.Retencion (eq $p.Estado "pagada")}}
+<h2>Comprobantes de retención</h2>
+{{with $d.Retenciones}}<ul>{{range .}}<li><a class="code" href="/retenciones/{{.ID}}">{{.Numero}}</a> · {{.Datos.Nombre}} · S/ {{amt .TotalRetenido}}
+  <span class="estado estado-{{.Estado}}">{{.Estado}}</span></li>{{end}}</ul>{{end}}
+{{if .S.Puede "compras"}}<form method="post" action="/compras/pagos/{{$p.ID}}/retenciones" class="no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <button class="primary">Generar los comprobantes de retención</button>
+  <small class="muted">Uno por proveedor con retención que aún no lo tenga; quedan en borrador para enviarlos a SUNAT.</small>
+</form>{{end}}
+{{end}}
 <p><a href="/compras/pagos">← Programación de pagos</a></p>
 {{end}}

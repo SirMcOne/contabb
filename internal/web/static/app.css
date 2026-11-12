@@ -199,6 +199,12 @@ legend { color: var(--muted); font-size: .88rem; padding: 0 .3rem; }
 .estado-orden-canjeada { color: var(--ok, #1a7f37); }
 .estado-orden-anulada { color: var(--danger); }
 .estado-orden-pendiente, .estado-orden-en { color: var(--muted, #6b7280); }
+.estado-orden-parcial, .estado-entrega { color: var(--warn); }
+.estado-orden-cerrada { color: var(--muted, #6b7280); }
+.estado-pago-aceptado { color: var(--ok, #1a7f37); }
+.estado-pago-rechazado { color: var(--danger); }
+.estado-pago-pendiente { color: var(--warn); }
+.publica { max-width: 60rem; margin: 0 auto; }
 .estado-oc-registrada { color: var(--ok, #1a7f37); }
 .estado-oc-anulada { color: var(--danger); }
 .estado-oc-emitida { color: var(--muted, #6b7280); }

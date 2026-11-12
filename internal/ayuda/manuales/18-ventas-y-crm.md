@@ -132,6 +132,8 @@ En el estado de cuenta del cliente, registre cada gestión:
 
 ## Cobranzas
 
+El cliente puede reportar su pago desde el **enlace de la orden de venta**, subiendo la constancia (ver **Órdenes de venta** en el manual de ventas). Esa evidencia no es la cobranza: regístrela aquí con el número de operación.
+
 **Registrar cobranza** abre las cuentas por cobrar de una moneda. Para registrar el cobro:
 
 1. Elija la fecha y la cuenta de caja o bancos.

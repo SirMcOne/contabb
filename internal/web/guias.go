@@ -9,6 +9,7 @@ import (
 
 	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/gre"
+	"contabb/internal/series"
 
 	"rsc.io/qr"
 )
@@ -55,7 +56,7 @@ func (s *Server) guiaForm(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	g := s.fac.GuiaNueva(r.Context(), se.EmpresaID)
-	var id, cpeID int64
+	var id, cpeID, ordenID int64
 	q := r.URL.Query()
 	switch {
 	case r.PathValue("id") != "" || q.Get("copiar") != "":
@@ -76,9 +77,21 @@ func (s *Server) guiaForm(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/guias/"+origen, http.StatusSeeOther)
 				return
 			}
-			id, cpeID = oid, d.CPEID
+			id, cpeID, ordenID = oid, d.CPEID, d.OrdenID
 		} else {
 			g.Numero, g.FechaEmision, g.FechaTraslado = 0, fechas.FechaEmision, fechas.FechaTraslado
+		}
+	case q.Get("orden") != "":
+		ordenID, _ = strconv.ParseInt(q.Get("orden"), 10, 64)
+		var err error
+		if g, err = s.fac.GuiaDesdeOrden(r.Context(), se.EmpresaID, ordenID); err != nil {
+			if msg, ok := msgError(err); ok {
+				setFlash(w, msg)
+				http.Redirect(w, r, "/ordenes/"+q.Get("orden"), http.StatusSeeOther)
+				return
+			}
+			s.serverError(w, err)
+			return
 		}
 	case q.Get("cpe") != "":
 		cpeID, _ = strconv.ParseInt(q.Get("cpe"), 10, 64)
@@ -93,10 +106,10 @@ func (s *Server) guiaForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.renderGuiaForm(w, r, id, cpeID, g, nil)
+	s.renderGuiaForm(w, r, id, cpeID, ordenID, g, nil)
 }
 
-func (s *Server) renderGuiaForm(w http.ResponseWriter, r *http.Request, id, cpeID int64, g gre.Guia, errs []string) {
+func (s *Server) renderGuiaForm(w http.ResponseWriter, r *http.Request, id, cpeID, ordenID int64, g gre.Guia, errs []string) {
 	se := sess(r)
 	todas, _ := s.fac.Series(r.Context(), se.EmpresaID)
 	var series []facturacion.Serie
@@ -106,7 +119,7 @@ func (s *Server) renderGuiaForm(w http.ResponseWriter, r *http.Request, id, cpeI
 		}
 	}
 	s.render(w, r, "guia_form", page{Title: "Guía de remisión", S: se, Active: "guias", Errors: errs, Data: map[string]any{
-		"ID": id, "CPE": cpeID, "G": g, "Series": series, "Motivos": gre.Motivos, "Relacionados": gre.Relacionados,
+		"ID": id, "CPE": cpeID, "Orden": ordenID, "G": g, "Series": series, "Motivos": gre.Motivos, "Relacionados": gre.Relacionados,
 	}})
 }
 
@@ -142,7 +155,8 @@ func leerGuia(r *http.Request) (gre.Guia, error) {
 	}
 	for i := range r.Form["item_descripcion"] {
 		it := gre.Item{Codigo: col("item_codigo", i), CodigoSunat: col("item_codigo_sunat", i), Descripcion: col("item_descripcion", i),
-			Unidad: col("item_unidad", i), Cantidad: col("item_cantidad", i)}
+			Unidad: col("item_unidad", i), Cantidad: col("item_cantidad", i), LineaOrden: atoi(col("item_linea_orden", i), 0),
+			Series: series.Parse(col("item_series", i))}
 		if it.Descripcion == "" && it.Codigo == "" {
 			continue // empty row
 		}
@@ -158,16 +172,17 @@ func (s *Server) guiaGuardar(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	cpeID, _ := strconv.ParseInt(r.FormValue("cpe_id"), 10, 64)
+	ordenID, _ := strconv.ParseInt(r.FormValue("orden_id"), 10, 64)
 	g, err := leerGuia(r)
 	if err == nil {
 		var nuevo int64
-		if nuevo, err = s.fac.GuardarGuia(r.Context(), se.EmpresaID, se.UsuarioID, id, cpeID, g); err == nil {
+		if nuevo, err = s.fac.GuardarGuiaOrden(r.Context(), se.EmpresaID, se.UsuarioID, id, cpeID, ordenID, g); err == nil {
 			id = nuevo
 		}
 	}
 	if err != nil { // the draft keeps its id, so correcting it does not create another
 		if msg, ok := msgError(err); ok {
-			s.renderGuiaForm(w, r, id, cpeID, g, strings.Split(msg, "; "))
+			s.renderGuiaForm(w, r, id, cpeID, ordenID, g, strings.Split(msg, "; "))
 			return
 		}
 		s.serverError(w, err)

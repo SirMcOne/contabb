@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$d := .Data}}{{$x := $d.R}}{{$r := $x.Datos}}{{$c := $d.C}}{{$puede := .S.Puede "compras"}}{{$csrf := .S.CSRF}}
+<div class="no-print titlebar">
+  <h1>Comprobante de retención {{$x.Numero}} <span class="estado estado-{{$x.Estado}}">{{$x.Estado}}</span>{{if $x.EsPrueba}} <span class="badge">prueba</span>{{end}}</h1>
+  <div class="actions-inline">
+    {{if $puede}}
+      {{if eq $x.Estado "borrador"}}
+        <form method="post" action="/retenciones/{{$x.ID}}/emitir" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="primary">Enviar a SUNAT</button></form>
+        {{if not $r.Numero}}<form method="post" action="/retenciones/{{$x.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el borrador?"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{end}}
+      {{if eq $x.Estado "rechazado"}}<form method="post" action="/retenciones/{{$x.ID}}/eliminar" class="inline" data-confirm="¿Eliminar el comprobante rechazado? Podrá generarlo de nuevo desde la programación."><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Eliminar</button></form>{{end}}
+      {{if eq $x.Estado "baja_pendiente"}}<form method="post" action="/retenciones/{{$x.ID}}/consultar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Consultar reversión</button></form>{{end}}
+    {{end}}
+    {{if $x.TieneXML}}<a class="button" href="/retenciones/{{$x.ID}}/archivo/xml">XML</a>{{end}}
+    {{if $x.TieneCDR}}<a class="button" href="/retenciones/{{$x.ID}}/archivo/cdr">CDR</a>{{end}}
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+{{if $x.Descripcion}}<p class="no-print {{if eq $x.Estado "rechazado"}}errors{{else}}muted{{end}}">SUNAT{{if $x.Codigo}} ({{$x.Codigo}}){{end}}: {{$x.Descripcion}}</p>{{end}}
+{{if $x.MotivoBaja}}<p class="no-print muted">Motivo de la reversión: {{$x.MotivoBaja}}</p>{{end}}
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+      <p>{{$c.RazonSocial}}<br>{{$c.Direccion}}{{if $c.Distrito}} - {{$c.Distrito}} - {{$c.Provincia}} - {{$c.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$c.RUC}}</p>
+      <p><strong>COMPROBANTE DE RETENCIÓN ELECTRÓNICO</strong></p>
+      <p><strong>{{$x.Numero}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha de emisión</dt><dd>{{$r.Fecha}}</dd></div>
+    <div class="wide"><dt>Proveedor</dt><dd>{{$r.Nombre}} · RUC {{$r.Doc}}</dd></div>
+    <div><dt>Régimen</dt><dd>Tasa {{$r.Tasa}} %</dd></div>
+  </dl>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Documento</th><th>Emisión</th><th class="num">Importe total</th><th>Fecha de pago</th><th class="num">Pagado</th>
+      <th class="num">Retenido S/</th><th class="num">Neto pagado S/</th></tr></thead>
+    <tbody>{{range $r.Documentos}}<tr><td class="code">{{if eq .Tipo "01"}}Factura{{else}}Nota de débito{{end}} {{.Numero}}</td><td>{{.Fecha}}</td>
+      <td class="num">{{.Moneda}} {{.Total}}</td><td>{{.FechaPago}}</td><td class="num">{{.Moneda}} {{.Pago}}{{if .TipoCambio}}<br><small class="muted">T.C. {{.TipoCambio}}</small>{{end}}</td>
+      <td class="num">{{.Retenido}}</td><td class="num">{{.Neto}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <div class="imp-pie">
+    <div>
+      <p>SON: {{$d.Letras}}</p>
+      {{if $x.Hash}}<p class="muted">Resumen: {{$x.Hash}}</p>{{end}}
+      <p>Representación impresa del comprobante de retención electrónico.</p>
+    </div>
+    <dl class="imp-tot">
+      <dt><strong>Total retenido</strong></dt><dd><strong>S/ {{$d.Retenido}}</strong></dd>
+      <dt>Total pagado</dt><dd>S/ {{$d.Pagado}}</dd>
+    </dl>
+  </div>
+</article>
+{{if and $puede (eq $x.Estado "aceptado")}}
+<details class="no-print">
+  <summary>Revertir el comprobante</summary>
+  <p class="muted">La reversión anula ante SUNAT un comprobante de retención aceptado (comunicación de reversión). Hágala dentro del plazo
+    que SUNAT permite y luego corrija el pago.</p>
+  <form method="post" action="/retenciones/{{$x.ID}}/revertir" class="inline-form" data-confirm="¿Revertir el comprobante {{$x.Numero}} ante SUNAT?">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input name="motivo" maxlength="100" placeholder="Motivo" aria-label="Motivo de la reversión" required>
+    <button class="danger">Revertir</button>
+  </form>
+</details>
+{{end}}
+<p class="no-print">{{if $x.ProgramacionID}}<a href="/compras/pagos/{{$x.ProgramacionID}}">← Programación de pagos</a> · {{end}}<a href="/retenciones">Comprobantes de retención</a></p>
+{{end}}

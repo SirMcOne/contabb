@@ -179,6 +179,7 @@ type DocGuia struct {
 	Hash                string
 	TieneXML, TieneCDR  bool
 	CPEID               int64 // voucher it was made from
+	OrdenID             int64 // sales order it delivers
 	Creado              time.Time
 }
 
@@ -227,7 +228,7 @@ func (s *Service) GuiaDesdeCPE(ctx context.Context, empresa int, cpeID int64) (g
 			continue
 		}
 		g.Items = append(g.Items, gre.Item{Codigo: it.Producto, CodigoSunat: it.CodigoSunat, Descripcion: it.Descripcion,
-			Unidad: it.Unidad, Cantidad: it.Cantidad})
+			Unidad: it.Unidad, Cantidad: it.Cantidad, Series: it.Series})
 	}
 	return g, nil
 }
@@ -241,11 +242,32 @@ func (s *Service) rucEmpresa(ctx context.Context, empresa int) (string, error) {
 // GuardarGuia validates and stores a draft; id 0 creates it, linked to the
 // voucher cpeID when it was made from one.
 func (s *Service) GuardarGuia(ctx context.Context, empresa, usuario int, id, cpeID int64, g gre.Guia) (int64, error) {
+	return s.GuardarGuiaOrden(ctx, empresa, usuario, id, cpeID, 0, g)
+}
+
+// GuardarGuiaOrden is GuardarGuia for a guía that may deliver a sales
+// order: the items with linea_orden deliver those lines, up to what is
+// still to be delivered. A draft keeps the order it was created for.
+func (s *Service) GuardarGuiaOrden(ctx context.Context, empresa, usuario int, id, cpeID, ordenID int64, g gre.Guia) (int64, error) {
 	ruc, err := s.rucEmpresa(ctx, empresa)
 	if err != nil {
 		return 0, err
 	}
 	if err := gre.Validar(&g, ruc); err != nil {
+		return 0, err
+	}
+	if id != 0 {
+		var ref *int64
+		s.pool.QueryRow(ctx, `SELECT orden_id FROM guias WHERE id=$1 AND empresa_id=$2`, id, empresa).Scan(&ref)
+		ordenID = 0
+		if ref != nil {
+			ordenID = *ref
+		}
+	}
+	if err := s.validarEntrega(ctx, empresa, id, ordenID, g.Items); err != nil {
+		return 0, err
+	}
+	if err := s.validarSeriesGuia(ctx, empresa, id, cpeID, ordenID, &g, false); err != nil {
 		return 0, err
 	}
 	var activa bool
@@ -281,11 +303,17 @@ func (s *Service) GuardarGuia(ctx context.Context, empresa, usuario int, id, cpe
 	if cpeID != 0 {
 		ref = &cpeID
 	}
+	var orden *int64
+	if ordenID != 0 {
+		orden = &ordenID
+	}
 	if id == 0 {
 		err = s.pool.QueryRow(ctx, `INSERT INTO guias (empresa_id, serie, fecha_emision, fecha_traslado, destinatario_doc, destinatario_nombre,
-				datos, cpe_id, usuario_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,(SELECT id FROM cpe WHERE id=$8 AND empresa_id=$1),$9) RETURNING id`,
-			empresa, g.Serie, g.FechaEmision, g.FechaTraslado, g.DestinatarioDoc, g.DestinatarioNombre, datos, ref, nullUsuario(usuario)).Scan(&id)
+				datos, cpe_id, usuario_id, orden_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,(SELECT id FROM cpe WHERE id=$8 AND empresa_id=$1),$9,
+				(SELECT id FROM ordenes_venta WHERE id=$10 AND empresa_id=$1)) RETURNING id`,
+			empresa, g.Serie, g.FechaEmision, g.FechaTraslado, g.DestinatarioDoc, g.DestinatarioNombre, datos, ref, nullUsuario(usuario),
+			orden).Scan(&id)
 	} else {
 		_, err = s.pool.Exec(ctx, `UPDATE guias SET serie=$3, fecha_emision=$4, fecha_traslado=$5, destinatario_doc=$6, destinatario_nombre=$7,
 				datos=$8, modificado=now() WHERE id=$1 AND empresa_id=$2`,
@@ -299,10 +327,10 @@ func (s *Service) Guia(ctx context.Context, empresa int, id int64) (*DocGuia, er
 	var datos []byte
 	var ref *int64
 	err := s.pool.QueryRow(ctx, `SELECT estado, canal, ambiente, datos, enlace_pdf, enlace_xml, enlace_cdr, enlace_qr, sunat_codigo,
-			sunat_descripcion, ticket, motivo_baja, hash, xml_firmado IS NOT NULL, cdr IS NOT NULL, cpe_id, creado
+			sunat_descripcion, ticket, motivo_baja, hash, xml_firmado IS NOT NULL, cdr IS NOT NULL, cpe_id, COALESCE(orden_id, 0), creado
 		FROM guias WHERE id=$1 AND empresa_id=$2`, id, empresa).
 		Scan(&d.Estado, &d.Canal, &d.Ambiente, &datos, &d.PDF, &d.XML, &d.CDR, &d.QR, &d.Codigo, &d.Descripcion, &d.Ticket,
-			&d.MotivoBaja, &d.Hash, &d.TieneXML, &d.TieneCDR, &ref, &d.Creado)
+			&d.MotivoBaja, &d.Hash, &d.TieneXML, &d.TieneCDR, &ref, &d.OrdenID, &d.Creado)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, contab.ValidationError{"la guía no existe"}
 	}
@@ -389,6 +417,9 @@ func (s *Service) EmitirGuia(ctx context.Context, empresa int, id int64) (string
 	}
 	g := d.Datos
 	if err := gre.Validar(&g, cfg.ruc); err != nil { // the rules may have changed since it was saved
+		return "", err
+	}
+	if err := s.validarSeriesGuia(ctx, empresa, id, d.CPEID, d.OrdenID, &g, true); err != nil {
 		return "", err
 	}
 	if g.Numero == 0 {

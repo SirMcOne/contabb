@@ -1,22 +1,29 @@
 {{define "content"}}
-{{$o := .Data.O}}{{$v := $o.Datos}}{{$t := $v.Totales}}
+{{$d := .Data}}{{$o := $d.O}}{{$v := $o.Datos}}{{$t := $v.Totales}}{{$puede := .S.Puede "facturar"}}{{$csrf := .S.CSRF}}
 <div class="titlebar">
-  <h1>Orden de venta {{$o.Codigo}} <span class="estado estado-orden-{{$o.Estado}}">{{$o.Estado}}</span></h1>
+  <h1>Orden de venta {{$o.Codigo}} <span class="estado estado-orden-{{$o.Estado}}">{{$o.Estado}}</span>
+    {{if $o.Entrega}}<span class="estado estado-entrega">{{$o.Entrega}}</span>{{end}}</h1>
   <div class="no-print actions-inline">
-    {{if and (.S.Puede "facturar") $o.Editable}}
-      <a class="button" href="/ordenes/{{$o.ID}}/editar">Modificar</a>
-      <form method="post" action="/ordenes/canjear" class="inline">
-        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="orden" value="{{$o.ID}}">
-        <input type="hidden" name="fecha" value="{{.Data.Hoy}}">
-        <button class="primary" title="Crea el comprobante en borrador con la fecha de hoy">Canjear por comprobante</button></form>
-      <form method="post" action="/ordenes/{{$o.ID}}/anular" class="inline" data-confirm="¿Anular la orden {{$o.Codigo}}?">
-        <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="danger">Anular</button></form>
+    {{if $puede}}
+      {{if $o.Editable}}<a class="button" href="/ordenes/{{$o.ID}}/editar">Modificar</a>{{end}}
+      {{if $o.PorFacturar}}<form method="post" action="/ordenes/canjear" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="orden" value="{{$o.ID}}">
+        <input type="hidden" name="fecha" value="{{$d.Hoy}}">
+        <button class="primary" title="Crea el comprobante en borrador con la fecha de hoy">{{if eq $o.Estado "parcial"}}Facturar el saldo{{else}}Canjear por comprobante{{end}}</button></form>{{end}}
+      {{if $o.PorEntregar}}<a class="button" href="/guias/nuevo?orden={{$o.ID}}" title="Guía de remisión por lo que falta entregar">Entregar con guía</a>{{end}}
+      {{if eq $o.Estado "parcial"}}<form method="post" action="/ordenes/{{$o.ID}}/accion/cerrar" class="inline"
+        data-confirm="¿Cerrar la orden {{$o.Codigo}}? El saldo no facturado ya no se facturará.">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><button>Cerrar saldo</button></form>{{end}}
+      {{if eq $o.Estado "cerrada"}}<form method="post" action="/ordenes/{{$o.ID}}/accion/reabrir" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><button>Reabrir</button></form>{{end}}
+      {{if $o.Editable}}<form method="post" action="/ordenes/{{$o.ID}}/anular" class="inline" data-confirm="¿Anular la orden {{$o.Codigo}}?">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Anular</button></form>{{end}}
     {{end}}
     <a class="button" href="/ordenes/{{$o.ID}}/impresion">Imprimir</a>
   </div>
 </div>
-{{if and $o.CpeID (ne $o.Estado "pendiente")}}<p>Canjeada por el comprobante <a class="code" href="/cpe/{{$o.CpeID}}">{{$o.Cpe}}</a>{{if eq $o.Estado "en canje"}} (en borrador: emítalo para completar el canje){{end}}.</p>
-{{else if $o.CpeID}}<p class="muted">El comprobante <a class="code" href="/cpe/{{$o.CpeID}}">{{$o.Cpe}}</a> se anuló o fue rechazado: la orden vuelve a estar por canjear.</p>{{end}}
+{{if eq $o.Estado "en canje"}}<p>Tiene un comprobante en borrador (<a class="code" href="/cpe/{{$o.CpeID}}">{{$o.Cpe}}</a>): emítalo o elimínelo
+  para seguir facturando la orden.</p>{{end}}
 <dl class="facts">
   <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
   <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}} {{if $v.ClienteDoc}}<span class="code">{{$v.ClienteDoc}}</span>{{end}}</dd></div>
@@ -26,14 +33,81 @@
 </dl>
 <div class="table-wrap">
 <table class="grid">
-  <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Valor unit.</th><th class="num">Precio unit.</th><th class="num">Importe</th></tr></thead>
-  <tbody>{{range $v.Items}}<tr><td class="num">{{.Cantidad}}</td><td>{{.Unidad}}</td><td>{{.Descripcion}}</td><td class="num">{{.ValorUnitario}}</td><td class="num">{{.PrecioUnitario}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Valor unit.</th><th class="num">Precio unit.</th><th class="num">Importe</th>
+    <th class="num">Facturado</th><th class="num">Entregado</th></tr></thead>
+  <tbody>{{range $i, $it := $v.Items}}{{$l := index $d.Lineas $i}}<tr><td class="num">{{$it.Cantidad}}</td><td>{{$it.Unidad}}</td><td>{{$it.Descripcion}}</td>
+    <td class="num">{{$it.ValorUnitario}}</td><td class="num">{{$it.PrecioUnitario}}</td><td class="num">{{$it.Total}}</td>
+    <td class="num">{{if ne $l.Facturada "0"}}{{$l.Facturada}}{{end}}</td><td class="num">{{if ne $l.Entregada "0"}}{{$l.Entregada}}{{end}}</td></tr>{{end}}</tbody>
   <tfoot>
-    <tr><td colspan="5">IGV</td><td class="num">{{$t.IGV}}</td></tr>
-    <tr class="title"><td colspan="5">Total</td><td class="num">{{$v.Moneda}} {{$t.Total}}</td></tr>
+    <tr><td colspan="5">IGV</td><td class="num">{{$t.IGV}}</td><td colspan="2"></td></tr>
+    <tr class="title"><td colspan="5">Total</td><td class="num">{{$v.Moneda}} {{$t.Total}}</td><td colspan="2"></td></tr>
   </tfoot>
 </table>
 </div>
 {{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+
+{{if and $puede $o.PorFacturar}}
+<details class="no-print">
+  <summary>Facturar en parte</summary>
+  <p class="muted">Indique cuánto de cada ítem se factura ahora; el resto queda por facturar. Cada factura parcial se emite al entregar esa parte
+    o al cobrarla, lo que ocurra primero.</p>
+  <form method="post" action="/ordenes/{{$o.ID}}/facturar" class="stack">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="table-wrap"><table class="grid">
+      <thead><tr><th>Descripción</th><th class="num">Por facturar</th><th class="num">Facturar ahora</th></tr></thead>
+      <tbody>{{range $d.Lineas}}{{if ne .PorFacturar "0"}}<tr><td>{{.Descripcion}}</td><td class="num">{{.PorFacturar}} {{.Unidad}}</td>
+        <td class="num"><input name="cantidad_{{.Linea}}" inputmode="decimal" class="num w-num" placeholder="0" aria-label="Facturar ahora de {{.Descripcion}}"></td></tr>{{end}}{{end}}</tbody>
+    </table></div>
+    <div class="inline-form"><label>Fecha de emisión <input type="date" name="fecha" value="{{$d.Hoy}}" required></label>
+      <button class="primary">Crear el comprobante</button></div>
+  </form>
+</details>
+{{end}}
+
+{{if $d.Docs}}
+<h2>Comprobantes y guías</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Documento</th><th>Número</th><th>Fecha</th><th>Estado</th><th class="num">Total</th></tr></thead>
+  <tbody>{{range $d.Docs}}<tr {{if or (eq .Estado "anulado") (eq .Estado "rechazado")}}class="void"{{end}}>
+    <td>{{if eq .Tipo "09"}}Guía de remisión{{else if eq .Tipo "01"}}Factura{{else}}Boleta{{end}}</td>
+    <td class="code"><a href="{{if eq .Tipo "09"}}/guias/{{.ID}}{{else}}/cpe/{{.ID}}{{end}}">{{.Numero}}</a></td>
+    <td>{{fecha .Fecha}}</td><td>{{.Estado}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+
+<h2 id="pagos">Enlace para el cliente y evidencias de pago</h2>
+{{if $d.Enlace}}
+  <p>El cliente ve la orden y sube su comprobante de pago en este enlace:</p>
+  <div class="inline-form no-print">
+    <input id="enlace-orden" value="{{$d.Enlace}}" readonly class="wide" aria-label="Enlace de la orden">
+    <button type="button" data-copiar="enlace-orden">Copiar</button>
+    {{if $puede}}<form method="post" action="/ordenes/{{$o.ID}}/accion/revocar" class="inline" data-confirm="¿Desactivar el enlace? El cliente ya no podrá abrirlo.">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Desactivar</button></form>{{end}}
+  </div>
+{{else if and $puede (ne $o.Estado "anulada")}}
+  <p class="muted">Cree un enlace para que el cliente vea la orden sin ingresar a contabb y suba la evidencia de su pago.</p>
+  <form method="post" action="/ordenes/{{$o.ID}}/accion/compartir" class="no-print"><input type="hidden" name="csrf" value="{{$csrf}}">
+    <button class="primary">Crear enlace para el cliente</button></form>
+{{end}}
+{{if $d.Pagos}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Recibido</th><th>Fecha del pago</th><th>Medio</th><th>Operación</th><th class="num">Importe</th><th>Archivo</th><th>Estado</th><th></th></tr></thead>
+  <tbody>{{range $d.Pagos}}<tr>
+    <td>{{.Creado.Format "02/01/2006 15:04"}}</td><td>{{fecha .Fecha}}</td><td>{{.Medio}}</td><td class="code">{{.Operacion}}</td>
+    <td class="num">{{$v.Moneda}} {{amt .Importe}}</td>
+    <td><a href="/ordenes/{{$o.ID}}/pagos/{{.ID}}" target="_blank" rel="noopener">{{.ArchivoNombre}}</a>{{if .Comentario}}<br><small class="muted">{{.Comentario}}</small>{{end}}</td>
+    <td><span class="estado estado-pago-{{.Estado}}">{{.Estado}}</span>{{if .Revisor}}<br><small class="muted">{{.Revisor}}{{if .Nota}}: {{.Nota}}{{end}}</small>{{end}}</td>
+    <td>{{if and $puede (eq .Estado "pendiente")}}
+      <form method="post" action="/ordenes/{{$o.ID}}/pagos/{{.ID}}" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <input name="nota" maxlength="300" placeholder="Nota o motivo del rechazo" aria-label="Nota">
+        <button name="decision" value="aceptar" class="primary">Aceptar</button>
+        <button name="decision" value="rechazar" class="danger">Rechazar</button>
+      </form>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+<p class="muted">Aceptar la evidencia no registra el cobro: emita el comprobante (al cobrar se debe emitir) y registre la cobranza en
+  <a href="/crm/cobranzas">Ventas y CRM → Cobranzas</a> con el número de operación.</p>
+{{end}}
 <p><a href="/ordenes">← Órdenes de venta</a></p>
 {{end}}

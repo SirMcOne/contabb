@@ -23,6 +23,19 @@ El **ambiente** puede ser **pruebas (beta)** o **producción**. Los comprobantes
 
 Las credenciales se guardan cifradas.
 
+### Series
+
+Agregue en **Configuración** una serie por tipo de documento:
+
+| Documento | La serie empieza con |
+| --- | --- |
+| Facturas y sus notas | F |
+| Boletas y sus notas | B |
+| Guías de remisión remitente | T |
+| Comprobantes de retención | R |
+
+En contingencia, la serie empieza con un dígito.
+
 ## Productos y servicios
 
 En **Facturación → Productos y servicios** se registra el catálogo: código, descripción, unidad, valor unitario sin IGV, tipo de IGV, código de SUNAT y cuenta de ventas. Al escribir el código en un comprobante, sus datos se completan solos. El mismo catálogo sirve para las compras, con categorías, listas de precios e importación desde Excel: vea el manual **Catálogo, compras y proveedores**.

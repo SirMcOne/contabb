@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Números de serie</h1>
+<p class="muted">Los bienes marcados <em>Controlar por número de serie</em> llevan una serie por unidad: entran con la recepción de la orden de
+  compra o una nota de ingreso, salen con la factura, boleta o guía de remisión de venta, y vuelven con una nota de crédito por devolución.</p>
+<form class="filters" method="get">
+  <input name="producto" value="{{$d.Producto}}" placeholder="Código del producto" aria-label="Producto" class="w-cod">
+  <input name="q" value="{{$d.Q}}" placeholder="Número de serie" aria-label="Número de serie">
+  <select name="estado" aria-label="Estado"><option value="">Todas</option><option value="stock" {{if eq $d.Estado "stock"}}selected{{end}}>En stock</option>
+    <option value="fuera" {{if eq $d.Estado "fuera"}}selected{{end}}>Vendidas o retiradas</option></select>
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Producto</th><th>Serie</th><th>Estado</th><th>Entrada</th><th>Último movimiento</th><th>Cliente, proveedor o glosa</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr>
+    <td class="code">{{.Producto}}</td><td class="code"><a href="?q={{.Serie}}&producto={{.Producto}}">{{.Serie}}</a></td>
+    <td>{{if .EnStock}}<span class="estado estado-aceptado">en stock</span>{{else}}<span class="estado estado-pendiente">fuera</span>{{end}}</td>
+    <td>{{if .Entrada.Documento}}{{fecha .Entrada.Fecha}} · <span class="code">{{.Entrada.Documento}}</span>{{end}}</td>
+    <td>{{fecha .Ultimo.Fecha}} · <span class="code">{{.Ultimo.Documento}}</span></td>
+    <td>{{.Ultimo.Tercero}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">No se encontraron números de serie.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{with $d.Historial}}
+<h2>Movimientos</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Serie</th><th>Movimiento</th><th>Documento</th><th>Cliente, proveedor o glosa</th></tr></thead>
+  <tbody>{{range .}}<tr><td>{{fecha .Fecha}}</td><td class="code">{{.Serie}}</td><td>{{if eq .Tipo "E"}}entrada{{else}}salida{{end}}</td>
+    <td class="code">{{if eq .Origen "C"}}<a href="/cpe/{{.OrigenID}}">{{.Documento}}</a>{{else if eq .Origen "G"}}<a href="/guias/{{.OrigenID}}">{{.Documento}}</a>{{else if eq .Origen "M"}}<a href="/inventario/movimientos/{{.OrigenID}}">{{.Documento}}</a>{{else}}{{.Documento}}{{end}}</td>
+    <td>{{.Tercero}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{end}}

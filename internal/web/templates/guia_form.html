@@ -6,6 +6,9 @@
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <input type="hidden" name="id" value="{{$d.ID}}">
   <input type="hidden" name="cpe_id" value="{{if $d.CPE}}{{$d.CPE}}{{end}}">
+  <input type="hidden" name="orden_id" value="{{if $d.Orden}}{{$d.Orden}}{{end}}">
+  {{if $d.Orden}}<p class="wide muted">Entrega de la <a href="/ordenes/{{$d.Orden}}">orden de venta</a>: se proponen las cantidades por entregar;
+    puede bajarlas para entregar en partes.</p>{{end}}
   <label>Serie
     <select name="serie" required>{{range $d.Series}}<option value="{{.Serie}}" {{if eq .Serie $g.Serie}}selected{{end}}>{{.Serie}}</option>{{else}}<option value="">configure una serie</option>{{end}}</select>
   </label>
@@ -102,8 +105,9 @@
     <tbody>
     {{range $g.Items}}
       <tr>
-        <td><input name="item_codigo" value="{{.Codigo}}" list="dl-productos" class="w-cod" aria-label="Código"><input type="hidden" name="item_codigo_sunat" value="{{.CodigoSunat}}"></td>
-        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="500" class="w-desc" aria-label="Descripción"></td>
+        <td><input name="item_codigo" value="{{.Codigo}}" list="dl-productos" class="w-cod" aria-label="Código"><input type="hidden" name="item_codigo_sunat" value="{{.CodigoSunat}}"><input type="hidden" name="item_linea_orden" value="{{if .LineaOrden}}{{.LineaOrden}}{{end}}"></td>
+        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="500" class="w-desc" aria-label="Descripción">
+          <input name="item_series" value="{{unir .Series}}" class="w-desc" placeholder="N.º de serie, separados por coma" aria-label="Números de serie" {{if not .Series}}hidden{{end}}></td>
         <td><input name="item_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
         <td><input name="item_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
         <td><button type="button" class="link quitar" aria-label="Quitar bien">✕</button></td>

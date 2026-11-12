@@ -11,6 +11,7 @@ import (
 	"contabb/internal/inventario"
 	"contabb/internal/localization/pe"
 	"contabb/internal/money"
+	"contabb/internal/series"
 )
 
 // ---- existencias y kardex ----
@@ -86,6 +87,34 @@ func (s *Server) inventarioKardex(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, "inventario_kardex", page{Title: "Kardex", S: se, Active: "inv-kardex", Data: data})
+}
+
+// inventarioSeries finds serial numbers: where each came in and its
+// latest movement.
+func (s *Server) inventarioSeries(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	q := r.URL.Query()
+	producto, texto, estado := strings.ToUpper(strings.TrimSpace(q.Get("producto"))), strings.TrimSpace(q.Get("q")), q.Get("estado")
+	data := map[string]any{"Producto": producto, "Q": texto, "Estado": estado}
+	evs, err := series.Historial(r.Context(), s.pool, se.EmpresaID, producto, texto)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var lista []series.Serie
+	for _, x := range series.Resumir(evs) {
+		if estado == "" || (estado == "stock") == x.EnStock {
+			lista = append(lista, x)
+		}
+	}
+	data["Lista"] = lista
+	if texto != "" && len(lista) <= 5 {
+		data["Historial"] = evs // the movements of the few serials found
+	}
+	s.render(w, r, "inventario_series", page{Title: "Números de serie", S: se, Active: "inv-series", Data: data})
 }
 
 // inventarioPLE downloads the inventory books 12.1 or 13.1 of the session's month.
@@ -192,7 +221,8 @@ func (s *Server) inventarioMovimientoGuardar(w http.ResponseWriter, r *http.Requ
 	for i := range r.Form["l_producto"] {
 		venc, _ := time.Parse("2006-01-02", formCol(r, "l_vencimiento", i))
 		m.Lineas = append(m.Lineas, inventario.LineaMovimiento{Producto: formCol(r, "l_producto", i), Lote: formCol(r, "l_lote", i),
-			Vencimiento: venc, Cantidad: formCol(r, "l_cantidad", i), CostoUnitario: formCol(r, "l_costo", i)})
+			Vencimiento: venc, Cantidad: formCol(r, "l_cantidad", i), CostoUnitario: formCol(r, "l_costo", i),
+			Series: series.Parse(formCol(r, "l_series", i))})
 	}
 	id, err := s.inv.GuardarMovimiento(r.Context(), se.EmpresaID, se.UsuarioID, m)
 	if err != nil {

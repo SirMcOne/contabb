@@ -35,6 +35,17 @@
     });
   });
 
+  // copies the value of the input named in data-copiar
+  document.querySelectorAll("[data-copiar]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var input = document.getElementById(b.dataset.copiar);
+      input.select();
+      var hecho = function () { b.textContent = "Copiado"; };
+      if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(hecho);
+      else if (document.execCommand("copy")) hecho();
+    });
+  });
+
   // RUC/DNI lookup: fills the name field named in data-consulta.
   document.querySelectorAll("input[data-consulta]").forEach(function (input) {
     var target = input.form.querySelector("[name=" + input.dataset.consulta + "]");
@@ -168,6 +179,7 @@
     var plantilla = tbody.rows[tbody.rows.length - 1].cloneNode(true);
     plantilla.querySelectorAll("input").forEach(function (i) { i.value = i.name === "item_cantidad" ? "1" : ""; });
     plantilla.querySelector("[name=item_anticipo]").value = "no";
+    plantilla.querySelector("[name=item_series]").hidden = true;
     plantilla.querySelector(".item-total").textContent = "";
     var productos = {};
     var dl = document.getElementById("dl-productos");
@@ -200,6 +212,8 @@
         tr.querySelector("[name=item_cuenta]").value = p.CuentaVentas;
         tr.querySelector("[name=item_codigo_sunat]").value = p.CodigoSunat;
       }
+      tr.querySelector("[name=item_series]").hidden = !(p && p.Series);
+      tr.querySelector("[name=item_series]").hidden = !(p && p.Series);
     });
     tbody.addEventListener("click", function (e) {
       if (!e.target.classList.contains("quitar")) return;
@@ -300,6 +314,7 @@
     var bienes = guia.querySelector("#guia-items tbody");
     var fila = bienes.rows[bienes.rows.length - 1].cloneNode(true);
     fila.querySelectorAll("input").forEach(function (i) { i.value = i.name === "item_unidad" ? "NIU" : ""; });
+    fila.querySelector("[name=item_series]").hidden = true;
     var catalogo = {};
     var dlBienes = document.getElementById("dl-productos");
     fetch("/api/productos").then(function (r) { return r.json(); }).then(function (list) {

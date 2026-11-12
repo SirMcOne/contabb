@@ -84,22 +84,23 @@ type Comprobante struct {
 }
 
 type Item struct {
-	Producto               string `json:"producto,omitempty"` // código del catálogo
-	Unidad                 string `json:"unidad"`             // NIU bienes, ZZ servicios…
-	CodigoSunat            string `json:"codigo_sunat,omitempty"`
-	Descripcion            string `json:"descripcion"`
-	Cantidad               string `json:"cantidad"`
-	ValorUnitario          string `json:"valor_unitario"` // sin IGV
-	Descuento              string `json:"descuento,omitempty"`
-	TipoIGV                int    `json:"tipo_igv,omitempty"`  // catálogo 07 en la numeración de NUBEFACT
-	TipoIVAP               int    `json:"tipo_ivap,omitempty"` // 17 gravado, 101 gratuito (en lugar de tipo_igv)
-	TipoISC                int    `json:"tipo_isc,omitempty"`
-	ISC                    string `json:"isc,omitempty"`
-	ImpuestoBolsas         string `json:"impuesto_bolsas,omitempty"`
-	AnticipoRegularizacion bool   `json:"anticipo_regularizacion,omitempty"`
-	AnticipoSerie          string `json:"anticipo_serie,omitempty"`
-	AnticipoNumero         int    `json:"anticipo_numero,omitempty"`
-	CuentaVentas           string `json:"cuenta_ventas,omitempty"`
+	Producto               string   `json:"producto,omitempty"` // código del catálogo
+	Unidad                 string   `json:"unidad"`             // NIU bienes, ZZ servicios…
+	CodigoSunat            string   `json:"codigo_sunat,omitempty"`
+	Descripcion            string   `json:"descripcion"`
+	Cantidad               string   `json:"cantidad"`
+	ValorUnitario          string   `json:"valor_unitario"` // sin IGV
+	Descuento              string   `json:"descuento,omitempty"`
+	TipoIGV                int      `json:"tipo_igv,omitempty"`  // catálogo 07 en la numeración de NUBEFACT
+	TipoIVAP               int      `json:"tipo_ivap,omitempty"` // 17 gravado, 101 gratuito (en lugar de tipo_igv)
+	TipoISC                int      `json:"tipo_isc,omitempty"`
+	ISC                    string   `json:"isc,omitempty"`
+	ImpuestoBolsas         string   `json:"impuesto_bolsas,omitempty"`
+	AnticipoRegularizacion bool     `json:"anticipo_regularizacion,omitempty"`
+	AnticipoSerie          string   `json:"anticipo_serie,omitempty"`
+	AnticipoNumero         int      `json:"anticipo_numero,omitempty"`
+	CuentaVentas           string   `json:"cuenta_ventas,omitempty"`
+	Series                 []string `json:"series,omitempty"` // serial numbers of a good kept by unit
 
 	// computed
 	PrecioUnitario string `json:"precio_unitario"`

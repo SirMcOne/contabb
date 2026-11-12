@@ -43,6 +43,7 @@
   {{end}}
   {{range $g.Documentos}}<div><dt>{{catalogo $.Data.Relacionados .Tipo}}</dt><dd>{{.Numero}}{{if .RUC}} · RUC {{.RUC}}{{end}}</dd></div>{{end}}
   {{if $d.CPEID}}<div><dt>Comprobante</dt><dd><a href="/cpe/{{$d.CPEID}}">ver comprobante de origen</a></dd></div>{{end}}
+  {{if $d.OrdenID}}<div><dt>Orden de venta</dt><dd><a href="/ordenes/{{$d.OrdenID}}">ver la orden que entrega</a></dd></div>{{end}}
   {{if $d.Ticket}}<div><dt>Ticket de SUNAT</dt><dd class="code">{{$d.Ticket}}</dd></div>{{end}}
   {{if $d.MotivoBaja}}<div class="wide"><dt>Motivo de anulación</dt><dd>{{$d.MotivoBaja}}</dd></div>{{end}}
 </dl>

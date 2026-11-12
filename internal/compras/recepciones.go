@@ -9,7 +9,16 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
+	"contabb/internal/series"
 )
+
+// nonil keeps a missing list of serials an empty array.
+func nonil(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
 
 // Recepcion records goods received, or a service found conforming, against
 // the lines of a purchase order.
@@ -32,6 +41,7 @@ type RecepcionLinea struct {
 	Cantidad    string
 	Lote        string // of goods kept by lot
 	Vencimiento time.Time
+	Series      []string // of goods kept by serial number
 }
 
 // Codigo is the reception's printed number.
@@ -53,7 +63,7 @@ func (s *Service) recepciones(ctx context.Context, orden int64) ([]Recepcion, er
 	}
 	for i := range list {
 		rows, err := s.pool.Query(ctx, `SELECT rl.linea, l.descripcion, trim_scale(rl.cantidad)::text, rl.lote,
-				COALESCE(rl.vencimiento, '0001-01-01')
+				COALESCE(rl.vencimiento, '0001-01-01'), rl.series
 			FROM recepciones_lineas rl JOIN ordenes_compra_lineas l ON l.orden_id=$2 AND l.linea = rl.linea
 			WHERE rl.recepcion_id=$1 ORDER BY rl.linea`, list[i].ID, orden)
 		if err != nil {
@@ -84,6 +94,7 @@ func (s *Service) Recibir(ctx context.Context, empresa, usuario int, orden int64
 		errs = append(errs, "la recepción es anterior a la orden")
 	}
 	var lineas []RecepcionLinea
+	var porSerie []series.Linea
 	for _, l := range r.Lineas {
 		c := strings.TrimSpace(strings.ReplaceAll(l.Cantidad, ",", "."))
 		if c == "" {
@@ -116,8 +127,10 @@ func (s *Service) Recibir(ctx context.Context, empresa, usuario int, orden int64
 				errs = append(errs, fmt.Sprintf("línea %d: %s se controla por lotes: indique el lote", l.Linea, ol.Descripcion))
 			}
 		}
-		lineas = append(lineas, RecepcionLinea{Linea: l.Linea, Cantidad: c, Lote: lote, Vencimiento: l.Vencimiento})
+		lineas = append(lineas, RecepcionLinea{Linea: l.Linea, Cantidad: c, Lote: lote, Vencimiento: l.Vencimiento, Series: l.Series})
+		porSerie = append(porSerie, series.Linea{N: l.Linea, Producto: ol.Producto, Cantidad: c, Series: l.Series})
 	}
+	errs = append(errs, series.Validar(ctx, s.pool, empresa, porSerie, true, true, nil)...)
 	r.Almacen = strings.ToUpper(strings.TrimSpace(r.Almacen))
 	if r.Almacen != "" {
 		var ok bool
@@ -151,8 +164,8 @@ func (s *Service) Recibir(ctx context.Context, empresa, usuario int, orden int64
 		if !l.Vencimiento.IsZero() {
 			venc = l.Vencimiento
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO recepciones_lineas (recepcion_id, linea, cantidad, lote, vencimiento) VALUES ($1,$2,$3,$4,$5)`,
-			id, l.Linea, l.Cantidad, l.Lote, venc); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO recepciones_lineas (recepcion_id, linea, cantidad, lote, vencimiento, series)
+			VALUES ($1,$2,$3,$4,$5,$6)`, id, l.Linea, l.Cantidad, l.Lote, venc, nonil(l.Series)); err != nil {
 			return 0, err
 		}
 	}

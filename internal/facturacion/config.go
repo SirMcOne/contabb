@@ -29,6 +29,9 @@ type Service struct {
 	canal func(Config) (Canal, error)
 	// canalGuias builds the channel of the guías de remisión; tests replace it.
 	canalGuias func(context.Context, Config) (CanalGuias, error)
+	// urlOtros replaces SUNAT's service for other vouchers (comprobantes
+	// de retención); tests point it to a fake.
+	urlOtros string
 	// api reaches SUNAT's REST APIs (SIRE, validity of vouchers).
 	api *sunatapi.Cliente
 	// enviar delivers mail; tests replace it.
@@ -261,7 +264,7 @@ func (s *Service) GuardarConfig(ctx context.Context, c Config, cred Credenciales
 // TiposSerie are the documents numbered with series: the vouchers and the
 // guía de remisión remitente.
 var TiposSerie = func() map[string]string {
-	m := map[string]string{gre.Remitente: "Guía de remisión remitente"}
+	m := map[string]string{gre.Remitente: "Guía de remisión remitente", see.TipoRetencion: "Comprobante de retención"}
 	for k, v := range cpe.NombreTipo {
 		m[k] = v
 	}
@@ -296,6 +299,10 @@ func (s *Service) GuardarSerie(ctx context.Context, empresa int, x Serie) error 
 	if x.Tipo == gre.Remitente {
 		if pref != "T" {
 			return contab.ValidationError{"la serie de las guías de remisión remitente empieza con T"}
+		}
+	} else if x.Tipo == see.TipoRetencion {
+		if pref != "R" {
+			return contab.ValidationError{"la serie de los comprobantes de retención empieza con R"}
 		}
 	} else {
 		contingencia := pref >= "0" && pref <= "9"

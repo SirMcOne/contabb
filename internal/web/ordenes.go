@@ -23,8 +23,9 @@ func (s *Server) ordenesLista(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	porRevisar, _ := s.fac.PagosPorRevisar(r.Context(), se.EmpresaID)
 	s.render(w, r, "ordenes", page{Title: "Órdenes de venta", S: se, Active: "ordenes", Data: map[string]any{
-		"Lista": list, "Hoy": time.Now().Format("2006-01-02")}})
+		"Lista": list, "Hoy": time.Now().Format("2006-01-02"), "PorRevisar": porRevisar}})
 }
 
 func (s *Server) ordenVer(w http.ResponseWriter, r *http.Request) {
@@ -37,8 +38,20 @@ func (s *Server) ordenVer(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, r, "orden_ver", page{Title: "Orden de venta", S: sess(r), Active: "ordenes", Data: map[string]any{
-		"O": o, "Hoy": time.Now().Format("2006-01-02")}})
+	se := sess(r)
+	lineas, err := s.fac.LineasOrden(r.Context(), se.EmpresaID, id)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	docs, _ := s.fac.DocumentosOrden(r.Context(), se.EmpresaID, id)
+	pagos, _ := s.fac.PagosOrden(r.Context(), se.EmpresaID, id)
+	enlace := ""
+	if o.Enlace != "" {
+		enlace = enlaceOrden(r, se.LicenciaID, o.Enlace)
+	}
+	s.render(w, r, "orden_ver", page{Title: "Orden de venta", S: se, Active: "ordenes", Data: map[string]any{
+		"O": o, "Hoy": time.Now().Format("2006-01-02"), "Lineas": lineas, "Docs": docs, "Pagos": pagos, "Enlace": enlace}})
 }
 
 func (s *Server) ordenImpresion(w http.ResponseWriter, r *http.Request) {

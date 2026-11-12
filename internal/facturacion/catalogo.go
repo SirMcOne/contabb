@@ -41,6 +41,7 @@ type Producto struct {
 	Detraccion                               string // SUNAT table 54
 	StockMinimo                              string // of a stocked good; 0: none
 	Lotes                                    bool   // a stocked good's stock is kept by lot
+	Series                                   bool   // a stocked good is followed by serial number
 }
 
 // Servicio tells whether the item is a service.
@@ -48,14 +49,14 @@ func (p Producto) Servicio() bool { return p.Tipo == "S" }
 
 const productoSelect = `SELECT p.codigo, p.descripcion, p.unidad, p.codigo_sunat, trim_scale(p.valor_unitario)::text, p.moneda, p.tipo_igv,
 		p.cuenta_ventas, p.activo, p.tipo, p.inventariable, p.categoria, p.marca, p.tipo_existencia, trim_scale(p.valor_compra)::text,
-		p.cuenta_compras, p.detraccion, trim_scale(p.stock_minimo)::text, p.lotes
+		p.cuenta_compras, p.detraccion, trim_scale(p.stock_minimo)::text, p.lotes, p.series
 	FROM productos p`
 
 func scanProducto(r pgx.CollectableRow) (Producto, error) {
 	var p Producto
 	return p, r.Scan(&p.Codigo, &p.Descripcion, &p.Unidad, &p.CodigoSunat, &p.ValorUnitario, &p.Moneda, &p.TipoIGV, &p.CuentaVentas,
 		&p.Activo, &p.Tipo, &p.Inventariable, &p.Categoria, &p.Marca, &p.TipoExistencia, &p.ValorCompra, &p.CuentaCompras, &p.Detraccion,
-		&p.StockMinimo, &p.Lotes)
+		&p.StockMinimo, &p.Lotes, &p.Series)
 }
 
 // FiltroProductos narrows the catalogue.
@@ -103,7 +104,7 @@ func (s *Service) ProductosParaVender(ctx context.Context, empresa int, q, lista
 			trim_scale(COALESCE(l.valor_unitario, p.valor_unitario))::text, CASE WHEN l.valor_unitario IS NULL THEN p.moneda ELSE lp.moneda END,
 			p.tipo_igv, COALESCE(NULLIF(p.cuenta_ventas, ''), c.cuenta_ventas, ''), p.activo, p.tipo, p.inventariable, p.categoria, p.marca,
 			p.tipo_existencia, trim_scale(p.valor_compra)::text, COALESCE(NULLIF(p.cuenta_compras, ''), c.cuenta_compras, ''), p.detraccion,
-			trim_scale(p.stock_minimo)::text, p.lotes
+			trim_scale(p.stock_minimo)::text, p.lotes, p.series
 		FROM productos p
 		LEFT JOIN catalogo_categorias c ON c.empresa_id = p.empresa_id AND c.codigo = p.categoria
 		LEFT JOIN listas_precios lp ON lp.empresa_id = p.empresa_id AND lp.codigo = $3 AND lp.activo
@@ -211,7 +212,10 @@ func (p *Producto) normalizar(r refsCatalogo) []string {
 		p.StockMinimo = "0"
 	}
 	if !p.Inventariable {
-		p.Lotes = false
+		p.Lotes, p.Series = false, false
+	}
+	if p.Lotes && p.Series {
+		errs = append(errs, "un bien se controla por lotes o por número de serie, no por ambos")
 	}
 	if !decimalValido(p.StockMinimo) {
 		errs = append(errs, "stock mínimo inválido")
@@ -256,18 +260,20 @@ func (p *Producto) normalizar(r refsCatalogo) []string {
 
 const productoUpsert = `INSERT INTO productos (empresa_id, codigo, descripcion, unidad, codigo_sunat, valor_unitario, moneda, tipo_igv,
 		cuenta_ventas, activo, tipo, inventariable, categoria, marca, tipo_existencia, valor_compra, cuenta_compras, detraccion,
-		stock_minimo, lotes)
-	VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+		stock_minimo, lotes, series)
+	VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
 	ON CONFLICT (empresa_id, codigo) DO UPDATE SET descripcion=EXCLUDED.descripcion, unidad=EXCLUDED.unidad,
 		codigo_sunat=EXCLUDED.codigo_sunat, valor_unitario=EXCLUDED.valor_unitario, moneda=EXCLUDED.moneda,
 		tipo_igv=EXCLUDED.tipo_igv, cuenta_ventas=EXCLUDED.cuenta_ventas, activo=EXCLUDED.activo, tipo=EXCLUDED.tipo,
 		inventariable=EXCLUDED.inventariable, categoria=EXCLUDED.categoria, marca=EXCLUDED.marca,
 		tipo_existencia=EXCLUDED.tipo_existencia, valor_compra=EXCLUDED.valor_compra, cuenta_compras=EXCLUDED.cuenta_compras,
-		detraccion=EXCLUDED.detraccion, stock_minimo=EXCLUDED.stock_minimo, lotes=EXCLUDED.lotes`
+		detraccion=EXCLUDED.detraccion, stock_minimo=EXCLUDED.stock_minimo, lotes=EXCLUDED.lotes,
+		series=EXCLUDED.series`
 
 func productoArgs(empresa int, p Producto) []any {
 	return []any{empresa, p.Codigo, p.Descripcion, p.Unidad, p.CodigoSunat, p.ValorUnitario, p.Moneda, p.TipoIGV, p.CuentaVentas, p.Activo,
-		p.Tipo, p.Inventariable, p.Categoria, p.Marca, p.TipoExistencia, p.ValorCompra, p.CuentaCompras, p.Detraccion, p.StockMinimo, p.Lotes}
+		p.Tipo, p.Inventariable, p.Categoria, p.Marca, p.TipoExistencia, p.ValorCompra, p.CuentaCompras, p.Detraccion, p.StockMinimo, p.Lotes,
+		p.Series}
 }
 
 // GuardarProducto creates or changes an item.
@@ -446,7 +452,7 @@ func (s *Service) GuardarPrecios(ctx context.Context, empresa int, lista string,
 // columnasProductoCSV are the columns of the catalogue's spreadsheet.
 var columnasProductoCSV = []string{"codigo", "descripcion", "tipo", "unidad", "categoria", "marca", "valor_venta", "valor_compra", "moneda",
 	"tipo_igv", "codigo_sunat", "cuenta_ventas", "cuenta_compras", "inventariable", "tipo_existencia", "detraccion", "activo",
-	"stock_minimo", "lotes"}
+	"stock_minimo", "lotes", "series"}
 
 var aliasProducto = map[string]string{"producto": "codigo", "codigo_producto": "codigo", "nombre": "descripcion", "unidad_medida": "unidad",
 	"precio_venta": "valor_venta", "valor_unitario": "valor_venta", "precio_compra": "valor_compra", "costo": "valor_compra",
@@ -456,7 +462,7 @@ var aliasProducto = map[string]string{"producto": "codigo", "codigo_producto": "
 func PlantillaProductos() []byte {
 	return contab.HojaCSV([][]string{columnasProductoCSV,
 		{"P001", "BORRE ESTA FILA - PRODUCTO DE EJEMPLO", "B", "NIU", "", "", "100.00", "70.00", "PEN", "1", "", "", "", "N", "01", "", "S",
-			"0", "N"}})
+			"0", "N", "N"}})
 }
 
 // CatalogoCSV is the catalogue as a spreadsheet, to change and import back.
@@ -470,7 +476,7 @@ func (s *Service) CatalogoCSV(ctx context.Context, empresa int) ([]byte, error) 
 	for _, p := range list {
 		filas = append(filas, []string{p.Codigo, p.Descripcion, p.Tipo, p.Unidad, p.Categoria, p.Marca, p.ValorUnitario, p.ValorCompra,
 			p.Moneda, fmt.Sprint(p.TipoIGV), p.CodigoSunat, p.CuentaVentas, p.CuentaCompras, sn[p.Inventariable], p.TipoExistencia,
-			p.Detraccion, sn[p.Activo], p.StockMinimo, sn[p.Lotes]})
+			p.Detraccion, sn[p.Activo], p.StockMinimo, sn[p.Lotes], sn[p.Series]})
 	}
 	return contab.HojaCSV(filas), nil
 }
@@ -503,7 +509,8 @@ func (s *Service) ImportarProductos(ctx context.Context, empresa int, filas [][]
 			ValorCompra: contab.NumeroImportado(m["valor_compra"]), Moneda: strings.ToUpper(m["moneda"]), CodigoSunat: m["codigo_sunat"],
 			CuentaVentas: m["cuenta_ventas"], CuentaCompras: m["cuenta_compras"], Inventariable: contab.SiNo(m["inventariable"], false),
 			TipoExistencia: m["tipo_existencia"], Detraccion: m["detraccion"], Activo: contab.SiNo(m["activo"], true),
-			StockMinimo: contab.NumeroImportado(m["stock_minimo"]), Lotes: contab.SiNo(m["lotes"], false)}
+			StockMinimo: contab.NumeroImportado(m["stock_minimo"]), Lotes: contab.SiNo(m["lotes"], false),
+			Series: contab.SiNo(m["series"], false)}
 		var errs []string
 		if t := strings.TrimSpace(m["tipo_igv"]); t != "" {
 			if _, err := fmt.Sscan(t, &p.TipoIGV); err != nil {

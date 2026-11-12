@@ -16,13 +16,14 @@
 
   <div class="wide table-wrap">
   <table class="grid items" id="lineas-mov">
-    <thead><tr><th>Producto</th><th>Lote</th><th>Vence</th><th class="num">Cantidad</th>{{if eq $m.Tipo "E"}}<th class="num">Costo unit. S/ sin IGV</th>{{end}}<th></th></tr></thead>
+    <thead><tr><th>Producto</th><th>Lote</th><th>Vence</th><th class="num">Cantidad</th>{{if ne $m.Tipo "T"}}<th>Series</th>{{end}}{{if eq $m.Tipo "E"}}<th class="num">Costo unit. S/ sin IGV</th>{{end}}<th></th></tr></thead>
     <tbody>
     {{range $m.Lineas}}<tr>
       <td><input name="l_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"></td>
       <td><input name="l_lote" value="{{.Lote}}" maxlength="30" class="w-cod" aria-label="Lote"></td>
       <td><input type="date" name="l_vencimiento" value="{{iso .Vencimiento}}" aria-label="Vencimiento"></td>
       <td><input name="l_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
+      {{if ne $m.Tipo "T"}}<td><input name="l_series" value="{{unir .Series}}" class="w-desc" placeholder="separadas por coma" aria-label="Números de serie"></td>{{end}}
       {{if eq $m.Tipo "E"}}<td><input name="l_costo" value="{{.CostoUnitario}}" inputmode="decimal" class="num w-num" aria-label="Costo unitario"></td>{{end}}
       <td><button type="button" class="link quitar" aria-label="Quitar línea">✕</button></td>
     </tr>{{end}}

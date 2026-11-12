@@ -154,6 +154,7 @@ var funcs = template.FuncMap{
 	},
 	"meses": func() []string { return meses },
 	"list":  func(v ...string) []string { return v },
+	"unir":  func(v []string) string { return strings.Join(v, ", ") },
 	// split separates "code:label" option pairs
 	"split": func(s string) []string { k, v, _ := strings.Cut(s, ":"); return []string{k, v} },
 	// catalogo names a code of a SUNAT catalogue
@@ -405,12 +406,18 @@ func (s *Server) routes() {
 	s.handle("POST /compras/pagos/{id}/aprobar", s.pagoAprobar, "compras_aprobar")
 	s.handle("POST /compras/pagos/{id}/pagar", s.pagoPagar, "compras")
 	s.handle("POST /compras/pagos/{id}/anular", s.pagoAnular, "compras")
+	s.handle("POST /compras/pagos/{id}/retenciones", s.pagoRetenciones, "compras")
+	s.handle("GET /retenciones", s.retencionesLista, accesoLibre)
+	s.handle("GET /retenciones/{id}", s.retencionVer, accesoLibre)
+	s.handle("GET /retenciones/{id}/archivo/{cual}", s.retencionArchivo, accesoLibre)
+	s.handle("POST /retenciones/{id}/{accion}", s.retencionAccion, "compras")
 	s.handle("GET /compras/proveedores", s.proveedores, accesoLibre)
 	s.handle("GET /compras/proveedores/{doc}", s.proveedorVer, accesoLibre)
 	s.handle("POST /compras/proveedores/{doc}/evaluar", s.proveedorEvaluar, "compras")
 	s.handle("POST /compras/evaluaciones/{id}/eliminar", s.evaluacionEliminar, "compras")
 	s.handle("GET /inventario", s.inventarioStock, accesoLibre)
 	s.handle("GET /inventario/kardex", s.inventarioKardex, accesoLibre)
+	s.handle("GET /inventario/series", s.inventarioSeries, accesoLibre)
 	s.handle("GET /inventario/ple/{libro}", s.inventarioPLE, accesoLibre)
 	s.handle("GET /inventario/movimientos", s.inventarioMovimientos, accesoLibre)
 	s.handle("GET /inventario/movimientos/nuevo", s.inventarioMovimientoForm, "inventario")
@@ -480,6 +487,13 @@ func (s *Server) routes() {
 	s.handle("POST /ordenes", s.ordenGuardar, "facturar")
 	s.handle("POST /ordenes/canjear", s.ordenesCanjear, "facturar")
 	s.handle("POST /ordenes/{id}/anular", s.ordenAnular, "facturar")
+	s.handle("POST /ordenes/{id}/facturar", s.ordenFacturarParcial, "facturar")
+	s.handle("POST /ordenes/{id}/accion/{accion}", s.ordenAccion, "facturar")
+	s.handle("GET /ordenes/{id}/pagos/{pago}", s.ordenPagoArchivo, accesoLibre)
+	s.handle("POST /ordenes/{id}/pagos/{pago}", s.ordenPagoRevisar, "facturar")
+	// the customer's link to an order: no session, the token is the key
+	s.mux.HandleFunc("GET /p/ov/{lic}/{token}", s.ordenPublica)
+	s.mux.HandleFunc("POST /p/ov/{lic}/{token}", s.ordenPublica)
 	s.handle("GET /plantillas", s.plantillasLista, accesoLibre)
 	s.handle("GET /plantillas/nueva", s.plantillaForm, "facturar")
 	s.handle("GET /plantillas/{id}", s.plantillaForm, "facturar")

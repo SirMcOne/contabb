@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Comprobantes de retención · {{mes .S.Mes}} {{.S.Anio}}</h1>
+<p class="muted">Como agente de retención, la empresa emite un comprobante de retención electrónico por proveedor al pagarle sus facturas
+  reteniendo el 3 % del importe. Se generan desde la <a href="/compras/pagos">programación de pagos</a> ya pagada y se envían directo a SUNAT
+  con el certificado digital y el usuario secundario SOL de la configuración de facturación.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Número</th><th>Proveedor</th><th class="num">Retenido S/</th><th class="num">Pagado S/</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if eq .Estado "anulado"}}class="void"{{end}}>
+    <td>{{.Datos.Fecha}}</td>
+    <td class="code"><a href="/retenciones/{{.ID}}">{{.Numero}}</a>{{if .EsPrueba}} <span class="badge">prueba</span>{{end}}</td>
+    <td>{{.Datos.Nombre}} <small class="code muted">{{.Datos.Doc}}</small></td>
+    <td class="num">{{amt .TotalRetenido}}</td><td class="num">{{amt .TotalPagado}}</td>
+    <td><span class="estado estado-{{.Estado}}">{{.Estado}}</span></td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">No hay comprobantes de retención en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

@@ -114,11 +114,13 @@ type Documento struct {
 
 // Item is a good carried.
 type Item struct {
-	Codigo      string `json:"codigo,omitempty"`
-	CodigoSunat string `json:"codigo_sunat,omitempty"`
-	Descripcion string `json:"descripcion"`
-	Unidad      string `json:"unidad"`
-	Cantidad    string `json:"cantidad"`
+	Codigo      string   `json:"codigo,omitempty"`
+	CodigoSunat string   `json:"codigo_sunat,omitempty"`
+	Descripcion string   `json:"descripcion"`
+	Unidad      string   `json:"unidad"`
+	Cantidad    string   `json:"cantidad"`
+	LineaOrden  int      `json:"linea_orden,omitempty"` // line of the sales order it delivers
+	Series      []string `json:"series,omitempty"`      // serial numbers of a good kept by unit
 }
 
 // Normalizar uppercases and trims what SUNAT compares.

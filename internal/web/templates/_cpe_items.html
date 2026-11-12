@@ -8,7 +8,8 @@
     {{range $v.Items}}
       <tr>
         <td><input name="item_producto" value="{{.Producto}}" list="dl-productos" class="w-cod" aria-label="Producto"><input type="hidden" name="item_codigo_sunat" value="{{.CodigoSunat}}"></td>
-        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="250" class="w-desc" aria-label="Descripción"></td>
+        <td><input name="item_descripcion" value="{{.Descripcion}}" maxlength="250" class="w-desc" aria-label="Descripción">
+          <input name="item_series" value="{{unir .Series}}" class="w-desc" placeholder="N.º de serie, separados por coma" aria-label="Números de serie" {{if not .Series}}hidden{{end}}></td>
         <td><input name="item_unidad" value="{{.Unidad}}" maxlength="5" class="w-uni" aria-label="Unidad"></td>
         <td><input name="item_cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num w-num" aria-label="Cantidad"></td>
         <td><input name="item_valor" value="{{.ValorUnitario}}" inputmode="decimal" class="num w-num" aria-label="Valor unitario"></td>

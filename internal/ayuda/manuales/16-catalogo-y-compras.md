@@ -184,7 +184,36 @@ La programación queda **pendiente** hasta que la apruebe un usuario con permiso
 | Cada detracción (haber) | La cuenta que paga las detracciones, con la constancia en la glosa |
 | Las retenciones (haber) | La cuenta de retenciones del IGV |
 
-La constancia de la detracción pasa al **registro de compras** del documento. Si anula el asiento del pago, la programación vuelve a quedar aprobada. El comprobante de retención electrónico se emite aparte.
+La constancia de la detracción pasa al **registro de compras** del documento. Si anula el asiento del pago, la programación vuelve a quedar aprobada.
+
+## Comprobantes de retención electrónicos
+
+Como agente de retención, la empresa debe emitir un **comprobante de retención electrónico** (tipo 20) al proveedor cuando le paga reteniendo el 3 %.
+
+**Requisitos:**
+
+- una serie que empiece con **R** (por ejemplo R001), en **Facturación → Configuración**;
+- el **certificado digital** y el **usuario secundario SOL** en la configuración de facturación.
+
+Los comprobantes de retención van **directo a SUNAT**, aunque los demás comprobantes se envíen por NUBEFACT.
+
+**Para emitirlos:**
+
+1. Registre el pago de la programación.
+2. En la programación pagada, pulse **Generar los comprobantes de retención**. Se crea un borrador por proveedor, con cada factura pagada:
+   - su fecha de emisión y su importe total, tomados del registro de compras;
+   - lo pagado, lo retenido y el neto pagado en soles;
+   - el tipo de cambio de venta del día del pago, si la factura es en dólares.
+3. Revise el borrador y pulse **Enviar a SUNAT**.
+
+contabb verifica que cada retención sea el 3 % de lo pagado y que el documento sea una factura o nota de débito registrada.
+
+Desde el comprobante se descargan el **XML** y el **CDR** y se imprime la representación impresa. **Compras → Comprobantes de retención** los lista por mes.
+
+**Si hay un error:**
+
+- **Aceptado:** se anula con **Revertir** (comunicación de reversión ante SUNAT). Si SUNAT aún la procesa, use **Consultar reversión**.
+- **Rechazado o borrador sin número:** se elimina y se vuelve a generar desde la programación.
 
 ## Proveedores
 

@@ -10,6 +10,7 @@ import (
 	"contabb/internal/compras"
 	"contabb/internal/contab"
 	"contabb/internal/money"
+	"contabb/internal/series"
 )
 
 // flashError shows a validation error as the flash message, or answers a
@@ -295,7 +296,7 @@ func (s *Server) compraRecibir(w http.ResponseWriter, r *http.Request) {
 		Observaciones: r.FormValue("observaciones")}
 	for i := range r.Form["r_cantidad"] {
 		venc, _ := time.Parse("2006-01-02", formCol(r, "r_vencimiento", i))
-		rc.Lineas = append(rc.Lineas, compras.RecepcionLinea{Linea: i + 1, Cantidad: formCol(r, "r_cantidad", i), Lote: formCol(r, "r_lote", i),
+		rc.Lineas = append(rc.Lineas, compras.RecepcionLinea{Linea: i + 1, Cantidad: formCol(r, "r_cantidad", i), Lote: formCol(r, "r_lote", i), Series: series.Parse(formCol(r, "r_series", i)),
 			Vencimiento: venc})
 	}
 	if _, err := s.cmp.Recibir(r.Context(), se.EmpresaID, se.UsuarioID, id, rc); err != nil {
@@ -453,7 +454,8 @@ func (s *Server) pagoVer(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, r, "pago_ver", page{Title: "Programación de pagos", S: se, Active: "compras-pagos", Data: map[string]any{"P": p}})
+	rets, _ := s.fac.RetencionesDePago(r.Context(), se.EmpresaID, p.ID)
+	s.render(w, r, "pago_ver", page{Title: "Programación de pagos", S: se, Active: "compras-pagos", Data: map[string]any{"P": p, "Retenciones": rets}})
 }
 
 func (s *Server) pagoAprobar(w http.ResponseWriter, r *http.Request) {

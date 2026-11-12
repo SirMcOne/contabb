@@ -103,4 +103,19 @@ func TestOrdenesDeVenta(t *testing.T) {
 	if _, err := s.GuardarOrden(ctx, emp, 0, otro, orden("20100070970", "USD", "X"), ""); err == nil {
 		t.Error("voided order changed")
 	}
+
+	// a dollar order takes the selling rate of the issue date (or the latest earlier one)
+	usd, err := s.GuardarOrden(ctx, emp, 0, 0, orden("20100070970", "USD", "TIENDA 101"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid3, err := s.Canjear(ctx, emp, 0, []int64{usd}, "2026-11-05")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var venta string
+	s.pool.QueryRow(ctx, `SELECT venta::text FROM tipos_cambio WHERE moneda='US' AND fecha <= '2026-11-05' ORDER BY fecha DESC LIMIT 1`).Scan(&venta)
+	if d, _ := s.Documento(ctx, emp, cid3); venta == "" || !strings.HasPrefix(venta, d.Datos.TipoCambio) || d.Datos.Moneda != "USD" {
+		t.Errorf("dollar voucher rate %q", d.Datos.TipoCambio)
+	}
 }

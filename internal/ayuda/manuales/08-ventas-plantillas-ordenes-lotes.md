@@ -48,10 +48,16 @@ Con **Imprimir** se obtiene el recibo interno con la leyenda «Documento interno
 
 | Estado | Significado |
 | --- | --- |
-| pendiente | Por canjear; se puede modificar, anular o canjear |
-| en canje | Su comprobante está en borrador |
-| canjeada | Su comprobante ya se emitió |
-| anulada | Ya no se canjeará |
+| pendiente | Nada facturado; se puede modificar, anular o canjear |
+| en canje | Uno de sus comprobantes está en borrador: emítalo o elimínelo para seguir |
+| parcial | Facturada en parte; el resto sigue por facturar |
+| canjeada | Todo facturado |
+| cerrada | Facturada en parte; el saldo ya no se facturará |
+| anulada | Ya no se facturará |
+
+Aparte se muestra la **entrega** por guías de remisión: en blanco (sin guías), **entrega parcial** o **entregada**.
+
+Una orden solo se modifica o anula mientras no tenga nada facturado ni entregado. Una orden facturada en parte se **cierra** con **Cerrar saldo**, y se puede **reabrir**.
 
 ### Canjear órdenes por un comprobante
 
@@ -60,7 +66,41 @@ Con **Imprimir** se obtiene el recibo interno con la leyenda «Documento interno
 3. contabb crea un **borrador** de factura (si el cliente tiene RUC) o de boleta, en la primera serie activa de ese tipo, con los ítems de todas las órdenes y la referencia «ÓRDENES DE VENTA OV-…» en las observaciones.
 4. Revise el borrador y emítalo. Las órdenes quedan **canjeadas**.
 
-Si elimina el borrador, o el comprobante se anula o SUNAT lo rechaza, las órdenes vuelven a quedar **pendientes**. La vista del comprobante muestra las órdenes que canjea.
+El canje toma lo que **falta facturar** de cada orden. Si la orden es en dólares, el comprobante toma el **tipo de cambio de venta** de su fecha (o el último anterior) registrado en **Contabilidad → Tipo de cambio**.
+
+Si elimina el borrador, o el comprobante se anula o SUNAT lo rechaza, sus cantidades vuelven a quedar por facturar. La vista del comprobante muestra las órdenes que canjea.
+
+### Facturar en parte
+
+Para facturar solo una parte de una orden, por ejemplo lo que se entrega o se cobra ahora:
+
+1. Abra la orden y despliegue **Facturar en parte**.
+2. Indique cuánto de cada ítem se factura ahora y la fecha de emisión.
+3. Pulse **Crear el comprobante**: queda en borrador con esas cantidades. El descuento, el ISC y el impuesto a las bolsas de cada ítem se prorratean.
+
+La orden muestra en cada ítem lo **facturado** y lo **entregado**. **Facturar el saldo** factura todo lo que falta. Las órdenes con **descuento global** u **otros cargos** se facturan completas.
+
+### Entregar en partes con guía de remisión
+
+**Entregar con guía** abre una guía de remisión con el cliente, su dirección, los comprobantes ya emitidos de la orden y las cantidades **por entregar**. Bájelas para entregar solo una parte. contabb no deja entregar más de lo pedido.
+
+Cuando la orden se entrega con guías, el **stock lo descargan las guías**: sus facturas no lo vuelven a descargar. Al facturar, el comprobante cita las guías emitidas de la orden que aún no cita otro comprobante.
+
+### Enlace para el cliente y evidencias de pago
+
+**Crear enlace para el cliente** genera una dirección que puede enviar al cliente por correo o WhatsApp. Sin ingresar a contabb, el cliente ve:
+
+- la orden, con lo entregado;
+- sus comprobantes emitidos;
+- los pagos que reportó.
+
+Desde ahí **sube la constancia de su pago** (imagen o PDF de hasta 5 MB) con la fecha, el importe, el medio y el número de operación.
+
+Las órdenes con evidencias por revisar se marcan en la lista. En la orden, abra el archivo y **acéptelo** o **recházelo** con el motivo, que el cliente verá.
+
+Aceptar una evidencia no registra el cobro. Emita el comprobante (el pago obliga a emitirlo) y registre la cobranza en **Ventas y CRM → Cobranzas**.
+
+**Desactivar** el enlace impide abrirlo; si lo vuelve a compartir, se crea uno nuevo.
 
 ## Firmar sin enviar y envío por lotes
 

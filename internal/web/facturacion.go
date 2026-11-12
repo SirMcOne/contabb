@@ -20,6 +20,7 @@ import (
 	"contabb/internal/localization/pe/see"
 	"contabb/internal/planilla"
 	"contabb/internal/secreto"
+	"contabb/internal/series"
 
 	"rsc.io/qr"
 )
@@ -304,7 +305,7 @@ func leerCPE(r *http.Request) (cpe.Comprobante, error) {
 			ValorUnitario: col("item_valor", i), Descuento: col("item_descuento", i), TipoIGV: atoi(col("item_tipo_igv", i), 1),
 			TipoISC: atoi(col("item_tipo_isc", i), 0), ISC: col("item_isc", i), ImpuestoBolsas: col("item_bolsas", i),
 			AnticipoRegularizacion: col("item_anticipo", i) == "si", AnticipoSerie: strings.ToUpper(col("item_anticipo_serie", i)),
-			AnticipoNumero: atoi(col("item_anticipo_numero", i), 0), CuentaVentas: col("item_cuenta", i)}
+			AnticipoNumero: atoi(col("item_anticipo_numero", i), 0), CuentaVentas: col("item_cuenta", i), Series: series.Parse(col("item_series", i))}
 		if t := col("item_tipo_igv", i); strings.HasPrefix(t, "ivap") { // IVAP replaces the IGV kind
 			it.TipoIVAP, it.TipoIGV = atoi(strings.TrimPrefix(t, "ivap"), 0), 0
 		}

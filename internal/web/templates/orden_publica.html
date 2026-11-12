@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$v := $o.Datos}}{{$t := $v.Totales}}{{$c := $d.C}}{{$p := $d.P}}
+<div class="publica">
+<article class="impresion">
+  <header class="imp-cab">
+    <div>
+      <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+      <p>{{$c.RazonSocial}}<br>{{$c.Direccion}}{{if $c.Distrito}} - {{$c.Distrito}} - {{$c.Provincia}} - {{$c.Departamento}}{{end}}</p>
+    </div>
+    <div class="imp-doc">
+      <p>RUC {{$c.RUC}}</p>
+      <p><strong>ORDEN DE VENTA</strong></p>
+      <p><strong>{{$o.Codigo}}</strong></p>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>Fecha</dt><dd>{{fecha $o.Fecha}}</dd></div>
+    <div class="wide"><dt>Cliente</dt><dd>{{$v.ClienteNombre}}{{if $v.ClienteDoc}} · {{$v.ClienteDoc}}{{end}}</dd></div>
+    <div><dt>Moneda</dt><dd>{{$v.Moneda}}</dd></div>
+    <div><dt>Estado</dt><dd>{{if eq $o.Estado "pendiente"}}por facturar{{else if eq $o.Estado "parcial"}}facturada en parte{{else if eq $o.Estado "en canje"}}en facturación{{else if eq $o.Estado "cerrada"}}cerrada{{else}}facturada{{end}}{{if $o.Entrega}} · {{$o.Entrega}}{{end}}</dd></div>
+  </dl>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th class="num">Cant.</th><th>Unid.</th><th>Descripción</th><th class="num">Precio unit.</th><th class="num">Importe</th><th class="num">Entregado</th></tr></thead>
+    <tbody>{{range $i, $it := $v.Items}}{{$l := index $d.Lineas $i}}<tr><td class="num">{{$it.Cantidad}}</td><td>{{$it.Unidad}}</td><td>{{$it.Descripcion}}</td>
+      <td class="num">{{$it.PrecioUnitario}}</td><td class="num">{{$it.Total}}</td><td class="num">{{if ne $l.Entregada "0"}}{{$l.Entregada}}{{end}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <div class="imp-pie">
+    <div>
+      <p>SON: {{$d.Letras}}</p>
+      {{if $v.Observaciones}}<p>{{$v.Observaciones}}</p>{{end}}
+      <p><strong>Documento interno: no es un comprobante de pago.</strong></p>
+    </div>
+    <dl class="imp-tot">
+      <dt>IGV</dt><dd>{{$t.IGV}}</dd>
+      <dt><strong>Importe total</strong></dt><dd><strong>{{$v.Moneda}} {{$t.Total}}</strong></dd>
+    </dl>
+  </div>
+</article>
+
+{{if $d.Docs}}
+<h2>Comprobantes emitidos</h2>
+<ul>{{range $d.Docs}}{{if and (ne .Estado "borrador") (ne .Estado "anulado") (ne .Estado "rechazado")}}
+  <li>{{if eq .Tipo "09"}}Guía de remisión{{else if eq .Tipo "01"}}Factura{{else}}Boleta{{end}} <span class="code">{{.Numero}}</span> del {{fecha .Fecha}}</li>
+{{end}}{{end}}</ul>
+{{end}}
+
+<h2>Sus pagos</h2>
+{{if $d.Pagos}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha</th><th>Medio</th><th>Operación</th><th class="num">Importe</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Pagos}}<tr><td>{{fecha .Fecha}}</td><td>{{.Medio}}</td><td class="code">{{.Operacion}}</td><td class="num">{{$v.Moneda}} {{amt .Importe}}</td>
+    <td><span class="estado estado-pago-{{.Estado}}">{{if eq .Estado "pendiente"}}por revisar{{else}}{{.Estado}}{{end}}</span>{{if and (eq .Estado "rechazado") .Nota}}: {{.Nota}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">Aún no ha enviado comprobantes de pago.</p>{{end}}
+
+{{if and (ne $o.Estado "cerrada") (ne $o.Estado "anulada")}}
+<h2>Enviar comprobante de pago</h2>
+<p class="muted">Adjunte la constancia de su transferencia, depósito o pago (imagen o PDF, hasta {{$d.MaxMB}} MB).</p>
+<form method="post" enctype="multipart/form-data" class="form-grid">
+  <label>Fecha del pago <input type="date" name="fecha" value="{{$p.Fecha.Format "2006-01-02"}}" required></label>
+  <label>Importe ({{$v.Moneda}}) <input name="importe" inputmode="decimal" value="{{if $p.Importe}}{{$p.Importe}}{{end}}" required></label>
+  <label>Medio <select name="medio">{{range $d.Medios}}<option {{if eq . $p.Medio}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>N.º de operación <input name="operacion" maxlength="60" value="{{$p.Operacion}}"></label>
+  <label class="wide">Comentario <input name="comentario" maxlength="500" value="{{$p.Comentario}}"></label>
+  <label class="wide">Archivo <input type="file" name="archivo" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
+  <div class="actions wide"><button class="primary">Enviar</button></div>
+</form>
+{{end}}
+</div>
+{{end}}

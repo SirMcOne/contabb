@@ -89,6 +89,9 @@ func (s *Service) movimientos(ctx context.Context, empresa int, hasta time.Time,
 			AND c.fecha_emision >= cfg.desde AND c.fecha_emision <= $2
 			AND (c.tipo IN ('01', '03') AND NOT EXISTS (SELECT 1 FROM guias g WHERE g.cpe_id = c.id AND g.estado = 'aceptado'
 					AND g.datos->>'motivo' IN ('01', '03', '14'))
+				-- a voucher of a sales order delivered with guías: the guías move the stock
+				AND NOT EXISTS (SELECT 1 FROM ordenes_venta_canjes k JOIN guias g ON g.orden_id = k.orden_id
+					WHERE k.cpe_id = c.id AND g.estado = 'aceptado' AND g.datos->>'motivo' IN ('01', '03', '14'))
 				OR c.tipo = '07' AND COALESCE((c.datos->>'tipo_nota_credito')::int, 0) IN (1, 6, 7))
 		UNION ALL
 		SELECT g.fecha_traslado, 'S', '01', 'G', g.id, it.n::int, cfg.almacen, '', inv.codigo, '', NULL::date,

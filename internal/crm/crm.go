@@ -240,10 +240,13 @@ const clienteSelect = `WITH deuda AS (
 		WHERE l.empresa_id=$1 AND c.estado='V' AND (l.cuenta LIKE '12%' OR l.cuenta LIKE '13%')
 		GROUP BY 1
 	), pedidos AS (
-		SELECT o.cliente_doc AS doc, sum(o.total * CASE WHEN o.moneda = 'USD' THEN COALESCE((SELECT t.venta FROM tipos_cambio t
+		SELECT o.cliente_doc AS doc, sum(l.total * (l.cantidad - COALESCE(f.q, 0)) / l.cantidad
+			* CASE WHEN o.moneda = 'USD' THEN COALESCE((SELECT t.venta FROM tipos_cambio t
 			WHERE t.moneda = 'US' ORDER BY t.fecha DESC LIMIT 1), 1) ELSE 1 END) AS mn
-		FROM ordenes_venta o LEFT JOIN cpe v ON v.id = o.cpe_id
-		WHERE o.empresa_id=$1 AND NOT o.anulada AND (v.id IS NULL OR v.estado IN ('anulado', 'rechazado', 'borrador'))
+		FROM ordenes_venta o JOIN ordenes_venta_lineas l ON l.orden_id = o.id
+			LEFT JOIN LATERAL (SELECT sum(c.cantidad) AS q FROM ordenes_venta_canjes c JOIN cpe v ON v.id = c.cpe_id
+				WHERE c.orden_id = o.id AND c.linea = l.linea AND v.estado NOT IN ('anulado', 'rechazado', 'borrador')) f ON true
+		WHERE o.empresa_id=$1 AND NOT o.anulada AND NOT o.cerrada AND l.cantidad > 0
 		GROUP BY 1
 	)
 	SELECT k.cliente_doc, k.cliente_nombre, k.limite, k.dias, k.vendedor, k.bloqueado, k.observaciones,

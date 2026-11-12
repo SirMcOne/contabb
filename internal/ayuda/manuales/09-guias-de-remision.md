@@ -21,6 +21,14 @@ Emitir guías de remisión electrónicas remitente (tipo 09).
 8. Registre los **bienes** (descripción, unidad y cantidad) y los **documentos relacionados** (por ejemplo, la factura F001-9).
 9. Guarde y emita.
 
+### Desde una orden de venta
+
+**Entregar con guía**, en la orden, propone lo que falta entregar de cada ítem. Una orden puede entregarse en varias guías (ver **Órdenes de venta**).
+
+### Números de serie
+
+Los bienes que se controlan por número de serie muestran el campo **N.º de serie** bajo la descripción. Indique una serie por unidad; se imprimen en la descripción. Una guía de venta no se emite sin ellas.
+
 ## Después de emitir
 
 Con el envío directo, SUNAT responde con un **ticket**; contabb consulta el resultado y guarda el **CDR** y el enlace del **código QR** que va en la representación impresa. Si SUNAT aún procesa la guía, consulte su estado más tarde desde la guía.

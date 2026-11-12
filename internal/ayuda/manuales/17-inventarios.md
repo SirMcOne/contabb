@@ -28,6 +28,7 @@ El kardex se calcula con los documentos que ya registra en contabb, sin digitar 
 | --- | --- |
 | Recepción de una orden de compra | Entrada (02 · compra) al valor de la orden, en el almacén que elija |
 | Guía de remisión aceptada con motivo venta | Salida (01 · venta) |
+| Factura o boleta de una orden de venta entregada con guías | No mueve: lo mueven las guías |
 | Factura o boleta aceptada **sin** guía de venta | Salida (01 · venta) |
 | Nota de crédito aceptada por anulación o devolución | Entrada (24 · devolución del cliente) al costo vigente |
 | Movimiento registrado a mano | Entrada, salida o transferencia |
@@ -47,6 +48,33 @@ Cada movimiento indica la operación de la tabla 12 de SUNAT, el almacén, el do
 ## Lotes
 
 Los bienes marcados **Controlar por lotes** piden el lote al recibirlos o al registrar su entrada, con su vencimiento. Una salida sin lote, como una venta, toma primero los **lotes que vencen antes**. Las existencias muestran el stock por almacén y lote.
+
+## Números de serie
+
+Los bienes de alto valor (equipos, celulares, motores…) se siguen **por unidad**. Marque **Controlar por número de serie** en su ficha; un bien se controla por lotes o por series, no por ambos.
+
+Las series entran y salen con los documentos que mueven el bien:
+
+| Documento | Movimiento |
+| --- | --- |
+| Recepción de una orden de compra | Entrada: una serie por unidad recibida |
+| Nota de ingreso a mano | Entrada |
+| Factura o boleta | Salida |
+| Guía de remisión de venta | Salida |
+| Nota de crédito por devolución | Vuelve al stock |
+| Nota de salida a mano | Salida |
+
+Las series se escriben separadas por comas. contabb controla que:
+
+- la cantidad sea igual al número de series;
+- una serie no entre si ya está en stock;
+- una serie solo salga si está en stock.
+
+La factura y la guía de una misma venta pueden llevar la misma serie.
+
+Un comprobante o guía se puede guardar en borrador sin series, pero **no se emite** sin ellas. Una factura que cita guías no las necesita: las llevan las guías.
+
+**Inventarios → Números de serie** busca por producto o por serie. Muestra el estado de cada serie (en stock o fuera), su entrada y su último movimiento con el cliente o proveedor. Al buscar una serie se ven todos sus movimientos.
 
 ## Existencias y kardex
 

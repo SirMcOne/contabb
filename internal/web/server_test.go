@@ -15,8 +15,10 @@ import (
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/gre"
+	"contabb/internal/localization/pe/see"
 	"contabb/internal/money"
 	"contabb/internal/plataforma"
+	"contabb/internal/series"
 )
 
 // New registers every route and parses every template; conflicting
@@ -321,16 +323,25 @@ func TestOrdenesRender(t *testing.T) {
 	fecha := time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
 	pend := facturacion.Orden{ID: 5, Numero: 12, Fecha: fecha, Datos: v, Estado: facturacion.OrdenPendiente}
 	canje := facturacion.Orden{ID: 6, Numero: 13, Fecha: fecha, Datos: v, Estado: facturacion.OrdenEnCanje, CpeID: 9, Cpe: "F001-borrador"}
+	parcial := facturacion.Orden{ID: 7, Numero: 14, Fecha: fecha, Datos: v, Estado: facturacion.OrdenParcial, CpeID: 9, Cpe: "F001-3",
+		Entrega: facturacion.EntregaParcial, Enlace: "tok"}
+	lineas := []facturacion.LineaOrden{{Linea: 1, Descripcion: "CAJAS", Unidad: "NIU", Cantidad: "2", Facturada: "1", Entregada: "1.5",
+		PorFacturar: "1", PorEntregar: "0.5"}}
+	pagos := []facturacion.PagoOrden{{ID: 3, OrdenID: 7, Fecha: fecha, Importe: 5900, Medio: "Yape", Operacion: "OP-77", ArchivoNombre: "voucher.jpg",
+		Estado: "pendiente", Creado: fecha}}
 	paginas := map[string]map[string]any{
-		"ordenes":         {"Lista": []facturacion.Orden{pend, canje}, "Hoy": "2026-11-05"},
-		"orden_ver":       {"O": canje, "Hoy": "2026-11-05"},
+		"ordenes":   {"Lista": []facturacion.Orden{pend, canje, parcial}, "Hoy": "2026-11-05", "PorRevisar": map[int64]int{7: 1}},
+		"orden_ver": {"O": canje, "Hoy": "2026-11-05", "Lineas": lineas},
+		"orden_publica": {"O": parcial, "C": facturacion.Config{}, "Lineas": lineas, "Pagos": pagos, "P": facturacion.PagoOrden{Fecha: fecha},
+			"Medios": facturacion.MediosPago, "Letras": "CIENTO DIECIOCHO CON 00/100 SOLES", "MaxMB": 5},
 		"orden_form":      {"ID": int64(5), "V": v, "TiposIGV": cpe.TiposIGV},
 		"orden_impresion": {"O": pend, "C": facturacion.Config{}, "Letras": "CIENTO DIECIOCHO CON 00/100 SOLES"},
 		"cpe_ver":         {"D": &facturacion.Documento{ID: 9, Estado: "borrador", Datos: v}, "Tipos": cpe.NombreTipo, "Ordenes": []facturacion.Orden{canje}},
 	}
 	want := map[string][]string{
-		"ordenes":         {"OV-000012", `name="orden" value="5"`, "/cpe/9", "en canje"},
-		"orden_ver":       {"OV-000013", "F001-borrador", "emítalo para completar el canje"},
+		"ordenes":         {"OV-000012", `name="orden" value="5"`, `name="orden" value="7"`, "/cpe/9", "en canje", "/ordenes/7#pagos", "entrega parcial"},
+		"orden_ver":       {"OV-000013", "F001-borrador", "emítalo o elimínelo", "1.5"},
+		"orden_publica":   {"OV-000014", "facturada en parte", "OP-77", "por revisar", `enctype="multipart/form-data"`, "Yape"},
 		"orden_form":      {`value="CAJAS"`, `name="cliente_doc" value="20101710913"`},
 		"orden_impresion": {"ORDEN DE VENTA", "OV-000012", "no es un comprobante de pago", "118.00"},
 		"cpe_ver":         {"/ordenes/6", "OV-000013"},
@@ -351,6 +362,21 @@ func TestOrdenesRender(t *testing.T) {
 	s.pages["ordenes"].Execute(&b, page{S: &session{EsAdmin: true}, Data: paginas["ordenes"]})
 	if strings.Contains(b.String(), `name="orden" value="6"`) {
 		t.Error("order in exchange offered for exchange")
+	}
+	// a partly invoiced order offers invoicing the rest, closing it and delivering
+	b.Reset()
+	if err := s.pages["orden_ver"].Execute(&b, page{S: &session{EsAdmin: true}, Data: map[string]any{"O": parcial, "Hoy": "2026-11-05",
+		"Lineas": lineas, "Pagos": pagos, "Enlace": "https://x/p/ov/1/tok"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"Facturar el saldo", "Cerrar saldo", "/guias/nuevo?orden=7", `name="cantidad_1"`, "https://x/p/ov/1/tok",
+		"/ordenes/7/pagos/3", `value="rechazar"`} {
+		if !strings.Contains(b.String(), w) {
+			t.Errorf("partial order: missing %q", w)
+		}
+	}
+	if strings.Contains(b.String(), "/ordenes/7/editar") {
+		t.Error("partly invoiced order offered for editing")
 	}
 }
 
@@ -439,5 +465,39 @@ func TestAyudaRender(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), "indique su nombre") || !strings.Contains(b.String(), `aria-labelledby="contacto-titulo" open`) {
 		t.Error("public site: the rejected request is not shown")
+	}
+}
+
+func TestRetencionesYSeriesRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := facturacion.Retencion{ID: 4, Estado: "aceptado", TotalRetenido: 3540, TotalPagado: 114460, TieneXML: true, Hash: "abc=",
+		Datos: see.Retencion{Serie: "R001", Numero: 7, Fecha: "2026-11-10", Tasa: "3.00", Doc: "20100070970", Nombre: "PROVEEDOR SAC",
+			Documentos: []see.DocRetencion{{Tipo: "01", Numero: "E001-45", Fecha: "2026-11-02", Moneda: "PEN", Total: "1180.00", Pago: "1180.00",
+				FechaPago: "2026-11-10", Retenido: "35.40", Neto: "1144.60"}}}}
+	ev := series.Evento{Fecha: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Tipo: "E", Origen: "M", OrigenID: 3, Producto: "LAP", Serie: "SN-1",
+		Documento: "NI-000001"}
+	paginas := map[string]map[string]any{
+		"retenciones":       {"Lista": []facturacion.Retencion{r}},
+		"retencion_ver":     {"R": r, "C": facturacion.Config{}, "Retenido": "35.40", "Pagado": "1144.60", "Letras": "TREINTA Y CINCO CON 40/100 SOLES"},
+		"inventario_series": {"Lista": []series.Serie{{Producto: "LAP", Serie: "SN-1", EnStock: true, Entrada: ev, Ultimo: ev}}, "Historial": []series.Evento{ev}},
+	}
+	want := map[string][]string{
+		"retenciones":       {"R001-7", "PROVEEDOR SAC", "35.40", "/retenciones/4"},
+		"retencion_ver":     {"COMPROBANTE DE RETENCIÓN ELECTRÓNICO", "E001-45", "1144.60", "/retenciones/4/archivo/xml", "/retenciones/4/revertir"},
+		"inventario_series": {"SN-1", "en stock", "NI-000001", "/inventario/movimientos/3"},
+	}
+	for nombre, data := range paginas {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
 	}
 }
