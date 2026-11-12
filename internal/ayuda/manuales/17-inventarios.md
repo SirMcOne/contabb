@@ -16,7 +16,7 @@ Sin este permiso se puede consultar el stock, el kardex y el costeo.
    - el **método de valuación**: promedio ponderado (por defecto) o PEPS;
    - el **inicio de los inventarios**: los documentos anteriores no mueven el stock;
    - el **almacén** de las compras y las ventas;
-   - para el asiento del costeo, el **subdiario** y las cuentas de **faltantes**, **sobrantes** y **otras salidas**.
+   - para el asiento del costeo, el **subdiario** y las cuentas de **faltantes**, **sobrantes** y **otras salidas**, y las del **consumo en producción** y la **producción terminada** si la empresa elabora sus productos (ver el manual de producción).
 4. En la ficha de cada bien a controlar, marque **Inventariable** y, si corresponde, **Controlar por lotes** y el **stock mínimo**. En su **categoría**, indique la cuenta de **existencias** (20) y la de **costo de ventas** (69).
 5. Registre el **saldo inicial** de cada bien: una entrada con la operación **16 · Saldo inicial**, en la fecha de inicio, con su cantidad y costo.
 
@@ -104,6 +104,8 @@ Anular una toma cerrada anula también sus ajustes.
 | Devoluciones de clientes | Existencias | Costo de ventas |
 | Faltantes de inventario | Cuenta de faltantes | Existencias |
 | Sobrantes de inventario | Existencias | Cuenta de sobrantes |
+| Consumo en producción | Cuenta del consumo en producción | Existencias del material |
+| Producción terminada | Existencias del producto (21) | Cuenta de la producción terminada (71) |
 | Otras salidas (mermas, retiros…) | Cuenta de otras salidas | Existencias |
 
 Las compras no van en este asiento: se contabilizan al registrar la factura, y la cuenta 60 con destino genera el cargo a la 20 y el abono a la 61.

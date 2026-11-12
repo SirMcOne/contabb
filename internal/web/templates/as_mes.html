@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Asistencia de {{mes $d.Mes}} {{$d.Anio}}</h1>
+  {{if .S.Puede "planilla"}}<form method="post" action="/asistencia/mes/planilla" class="inline no-print"
+    data-confirm="¿Actualizar el cuadro de horas de {{mes $d.Mes}} con la asistencia? Se reemplazan faltas, vacaciones, licencias, tardanzas y horas extra; los montos se conservan.">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}"><button class="primary">Pasar al cuadro de horas</button></form>{{end}}
+</div>
+<p class="muted">Resumen de cada trabajador con horario: lo que pasa al cuadro de horas de la planilla. Las horas extra son solo las aprobadas.
+  Revise antes las marcaciones incompletas y las horas extra por aprobar.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Trabajador</th><th class="num">Laborables</th><th class="num">Asistió</th><th class="num">Faltas</th><th class="num">Tardanzas</th>
+    <th class="num">Vacaciones</th><th class="num">Desc. médico</th><th class="num">Licencias</th><th class="num">Feriados trabajados</th>
+    <th class="num">Extra 25 %</th><th class="num">Extra 35 %</th><th>Por revisar</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr>
+    <td><a href="/asistencia/trabajadores/{{.ID}}">{{.Nombre}}</a>{{if not .HorarioID}} <small class="muted">sin horario</small>{{end}}</td>
+    <td class="num">{{.Laborables}}</td><td class="num">{{.Asistidos}}</td>
+    <td class="num">{{if .Faltas}}<span class="vencido">{{.Faltas}}</span>{{else}}0{{end}}</td>
+    <td class="num">{{if .Tardanzas}}{{.Tardanzas}} <small class="muted">({{.TardanzaMin}} min)</small>{{else}}0{{end}}</td>
+    <td class="num">{{.Vacaciones}}</td><td class="num">{{.DescansoMedico}}</td><td class="num">{{add .ConGoce .SinGoce}}</td>
+    <td class="num">{{.Feriados}}</td><td class="num">{{amt .Extra25}}</td><td class="num">{{amt .Extra35}}</td>
+    <td>{{if .Incompletos}}{{.Incompletos}} incompletas {{end}}{{if .ExtraPendienteMin}}<a href="/asistencia/extras">{{minHoras .ExtraPendienteMin}} extra por aprobar</a>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="12" class="empty">No hay trabajadores en el mes.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}

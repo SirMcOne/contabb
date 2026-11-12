@@ -122,6 +122,40 @@
     <a href="/letras/reportes/antiguedad" {{if eq $a "letras-reportes"}}aria-current="page"{{end}}>Reportes</a>
     <a href="/letras/config" {{if eq $a "letras-config"}}aria-current="page"{{end}}>Configuración</a>
   </details>{{end}}
+  {{if and .S.EsPeru (.S.Puede "produccion")}}<details class="grupo" data-grupo="produccion" {{if or (eq $a "prod-ordenes") (eq $a "prod-recetas")}}open{{end}}>
+    <summary>Producción</summary>
+    <a href="/produccion" {{if eq $a "prod-ordenes"}}aria-current="page"{{end}}>Órdenes de producción</a>
+    <a href="/produccion/recetas" {{if eq $a "prod-recetas"}}aria-current="page"{{end}}>Recetas</a>
+  </details>{{end}}
+  {{if and .S.EsPeru (or (.S.Puede "pos") (.S.Puede "pos_config"))}}<details class="grupo" data-grupo="pos" {{if or (eq $a "po-inicio") (eq $a "po-turnos") (eq $a "po-config")}}open{{end}}>
+    <summary>Punto de venta</summary>
+    {{if .S.Puede "pos"}}<a href="/pos" {{if eq $a "po-inicio"}}aria-current="page"{{end}}>Vender</a>
+    <a href="/pos/turnos" {{if eq $a "po-turnos"}}aria-current="page"{{end}}>Turnos de caja</a>{{end}}
+    {{if .S.Puede "pos_config"}}<a href="/pos/config" {{if eq $a "po-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
+  </details>{{end}}
+  {{if .S.Puede "tesoreria"}}<details class="grupo" data-grupo="tesoreria" {{if or (eq $a "te-bancos") (eq $a "te-flujo") (eq $a "te-partidas") (eq $a "te-config")}}open{{end}}>
+    <summary>Tesorería</summary>
+    <a href="/tesoreria" {{if eq $a "te-bancos"}}aria-current="page"{{end}}>Bancos y conciliación</a>
+    <a href="/tesoreria/flujo" {{if eq $a "te-flujo"}}aria-current="page"{{end}}>Flujo de caja</a>
+    <a href="/tesoreria/partidas" {{if eq $a "te-partidas"}}aria-current="page"{{end}}>Partidas del flujo</a>
+    <a href="/tesoreria/config" {{if eq $a "te-config"}}aria-current="page"{{end}}>Configuración</a>
+  </details>{{end}}
+  {{if .S.Puede "presupuestos"}}<details class="grupo" data-grupo="presupuestos" {{if or (eq $a "pr-lista") (eq $a "pr-ejecucion")}}open{{end}}>
+    <summary>Presupuestos</summary>
+    <a href="/presupuestos" {{if eq $a "pr-lista"}}aria-current="page"{{end}}>Presupuestos</a>
+    <a href="/presupuestos/ejecucion" {{if eq $a "pr-ejecucion"}}aria-current="page"{{end}}>Ejecución presupuestal</a>
+  </details>{{end}}
+  {{if and .S.EsPeru (or (.S.Puede "asistencia") (.S.Puede "asistencia_quiosco"))}}<details class="grupo" data-grupo="asistencia" {{if or (eq $a "as-panel") (eq $a "as-horarios") (eq $a "as-sol") (eq $a "as-extras") (eq $a "as-mes") (eq $a "as-importar") (eq $a "as-config") (eq $a "as-quiosco")}}open{{end}}>
+    <summary>Asistencia</summary>
+    {{if .S.Puede "asistencia"}}<a href="/asistencia" {{if eq $a "as-panel"}}aria-current="page"{{end}}>Asistencia del día</a>
+    <a href="/asistencia/solicitudes" {{if eq $a "as-sol"}}aria-current="page"{{end}}>Solicitudes</a>
+    <a href="/asistencia/extras" {{if eq $a "as-extras"}}aria-current="page"{{end}}>Horas extra</a>
+    <a href="/asistencia/mes" {{if eq $a "as-mes"}}aria-current="page"{{end}}>Resumen del mes</a>
+    <a href="/asistencia/horarios" {{if eq $a "as-horarios"}}aria-current="page"{{end}}>Horarios</a>
+    <a href="/asistencia/importar" {{if eq $a "as-importar"}}aria-current="page"{{end}}>Importar del reloj</a>
+    <a href="/asistencia/config" {{if eq $a "as-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
+    {{if .S.Puede "asistencia_quiosco"}}<a href="/asistencia/quiosco" {{if eq $a "as-quiosco"}}aria-current="page"{{end}}>Quiosco de marcación</a>{{end}}
+  </details>{{end}}
   {{if and .S.EsPeru (.S.Puede "planilla_ver")}}<details class="grupo" data-grupo="trabajadores" {{if or (eq $a "trabajadores") (eq $a "planilla-tregistro") (eq $a "planilla-config") (eq $a "planilla-legislacion") (eq $a "planilla-tareo") (eq $a "planilla-procesos") (eq $a "planilla-declaraciones") (eq $a "planilla-reportes")}}open{{end}}>
     <summary>Trabajadores</summary>
     <a href="/trabajadores" {{if eq $a "trabajadores"}}aria-current="page"{{end}}>Trabajadores</a>

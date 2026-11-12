@@ -21,6 +21,7 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
+	"contabb/internal/asistencia"
 	"contabb/internal/ayuda"
 	"contabb/internal/compras"
 	"contabb/internal/contab"
@@ -37,6 +38,10 @@ import (
 	"contabb/internal/money"
 	"contabb/internal/planilla"
 	"contabb/internal/plataforma"
+	"contabb/internal/pos"
+	"contabb/internal/presupuesto"
+	"contabb/internal/produccion"
+	"contabb/internal/tesoreria"
 )
 
 //go:embed templates/*.html
@@ -61,6 +66,11 @@ type Server struct {
 	inv   *inventario.Service
 	crm   *crm.Service
 	cu    *cumplimiento.Service
+	asi   *asistencia.Service
+	tes   *tesoreria.Service
+	pre   *presupuesto.Service
+	pos   *pos.Service
+	prod  *produccion.Service
 	cron  *cumplimiento.Cronograma // SUNAT's schedule, loaded from the console
 	ia    *ia.Service              // optional: questions in natural language
 
@@ -121,6 +131,9 @@ var funcs = template.FuncMap{
 	"fechahora": func(t time.Time) string {
 		return t.In(time.FixedZone("PET", -5*3600)).Format("02/01/2006 15:04")
 	},
+	"hora": func(t time.Time) string {
+		return t.In(time.FixedZone("PET", -5*3600)).Format("15:04")
+	},
 	"deref": func(s *string) string { return *s },
 	"sumar": func(a ...money.Amount) money.Amount {
 		var t money.Amount
@@ -157,7 +170,15 @@ var funcs = template.FuncMap{
 	},
 	"meses": func() []string { return meses },
 	"list":  func(v ...string) []string { return v },
-	"unir":  func(v []string) string { return strings.Join(v, ", ") },
+	// decimas shows tenths as a decimal: 1234 is 123.4
+	"decimas": func(n int) string {
+		signo := ""
+		if n < 0 {
+			signo, n = "-", -n
+		}
+		return fmt.Sprintf("%s%d.%d", signo, n/10, n%10)
+	},
+	"unir": func(v []string) string { return strings.Join(v, ", ") },
 	// split separates "code:label" option pairs
 	"split": func(s string) []string { k, v, _ := strings.Cut(s, ":"); return []string{k, v} },
 	// catalogo names a code of a SUNAT catalogue
@@ -175,6 +196,16 @@ var funcs = template.FuncMap{
 	"cuFrecuencia":    cumplimiento.NombreFrecuencia,
 	"cuModo":          cumplimiento.NombreModo,
 	"cuEstadoH":       cumplimiento.NombreEstadoHallazgo,
+	"asEstado":        asistencia.NombreEstadoDia,
+	"asTipo":          asistencia.NombreTipoSolicitud,
+	"asOrigen":        asistencia.NombreOrigen,
+	"diaSemana":       func(t time.Time) string { return asistencia.DiasSemana[(int(t.Weekday())+6)%7] },
+	"minHoras": func(m int) string {
+		if m == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d:%02d", m/60, m%60)
+	},
 	"cuOrigen":        cumplimiento.NombreOrigen,
 	"cuTipoH":         cumplimiento.NombreTipoHallazgo,
 	"cuTipoAccion":    cumplimiento.NombreTipoAccion,
@@ -258,6 +289,11 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.crm = crm.New(pool, s.svc, s.fac)
 	s.cu = cumplimiento.New(pool, s.svc, s.fac, s.cmp)
 	s.cron = cumplimiento.NuevoCronograma(pool)
+	s.asi = asistencia.New(pool, s.pln)
+	s.tes = tesoreria.New(pool, s.svc, s.cmp, s.crm)
+	s.pre = presupuesto.New(pool)
+	s.pos = pos.New(pool, s.fac, s.crm)
+	s.prod = produccion.New(pool, s.inv)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
 	s.leg = planilla.New(pool, nil, nil)
@@ -293,6 +329,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("POST /contacto", s.contacto)
 	s.rutasPlataforma()
+	s.rutasPortal()
 
 	s.handle("POST /logout", s.logout, accesoLibre)
 	// the root is the public site for visitors on the main domain, the
@@ -637,6 +674,67 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /p/cu/{lic}/{token}", s.cuPublica)
 	s.mux.HandleFunc("GET /p/cu/{lic}/{token}/archivos/{id}", s.cuPublicaArchivo)
 	s.handle("POST /cumplimiento/config", s.cuConfig, "cumplimiento_config")
+
+	s.handle("GET /asistencia", s.asPanel, "asistencia")
+	s.handle("GET /asistencia/trabajadores/{id}", s.asTrabajador, "asistencia")
+	s.handle("POST /asistencia/trabajadores/{id}/{accion}", s.asTrabajadorAccion, "asistencia")
+	s.handle("GET /asistencia/marcas/{id}/foto", s.asFoto, "asistencia")
+	s.handle("GET /asistencia/horarios", s.asHorarios, "asistencia")
+	s.handle("GET /asistencia/horarios/nuevo", s.asHorario, "asistencia")
+	s.handle("GET /asistencia/horarios/{id}", s.asHorario, "asistencia")
+	s.handle("POST /asistencia/horarios", s.asHorarioGuardar, "asistencia")
+	s.handle("GET /asistencia/solicitudes", s.asSolicitudes, "asistencia")
+	s.handle("POST /asistencia/solicitudes", s.asSolicitudCrear, "asistencia")
+	s.handle("POST /asistencia/solicitudes/{id}/revisar", s.asSolicitudRevisar, "asistencia_aprobar")
+	s.handle("GET /asistencia/solicitudes/{id}/archivo", s.asSolicitudArchivo, "asistencia")
+	s.handle("GET /asistencia/extras", s.asExtras, "asistencia")
+	s.handle("POST /asistencia/extras", s.asExtraAprobar, "asistencia_aprobar")
+	s.handle("GET /asistencia/mes", s.asMes, "asistencia")
+	s.handle("POST /asistencia/mes/planilla", s.asMesPlanilla, permPlanilla)
+	s.handle("GET /asistencia/importar", s.asImportar, "asistencia")
+	s.handle("POST /asistencia/importar", s.asImportar, "asistencia")
+	s.handle("GET /asistencia/config", s.asConfig, "asistencia")
+	s.handle("POST /asistencia/config", s.asConfig, "asistencia")
+	s.handle("GET /asistencia/quiosco", s.asQuiosco, "asistencia_quiosco")
+	s.handle("POST /asistencia/quiosco", s.asQuiosco, "asistencia_quiosco")
+
+	s.handle("GET /tesoreria", s.teBancos, "tesoreria")
+	s.handle("GET /tesoreria/extractos/nuevo", s.teImportar, "tesoreria")
+	s.handle("POST /tesoreria/extractos", s.teImportar, "tesoreria")
+	s.handle("GET /tesoreria/extractos/{id}", s.teExtracto, "tesoreria")
+	s.handle("GET /tesoreria/extractos/{id}/conciliacion", s.teConciliacion, "tesoreria")
+	s.handle("POST /tesoreria/extractos/{id}/{accion}", s.teExtractoAccion, "tesoreria")
+	s.handle("GET /tesoreria/flujo", s.teFlujo, "tesoreria")
+	s.handle("GET /tesoreria/partidas", s.tePartidas, "tesoreria")
+	s.handle("POST /tesoreria/partidas", s.tePartidas, "tesoreria")
+	s.handle("POST /tesoreria/partidas/{id}/eliminar", s.tePartidaEliminar, "tesoreria")
+	s.handle("GET /tesoreria/config", s.teConfig, "tesoreria")
+	s.handle("POST /tesoreria/config", s.teConfig, "tesoreria")
+
+	s.handle("GET /presupuestos", s.prLista, "presupuestos")
+	s.handle("POST /presupuestos", s.prCrear, "presupuestos")
+	s.handle("GET /presupuestos/ejecucion", s.prEjecucion, "presupuestos")
+	s.handle("GET /presupuestos/{id}", s.prVer, "presupuestos")
+	s.handle("POST /presupuestos/{id}/{accion}", s.prAccion, "presupuestos")
+
+	s.handle("GET /pos", s.poInicio, "pos")
+	s.handle("POST /pos/cajas/{id}/abrir", s.poAbrir, "pos")
+	s.handle("GET /pos/turnos", s.poTurnos, "pos")
+	s.handle("GET /pos/turnos/{id}", s.poTurno, "pos")
+	s.handle("GET /pos/turnos/{id}/vender", s.poVender, "pos")
+	s.handle("POST /pos/turnos/{id}/vender", s.poVender, "pos")
+	s.handle("POST /pos/turnos/{id}/{accion}", s.poTurnoAccion, "pos")
+	s.handle("GET /pos/config", s.poConfig, "pos_config")
+	s.handle("POST /pos/config", s.poConfig, "pos_config")
+
+	s.handle("GET /produccion", s.prodOrdenes, "produccion")
+	s.handle("POST /produccion/ordenes", s.prodOrdenCrear, "produccion")
+	s.handle("GET /produccion/ordenes/{id}", s.prodOrden, "produccion")
+	s.handle("POST /produccion/ordenes/{id}/{accion}", s.prodOrdenAccion, "produccion")
+	s.handle("GET /produccion/recetas", s.prodRecetas, "produccion")
+	s.handle("GET /produccion/recetas/nueva", s.prodReceta, "produccion")
+	s.handle("GET /produccion/recetas/{id}", s.prodReceta, "produccion")
+	s.handle("POST /produccion/recetas", s.prodRecetaGuardar, "produccion")
 
 	s.handle("GET /ia", s.iaForm, "ia")
 	s.handle("POST /ia", s.iaPreguntar, "ia")

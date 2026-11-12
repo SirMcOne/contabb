@@ -1,0 +1,18 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Horarios</h1>
+  <a class="button primary" href="/asistencia/horarios/nuevo">Nuevo horario</a>
+</div>
+<p class="muted">Cada trabajador sigue un horario: la entrada y la salida de cada día de la semana y el refrigerio. Los días sin turno son de
+  descanso. Asígnelo desde el horario o desde la asistencia de cada trabajador.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Horario</th><th>Días</th><th class="num">Refrigerio</th><th class="num">Horas semanales</th><th class="num">Trabajadores</th></tr></thead>
+  <tbody>{{range .Data.Lista}}<tr {{if not .Activo}}class="void"{{end}}>
+    <td class="code"><a href="/asistencia/horarios/{{.ID}}">{{.Codigo}}</a></td><td>{{.Nombre}}</td>
+    <td>{{range $i, $t := .Dias}}{{if $t}}<span class="badge" title="{{$t.Entrada}}–{{$t.Salida}}">{{index $.Data.Abrev $i}}</span> {{end}}{{end}}</td>
+    <td class="num">{{.Refrigerio}} min</td><td class="num">{{printf "%.1f" .Horas}}</td><td class="num">{{.Trabajadores}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Aún no hay horarios.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}

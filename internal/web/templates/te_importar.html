@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>Importar extracto bancario</h1>
+<p class="muted">Descargue el extracto de la banca por internet en Excel o CSV y péguelo aquí, o suba el archivo. Cada línea es un movimiento con
+  <span class="code">fecha;descripción;operación;importe</span> (el importe con signo: negativo es un cargo) o
+  <span class="code">fecha;descripción;operación;cargo;abono</span>. Se aceptan comas, punto y coma o tabulaciones; las líneas de títulos y de
+  saldo se omiten. Los saldos del extracto deben cuadrar con sus movimientos.</p>
+<form method="post" action="/tesoreria/extractos" enctype="multipart/form-data" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Cuenta de bancos <select name="cuenta" required><option value="">—</option>
+    {{range $d.Cuentas}}<option value="{{.Codigo}}" {{if eq .Codigo $d.Cuenta}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Saldo inicial del extracto <input name="saldo_inicial" value="{{$d.Inicial}}" inputmode="decimal" class="num" required></label>
+  <label>Saldo final del extracto <input name="saldo_final" value="{{$d.Final}}" inputmode="decimal" class="num" required></label>
+  <label class="wide">Movimientos <textarea name="lineas" rows="12" class="code" placeholder="06/10/2026;DEPOSITO EFECTIVO;778899;;2,500.00&#10;09/10/2026;TRANSF. A TERCEROS;112233;1,180.00;">{{$d.Texto}}</textarea></label>
+  <label class="wide">O el archivo (CSV o texto) <input type="file" name="archivo" accept=".csv,.txt,text/plain"></label>
+  <div class="actions wide"><button class="primary">Importar y conciliar</button></div>
+</form>
+{{end}}

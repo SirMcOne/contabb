@@ -137,6 +137,27 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   historial en las fichas de activos, unidades inmobiliarias, trabajadores y proveedores. Hallazgos con causa raíz,
   acciones correctivas y verificación de eficacia; plantillas de obligaciones de Perú; cronograma tributario de SUNAT
   por último dígito del RUC, cargado desde la consola; e indicadores de cumplimiento, exposición a multas y contratistas.
+- Control de asistencia: horarios por día de la semana, marcaciones de entrada y salida desde el celular del
+  trabajador (portal con documento y PIN, ubicación y foto opcionales), un quiosco en el local o el reloj de marcación;
+  el registro de control que exige el D.S. 004-2006-TR, donde una marcación solo se anula con su motivo; tardanzas,
+  faltas, feriados, solicitudes de vacaciones, descansos, licencias y permisos con aprobación, horas extra aprobadas al
+  25 % y 35 %, y el paso del mes al cuadro de horas de la planilla.
+- Tesorería: extractos bancarios importados (CSV o texto pegado, con cargo y abono o importe con signo) que se cruzan
+  solos con las líneas de la cuenta de bancos por importe, fecha y número de operación; cruce manual, asiento de los
+  cargos y abonos del banco ya conciliado, y el estado de conciliación bancaria; flujo de caja proyectado a 13 semanas
+  o 6 meses desde las cuentas por cobrar y por pagar y las partidas esperadas, y el flujo real de los últimos meses.
+- Punto de venta (Perú): cajas con sus series y lista de precios, turnos con fondo, ingresos y retiros de efectivo y
+  arqueo al cierre; venta con lector de código de barras, boleta o factura emitida al momento en formato ticket, pago
+  en efectivo con vuelto, tarjeta, Yape / Plin o transferencia, combinables; el inventario y el asiento salen del
+  comprobante, y al cerrar los pagos se registran como recibos de cobranza por medio de pago.
+- Producción (Perú): recetas con materiales por lote, merma, mano de obra y costos indirectos, y su costo estándar;
+  órdenes de producción que, al terminarse, sacan los materiales a su costo promedio (operación 10) e ingresan el
+  producto terminado a su costo real (operación 19), con lote y vencimiento; recálculo del costo y anulación; el
+  costeo mensual contabiliza el consumo y la producción terminada.
+- Presupuestos por cuenta, centro de costo y mes, con versiones en borrador y una aprobada por año; se crean en
+  blanco, desde lo contabilizado de un año o copiando otro, con un ajuste porcentual, y se importan de CSV; la
+  ejecución presupuestal compara con lo contabilizado por periodo y centro de costo (con sus hijos) y marca los
+  excesos y los gastos sin presupuesto.
 - Trabajadores (Perú): ficha de cada trabajador con los datos que pide el T-Registro
   (identificación, domicilio, régimen laboral, tipo de trabajador, ocupación de la tabla 30, contrato, jornada,
   remuneración, régimen pensionario con CUSPP y comisión de la AFP, régimen de salud, EPS y SCTR), validada contra las
@@ -294,6 +315,11 @@ internal/crm/                 prospectos, oportunidades, actividades, cotizacion
 internal/inventario/          almacenes, kardex, movimientos, lotes, tomas de inventario y costeo mensual
 internal/series/              números de serie: su estado se calcula de los documentos que mueven el bien
 internal/cumplimiento/        obligaciones, recurrencias, órdenes con checklist y evidencias, aprobación, inmutabilidad y avisos
+internal/pos/                 punto de venta: cajas, turnos, ventas, arqueo y cobros
+internal/produccion/          recetas y órdenes de producción con su costo
+internal/presupuesto/         presupuestos por cuenta, centro de costo y mes, y su ejecución
+internal/tesoreria/           extractos bancarios, conciliación, flujo de caja proyectado y real
+internal/asistencia/          horarios, marcaciones, cálculo diario, solicitudes, horas extra, portal del trabajador y paso a planilla
 internal/activos/            activos fijos: registro, depreciación en dos libros, bajas y retiros, inmuebles por unidad, reportes y PLE 7.1
 internal/letras/             letras de cambio: canje, cronograma, cobranza, descuento, renovación, protesto, devengo y reportes
 internal/etiquetas/          etiquetas analíticas por dimensión y su asignación a activos, unidades y letras

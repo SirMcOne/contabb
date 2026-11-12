@@ -29,9 +29,73 @@
     b.addEventListener("click", function () { window.print(); });
   });
 
+  // Point of sale: each row's price and amount, the total and the change.
+  // The server computes the voucher; this is only a guide for the cashier.
+  document.querySelectorAll("form[data-pos]").forEach(function (f) {
+    var precios = {};
+    document.querySelectorAll("#po-productos option").forEach(function (o) { precios[o.value.toUpperCase()] = parseFloat(o.dataset.precio); });
+    var num = function (v) { var n = parseFloat(String(v || "").replace(/,/g, "")); return isNaN(n) ? 0 : n; };
+    var fmt = function (n) { return n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var calcular = function () {
+      var total = 0;
+      f.querySelectorAll("[data-pos-fila]").forEach(function (tr) {
+        var cod = tr.querySelector("[name=producto]").value.trim().toUpperCase();
+        var p = precios[cod];
+        var cant = tr.querySelector("[name=cantidad]").value.trim() === "" ? 1 : num(tr.querySelector("[name=cantidad]").value);
+        var imp = cod && p >= 0 ? Math.round(p * cant * 100) / 100 : 0;
+        tr.querySelector("[data-pos-precio]").textContent = cod && p >= 0 ? fmt(p) : "";
+        tr.querySelector("[data-pos-importe]").textContent = imp ? fmt(imp) : "";
+        total += imp;
+      });
+      var otros = 0, efectivo = 0;
+      f.querySelectorAll("[data-pos-medio]").forEach(function (i) {
+        if (i.dataset.posMedio === "efectivo") { efectivo = num(i.value); } else { otros += num(i.value); }
+      });
+      f.querySelector("[data-pos-total]").textContent = total ? fmt(total) : "—";
+      var debe = total - otros;
+      var vuelto = efectivo > 0 && debe > 0 ? efectivo - debe : 0;
+      f.querySelector("[data-pos-vuelto]").textContent = vuelto < 0 ? "faltan " + fmt(-vuelto) : fmt(vuelto);
+    };
+    f.addEventListener("input", calcular);
+    // a barcode reader ends with Enter: go to the next row, do not submit
+    f.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.target.tagName !== "INPUT" || !e.target.closest("[data-pos-fila]")) return;
+      e.preventDefault();
+      var tr = e.target.closest("[data-pos-fila]").nextElementSibling;
+      var sig = tr && tr.querySelector("[name=producto]");
+      if (sig) { sig.focus(); } else { var m = f.querySelector("[data-pos-medio]"); if (m) m.focus(); }
+    });
+    calcular();
+    var primero = f.querySelector("[name=producto]");
+    if (primero) primero.focus();
+  });
+
   document.querySelectorAll("form[data-confirm]").forEach(function (f) {
     f.addEventListener("submit", function (e) {
       if (!confirm(f.dataset.confirm)) e.preventDefault();
+    });
+  });
+
+  // the workers' portal: the mark carries the phone's location when it can
+  document.querySelectorAll("form[data-geo]").forEach(function (f) {
+    var estado = f.querySelector(".geo-estado"), enviando = false;
+    f.addEventListener("submit", function (e) {
+      if (enviando || !navigator.geolocation) return;
+      e.preventDefault();
+      if (estado) estado.textContent = "Obteniendo la ubicación…";
+      var enviar = function () { enviando = true; f.submit(); };
+      navigator.geolocation.getCurrentPosition(function (p) {
+        f.latitud.value = p.coords.latitude;
+        f.longitud.value = p.coords.longitude;
+        f.precision.value = p.coords.accuracy;
+        enviar();
+      }, function () {
+        if (f.dataset.geo === "exigir") {
+          if (estado) estado.textContent = "Permita el acceso a la ubicación del celular para marcar.";
+          return;
+        }
+        enviar();
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
   });
 

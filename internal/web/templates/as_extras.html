@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .S.CSRF}}{{$aprueba := .S.Puede "asistencia_aprobar"}}
+<h1>Horas extra · {{mes $d.Mes}} {{$d.Anio}}</h1>
+<p class="muted">El tiempo trabajado después de la salida del turno. Solo se paga lo que un supervisor aprueba: las dos primeras horas de cada día
+  al 25 % y las siguientes al 35 %. Apruebe los minutos trabajados o menos, o 0 para no reconocerlos.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Trabajador</th><th>Día</th><th>Fin del turno</th><th>Salida</th><th class="num">Trabajado de más</th><th class="num">Aprobado</th><th></th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr>
+    <td><a href="/asistencia/trabajadores/{{.TrabajadorID}}">{{.Trabajador}}</a></td><td>{{diaSemana .Fecha}} {{fecha .Fecha}}</td>
+    <td>{{.Turno}}</td><td>{{.Salida}}</td><td class="num">{{minHoras .Minutos}}</td><td class="num">{{minHoras .Aprobado}}</td>
+    <td>{{if $aprueba}}<form method="post" action="/asistencia/extras" class="inline-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="trabajador" value="{{.TrabajadorID}}">
+      <input type="hidden" name="fecha" value="{{iso .Fecha}}">
+      <input name="minutos" value="{{if .Aprobado}}{{.Aprobado}}{{else}}{{.Minutos}}{{end}}" inputmode="numeric" class="num w-num" aria-label="Minutos aprobados">
+      <input name="nota" maxlength="200" placeholder="Motivo" aria-label="Nota">
+      <button>{{if .Aprobado}}Cambiar{{else}}Aprobar{{end}}</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">No hay horas extra en el mes.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}

@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<div class="titlebar">
+  <h1>Conciliación bancaria al {{fecha $c.Hasta}}</h1>
+  <div class="actions-inline"><a class="button" href="/tesoreria/extractos/{{$c.ID}}">Volver al extracto</a>
+    <button type="button" data-print>Imprimir</button></div>
+</div>
+<p>{{.S.Empresa}} · cuenta <span class="code">{{$c.Cuenta}}</span> · {{if eq $c.Moneda "US"}}dólares{{else}}soles{{end}}</p>
+<div class="table-wrap">
+<table class="grid">
+  <tbody>
+  <tr><th colspan="2">Saldo según el banco</th><td class="num">{{amt0 $c.SaldoFinal}}</td></tr>
+  <tr><td colspan="2">Más: depósitos en tránsito</td><td class="num">{{amt0 $c.TotalDepositos}}</td></tr>
+  {{range $c.DepositosTransito}}<tr class="muted"><td>{{fecha .Fecha}} · {{.Asiento}}</td><td>{{.Glosa}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}
+  <tr><td colspan="2">Menos: cheques y pagos no cobrados</td><td class="num">{{amt0 $c.TotalPagos}}</td></tr>
+  {{range $c.PagosPendientes}}<tr class="muted"><td>{{fecha .Fecha}} · {{.Asiento}}</td><td>{{.Glosa}}{{with .NumDoc}} · {{.}}{{end}}</td><td class="num">{{amt0 (abs .Importe)}}</td></tr>{{end}}
+  <tr><th colspan="2">Saldo del banco ajustado</th><td class="num">{{amt0 $c.SaldoBancoAjustado}}</td></tr>
+  <tr><th colspan="2">Saldo según libros</th><td class="num">{{amt0 $c.SaldoLibros}}</td></tr>
+  <tr><td colspan="2">Más: abonos del banco no contabilizados</td><td class="num">{{amt0 $c.TotalAbonos}}</td></tr>
+  {{range $c.AbonosNoContabilizados}}<tr class="muted"><td>{{fecha .Fecha}}</td><td>{{.Descripcion}} {{.Operacion}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}
+  <tr><td colspan="2">Menos: cargos del banco no contabilizados</td><td class="num">{{amt0 $c.TotalCargos}}</td></tr>
+  {{range $c.CargosNoContabilizados}}<tr class="muted"><td>{{fecha .Fecha}}</td><td>{{.Descripcion}} {{.Operacion}}</td><td class="num">{{amt0 (abs .Importe)}}</td></tr>{{end}}
+  <tr><th colspan="2">Saldo de libros ajustado</th><td class="num">{{amt0 $c.SaldoLibrosAjustado}}</td></tr>
+  <tr><th colspan="2">Diferencia</th><td class="num">{{if $c.Diferencia}}<span class="badge void">{{amt0 $c.Diferencia}}</span>{{else}}{{amt0 $c.Diferencia}}{{end}}</td></tr>
+  </tbody>
+</table>
+</div>
+{{if $c.Diferencia}}<p class="muted">Una diferencia indica movimientos de otro periodo sin extracto, un saldo inicial del banco que no coincide con los
+  libros o un asiento con importe distinto. Revise las líneas sin conciliar del extracto.</p>{{end}}
+{{end}}

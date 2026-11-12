@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Presupuestos</h1>
+  <div class="actions-inline"><a class="button" href="/presupuestos/ejecucion">Ejecución presupuestal</a></div>
+</div>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Año</th><th>Nombre</th><th>Estado</th><th class="num">Líneas</th><th class="num">Gastos menos ingresos</th><th>Creado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr><td>{{.Anio}}</td><td><a href="/presupuestos/{{.ID}}">{{.Nombre}}</a></td>
+    <td>{{if .Borrador}}Borrador{{else}}<span class="badge">Aprobado</span>{{end}}</td><td class="num">{{.Lineas}}</td>
+    <td class="num">{{amt0 .Total}}</td><td>{{fecha .Creado}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Aún no hay presupuestos.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "presupuestos"}}
+<h2>Nuevo presupuesto</h2>
+<form method="post" action="/presupuestos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Año <input name="anio" value="{{$d.Anio}}" inputmode="numeric" class="num" required></label>
+  <label>Nombre <input name="nombre" value="Presupuesto {{$d.Anio}}" required></label>
+  <label>Partir de <select name="origen">
+    <option value="vacio">En blanco</option>
+    <option value="real">Lo contabilizado en un año</option>
+    <option value="copia">Otro presupuesto</option></select></label>
+  <label>Año contabilizado <input name="anio_base" value="{{add $d.Anio -1}}" inputmode="numeric" class="num"></label>
+  <label>Presupuesto a copiar <select name="copia"><option value="">—</option>
+    {{range $d.Lista}}<option value="{{.ID}}">{{.Anio}} · {{.Nombre}}</option>{{end}}</select></label>
+  <label>Ajuste (%) <input name="ajuste" inputmode="decimal" class="num" placeholder="5"></label>
+  <p class="wide muted">Desde lo contabilizado se toman los gastos (6) e ingresos (7) de cada mes, por cuenta y centro de costo. El ajuste
+    sube o baja todos los importes (por ejemplo, 5 para la inflación esperada o -10 para un recorte).</p>
+  <div class="actions wide"><button class="primary">Crear</button></div>
+</form>
+{{end}}
+{{end}}

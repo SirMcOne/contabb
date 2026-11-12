@@ -1,0 +1,22 @@
+{{define "content"}}
+{{$d := .Data}}
+<p><a href="/t">← Mi asistencia</a></p>
+<h1>Mis solicitudes</h1>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Tipo</th><th>Fechas</th><th>Motivo</th><th>Estado</th><th></th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr>
+    <td>{{asTipo .Tipo}}</td>
+    <td>{{fecha .Desde}}{{if ne .Desde .Hasta}} al {{fecha .Hasta}}{{end}}{{if .HoraDesde}} <small>{{.HoraDesde}}{{if .HoraHasta}}–{{.HoraHasta}}{{end}}</small>{{end}}</td>
+    <td>{{.Motivo}}{{if .ArchivoNombre}} · <a href="/t/solicitudes/{{.ID}}/archivo" target="_blank" rel="noopener">sustento</a>{{end}}</td>
+    <td>{{.Estado}}{{if .Nota}}<br><small class="muted">{{.Nota}}</small>{{end}}</td>
+    <td>{{if eq .Estado "pendiente"}}<form method="post" action="/t/solicitudes/{{.ID}}/anular"><input type="hidden" name="csrf" value="{{$d.CSRF}}">
+      <button class="link">Anular</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="5" class="empty">Aún no envía solicitudes.</td></tr>{{end}}</tbody>
+</table></div>
+<h2>Nueva solicitud</h2>
+<form method="post" action="/t/solicitudes" enctype="multipart/form-data" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+  {{template "as_campos_solicitud" $d}}
+  <div class="actions wide"><button class="primary">Enviar</button></div>
+</form>
+{{end}}

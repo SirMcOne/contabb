@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="quiosco">
+  <h1>Marcación de asistencia</h1>
+  <p class="quiosco-hora">{{.Data.Hora.Format "15:04"}} · {{fecha .Data.Hora}}</p>
+  <form method="post" action="/asistencia/quiosco" enctype="multipart/form-data" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+    <label>Documento <input name="documento" inputmode="numeric" maxlength="15" required autofocus></label>
+    <label>PIN <input type="password" name="pin" inputmode="numeric" maxlength="8" required></label>
+    <label>Foto (opcional) <input type="file" name="foto" accept="image/*" capture="user"></label>
+    <button class="primary">Marcar</button>
+  </form>
+  <p class="muted">La marcación es de entrada o de salida según la última del día.</p>
+</div>
+{{end}}

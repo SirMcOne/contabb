@@ -1,0 +1,50 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$csrf := .S.CSRF}}{{$edita := and $p.Borrador (.S.Puede "presupuestos")}}
+<div class="titlebar">
+  <h1>{{$p.Nombre}} · {{$p.Anio}}</h1>
+  <div class="actions-inline">
+    <a class="button" href="/presupuestos/ejecucion?id={{$p.ID}}">Ejecución</a>
+    {{if .S.Puede "presupuestos_aprobar"}}{{if $p.Borrador}}
+    <form method="post" action="/presupuestos/{{$p.ID}}/aprobar" data-confirm="¿Aprobar el presupuesto? Reemplaza al aprobado del año."><input type="hidden" name="csrf" value="{{$csrf}}"><button class="primary">Aprobar</button></form>
+    {{else}}<form method="post" action="/presupuestos/{{$p.ID}}/reabrir"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Reabrir</button></form>{{end}}{{end}}
+  </div>
+</div>
+<p class="muted">{{if $p.Borrador}}Borrador: se puede cambiar. Los gastos e ingresos se ingresan en positivo; el total resta los ingresos (7).
+  En una fila nueva puede escribir solo el importe anual y se reparte en partes iguales.{{else}}Aprobado el {{fechap $p.Aprobado}}: es el que se
+  compara con lo ejecutado. Para cambiarlo, reábralo o cree una revisión que lo copie.{{end}}</p>
+<form method="post" action="/presupuestos/{{$p.ID}}/guardar">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<div class="table-wrap">
+<table class="grid presupuesto">
+  <thead><tr><th>Cuenta</th><th>Centro de costo</th>{{if $edita}}<th class="num">Anual</th>{{end}}
+    {{range $i, $m := meses}}{{if $i}}<th class="num">{{slice $m 0 3}}</th>{{end}}{{end}}<th class="num">Total</th></tr></thead>
+  <tbody>
+  {{range $d.Lineas}}<tr>
+    {{if $edita}}<td><input name="cuenta" value="{{.Cuenta}}" inputmode="numeric" size="8" aria-label="Cuenta" title="{{.Descripcion}}"></td>
+    <td><select name="centro" aria-label="Centro de costo"><option value="">—</option>{{$c := .Centro}}{{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $c}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></td>
+    <td><input name="anual" inputmode="decimal" class="num" size="9" aria-label="Importe anual"></td>
+    {{range $m, $v := .Meses}}<td><input name="m{{add $m 1}}" value="{{if $v}}{{$v.String}}{{end}}" inputmode="decimal" class="num" size="8" aria-label="Mes {{add $m 1}}"></td>{{end}}
+    {{else}}<td class="code" title="{{.Descripcion}}">{{.Cuenta}}</td><td>{{.Centro}}</td>
+    {{range .Meses}}<td class="num">{{amt .}}</td>{{end}}{{end}}
+    <td class="num">{{if .Cuenta}}{{amt0 .Total}}{{end}}</td></tr>
+  {{end}}
+  </tbody>
+  <tfoot><tr><th colspan="{{if $edita}}3{{else}}2{{end}}">Gastos menos ingresos</th>{{range $d.Total}}<th class="num">{{amt0 .}}</th>{{end}}<th class="num">{{amt0 $p.Total}}</th></tr></tfoot>
+</table>
+</div>
+{{if $edita}}<div class="actions"><button class="primary">Guardar</button></div>{{end}}
+</form>
+{{if $edita}}
+<details><summary>Importar líneas</summary>
+<form method="post" action="/presupuestos/{{$p.ID}}/importar" enctype="multipart/form-data" class="stack">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <p class="muted">Una línea por cuenta y centro de costo: <span class="code">cuenta;centro;enero;…;diciembre</span>, o
+    <span class="code">cuenta;centro;anual</span> para repartirlo en partes iguales. Las que ya estaban se reemplazan.</p>
+  <textarea name="lineas" rows="6" class="code" placeholder="636101;10;1200&#10;701111;;120000"></textarea>
+  <label>O el archivo (CSV) <input type="file" name="archivo" accept=".csv,.txt,text/plain"></label>
+  <div class="actions"><button>Importar</button></div>
+</form>
+</details>
+<form method="post" action="/presupuestos/{{$p.ID}}/eliminar" data-confirm="¿Eliminar el presupuesto?"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Eliminar presupuesto</button></form>
+{{end}}
+{{end}}

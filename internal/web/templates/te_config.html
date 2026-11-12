@@ -1,0 +1,12 @@
+{{define "content"}}
+{{$c := .Data.Cfg}}
+<h1>Configuración de tesorería</h1>
+<form method="post" action="/tesoreria/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Subdiario de los asientos del extracto <select name="subdiario"><option value="">—</option>
+    {{range .Data.Subdiarios}}<option value="{{.Clave}}" {{if eq .Clave $c.Subdiario}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <p class="wide muted">Los cargos y abonos del banco que aún no están en los libros (comisiones, ITF, intereses, transferencias recibidas) se
+    registran desde el extracto con un asiento en este subdiario, ya conciliado.</p>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{end}}

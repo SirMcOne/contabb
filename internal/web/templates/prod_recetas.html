@@ -1,0 +1,18 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Recetas</h1>
+  <div class="actions-inline">{{if .S.Puede "produccion"}}<a class="button primary" href="/produccion/recetas/nueva">Nueva receta</a>{{end}}
+    <a class="button" href="/produccion">Órdenes</a></div>
+</div>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Producto</th><th>Receta</th><th class="num">Rinde</th><th class="num">Mano de obra</th><th class="num">Indirectos</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range .Data.Lista}}<tr {{if not .Activo}}class="void"{{end}}><td><a href="/produccion/recetas/{{.ID}}">{{.Producto}}</a> · {{.Descripcion}}</td><td>{{.Nombre}}</td>
+    <td class="num">{{.Cantidad}} {{.Unidad}}</td><td class="num">{{amt0 .ManoObra}}</td><td class="num">{{amt0 .Indirectos}}</td>
+    <td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Aún no hay recetas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

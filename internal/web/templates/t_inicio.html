@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.T}}
+<div class="quiosco">
+  <p class="muted">{{$d.Empresa}}</p>
+  <h1>{{$t.Nombre}}</h1>
+  <p class="quiosco-hora">{{$d.Ahora.Format "15:04"}} · {{fecha $d.Ahora}}</p>
+  {{if $d.C.MarcacionPortal}}
+  <form method="post" action="/t/marcar" enctype="multipart/form-data" class="stack" {{if $d.C.ExigirUbicacion}}data-geo="exigir"{{else}}data-geo{{end}}>
+    <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+    <input type="hidden" name="latitud"><input type="hidden" name="longitud"><input type="hidden" name="precision">
+    {{if $d.C.ExigirFoto}}<label>Foto <input type="file" name="foto" accept="image/*" capture="user" required></label>{{end}}
+    <button class="primary boton-marcar">Marcar {{$d.Siguiente}}</button>
+    <small class="muted geo-estado" aria-live="polite"></small>
+  </form>
+  {{else}}<p class="muted">Su empresa registra la asistencia en el quiosco del local.</p>{{end}}
+
+  <h2>Hoy</h2>
+  {{with $d.Marcas}}<ul>{{range .}}{{if .Vigente}}<li>{{.Tipo}} a las {{.Hora}}</li>{{end}}{{end}}</ul>{{else}}<p class="muted">Aún no marca hoy.</p>{{end}}
+</div>
+
+<h2>Este mes</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th class="num">Tardanza</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Dias}}{{if ne .Estado "fuera"}}<tr {{if eq .Estado "falta"}}class="vencido"{{end}}>
+    <td>{{diaSemana .Fecha}} {{fecha .Fecha}}</td><td>{{.EntradaHora}}</td><td>{{.SalidaHora}}</td>
+    <td class="num">{{if .TardanzaMin}}{{.TardanzaMin}} min{{end}}</td><td>{{asEstado .Estado}}</td></tr>{{end}}{{end}}</tbody>
+</table></div>
+
+<p><a class="button" href="/t/solicitudes">Mis solicitudes (vacaciones, permisos, descansos)</a></p>
+<details><summary>Cambiar mi PIN</summary>
+  <form method="post" action="/t/pin" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+    <label>PIN actual <input type="password" name="actual" inputmode="numeric" maxlength="8" required></label>
+    <label>PIN nuevo (4 a 8 dígitos) <input type="password" name="nuevo" inputmode="numeric" maxlength="8" required></label>
+    <label>Repítalo <input type="password" name="repetir" inputmode="numeric" maxlength="8" required></label>
+    <button>Cambiar</button>
+  </form>
+</details>
+<form method="post" action="/t/salir"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="link">Salir</button></form>
+{{end}}

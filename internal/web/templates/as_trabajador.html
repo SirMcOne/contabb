@@ -1,0 +1,71 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.T}}{{$csrf := .S.CSRF}}
+<div class="titlebar no-print">
+  <h1>{{$t.Nombre}} <small class="code muted">{{$t.Doc}}</small></h1>
+  <div class="actions-inline"><button data-print>Imprimir el registro</button></div>
+</div>
+
+<article class="impresion">
+<header class="imp-cab">
+  <div><h1>REGISTRO DE CONTROL DE ASISTENCIA</h1>
+    <p>{{$d.C.RazonSocial}} · RUC {{$d.C.RUC}}<br>{{mes $d.Mes}} {{$d.Anio}}</p></div>
+  <div class="imp-doc"><p>{{$t.Nombre}}</p><p>Documento {{$t.Doc}}</p><p>{{or $t.Horario "Sin horario"}}</p></div>
+</header>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Día</th><th>Horario</th><th>Entrada</th><th>Salida</th><th class="num">Trabajado</th><th class="num">Tardanza</th>
+    <th class="num">Extra</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Dias}}<tr {{if eq .Estado "falta"}}class="vencido"{{end}}>
+    <td>{{diaSemana .Fecha}} {{fecha .Fecha}}</td>
+    <td>{{with .Turno}}{{.Entrada}}–{{.Salida}}{{end}}{{if .Feriado}} <small class="muted">{{.Feriado}}</small>{{end}}</td>
+    <td>{{.EntradaHora}}</td><td>{{.SalidaHora}}</td><td class="num">{{minHoras .TrabajadoMin}}</td>
+    <td class="num">{{if .TardanzaMin}}{{.TardanzaMin}} min{{end}}</td>
+    <td class="num">{{if .ExtraAprobadaMin}}{{minHoras .ExtraAprobadaMin}}{{else if .ExtraMin}}<small class="muted">{{minHoras .ExtraMin}} por aprobar</small>{{end}}</td>
+    <td>{{asEstado .Estado}}{{if .Permiso}} · permiso{{end}}{{if .Justificacion}} <small class="muted">{{.Justificacion}}</small>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+<p class="muted">Registro de control de asistencia según el D.S. 004-2006-TR. Las marcaciones anuladas se conservan abajo con su motivo.</p>
+</article>
+
+<h2>Marcaciones</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Origen</th><th>Ubicación</th><th>Detalle</th><th></th></tr></thead>
+  <tbody>{{range $d.Marcas}}<tr {{if not .Vigente}}class="void"{{end}}>
+    <td>{{.Momento.Format "02/01/2006"}} {{.Hora}}</td><td>{{.Tipo}}</td><td>{{asOrigen .Origen}}</td>
+    <td>{{with .Distancia}}a {{.}} m del local{{end}}{{if .TieneFoto}} · <a href="/asistencia/marcas/{{.ID}}/foto" target="_blank" rel="noopener">foto</a>{{end}}</td>
+    <td>{{if .Motivo}}{{.Motivo}}{{if .RegistradoPor}} <small class="muted">· {{.RegistradoPor}}</small>{{end}}{{end}}
+      {{if not .Vigente}}<br><small>Anulada por {{.AnuladaPor}}: {{.MotivoAnulada}}</small>{{end}}</td>
+    <td>{{if .Vigente}}<form method="post" action="/asistencia/trabajadores/{{$t.ID}}/anular" class="inline-form no-print">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="marca" value="{{.ID}}">
+      <input name="motivo" maxlength="200" placeholder="Motivo" aria-label="Motivo de la anulación" required><button class="link">Anular</button></form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="6" class="empty">Sin marcaciones en el mes.</td></tr>{{end}}</tbody>
+</table></div>
+
+<div class="form-grid no-print">
+<form method="post" action="/asistencia/trabajadores/{{$t.ID}}/marca" class="form-grid wide regbox">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <h2 class="wide">Registrar una marcación a mano</h2>
+  <label>Fecha <input type="date" name="fecha" value="{{iso $d.Hoy}}" required></label>
+  <label>Hora <input type="time" name="hora" required></label>
+  <label>Tipo <select name="tipo"><option value="entrada">Entrada</option><option value="salida">Salida</option></select></label>
+  <label class="wide">Motivo <input name="motivo" maxlength="200" required placeholder="Olvidó marcar, falla del reloj…"></label>
+  <div class="actions wide"><button>Registrar</button></div>
+</form>
+<form method="post" action="/asistencia/trabajadores/{{$t.ID}}/horario" class="inline-form">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Horario <select name="horario"><option value="0">Sin horario</option>{{range $d.Horarios}}<option value="{{.ID}}" {{if eq .ID $t.HorarioID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+  <button>Asignar</button>
+</form>
+<form method="post" action="/asistencia/trabajadores/{{$t.ID}}/pin" class="inline-form">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>PIN de marcación {{if $t.TienePIN}}<small class="muted">(ya tiene; escriba uno nuevo para cambiarlo)</small>{{end}}
+    <input name="pin" inputmode="numeric" maxlength="8" autocomplete="off" required></label>
+  <button>Fijar PIN</button>
+</form>
+</div>
+
+{{with $d.Solicitudes}}<h2>Solicitudes</h2>
+<ul>{{range .}}<li>{{asTipo .Tipo}} del {{fecha .Desde}}{{if ne .Desde .Hasta}} al {{fecha .Hasta}}{{end}} · {{.Estado}} · {{.Motivo}}</li>{{end}}</ul>{{end}}
+<p class="no-print"><a href="/asistencia">← Asistencia del día</a></p>
+{{end}}

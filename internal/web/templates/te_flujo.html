@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$f := .Data.F}}
+<div class="titlebar">
+  <h1>Flujo de caja proyectado</h1>
+  <div class="actions-inline"><a class="button" href="/tesoreria/partidas">Partidas del flujo</a></div>
+</div>
+<form class="filters" method="get">
+  <select name="moneda" aria-label="Moneda"><option value="MN" {{if eq $f.Moneda "MN"}}selected{{end}}>Soles</option>
+    <option value="US" {{if eq $f.Moneda "US"}}selected{{end}}>Dólares</option></select>
+  <select name="periodo" aria-label="Periodo"><option value="semana" {{if eq $f.Periodo "semana"}}selected{{end}}>13 semanas</option>
+    <option value="mes" {{if eq $f.Periodo "mes"}}selected{{end}}>6 meses</option></select>
+  <button>Ver</button>
+</form>
+<div class="cards">
+  <div class="card">Caja y bancos hoy<span class="num small">{{amt0 $f.Saldo}}</span></div>
+  <div class="card">Por cobrar vencido<span class="num small">{{amt0 $f.VencidoCobrar}}</span></div>
+  <div class="card">Por pagar vencido<span class="num small">{{amt0 $f.VencidoPagar}}</span></div>
+  <div class="card">Primer saldo negativo<span class="num small">{{if $f.PrimerNegativo}}<span class="badge void">{{$f.PrimerNegativo}}</span>{{else}}ninguno{{end}}</span></div>
+</div>
+<div class="table-wrap">
+<table class="grid flujo">
+  <thead><tr><th>{{if eq $f.Periodo "mes"}}Mes{{else}}Semana del{{end}}</th>{{range $f.Columnas}}<th class="num">{{.Etiqueta}}</th>{{end}}</tr></thead>
+  <tbody>
+  <tr><td>Saldo inicial</td>{{range $f.Columnas}}<td class="num">{{amt0 .Inicial}}</td>{{end}}</tr>
+  <tr><td>Cobros a clientes</td>{{range $f.Columnas}}<td class="num">{{amt .Cobros}}</td>{{end}}</tr>
+  <tr><td>Otros ingresos</td>{{range $f.Columnas}}<td class="num">{{amt .Ingresos}}</td>{{end}}</tr>
+  <tr><td>Pagos a proveedores</td>{{range $f.Columnas}}<td class="num">{{amt .Pagos}}</td>{{end}}</tr>
+  <tr><td>Otros egresos</td>{{range $f.Columnas}}<td class="num">{{amt .Egresos}}</td>{{end}}</tr>
+  <tr><td>Flujo del periodo</td>{{range $f.Columnas}}<td class="num">{{amt0 .Neto}}</td>{{end}}</tr>
+  <tr><th>Saldo final</th>{{range $f.Columnas}}<th class="num">{{if neg .Final}}<span class="badge void">{{amt0 .Final}}</span>{{else}}{{amt0 .Final}}{{end}}</th>{{end}}</tr>
+  </tbody>
+</table>
+</div>
+<p class="muted">Los cobros y pagos salen de las cuentas por cobrar y por pagar según su vencimiento; lo vencido se cuenta en el primer periodo.
+  Los demás ingresos y egresos (planilla, alquileres, impuestos, préstamos) se registran en las <a href="/tesoreria/partidas">partidas del flujo</a>.</p>
+<details><summary>Detalle de la proyección</summary>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Concepto</th><th>Tercero</th><th class="num">Importe</th></tr></thead>
+  <tbody>
+  {{range $f.Cobros}}<tr><td>{{fecha .Fecha}}{{if .Vencido}} <span class="badge void">vencido</span>{{end}}</td><td>Cobro {{.Concepto}}</td><td>{{.Tercero}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}
+  {{range $f.Pagos}}<tr><td>{{fecha .Fecha}}{{if .Vencido}} <span class="badge void">vencido</span>{{end}}</td><td>Pago {{.Concepto}}</td><td>{{.Tercero}}</td><td class="num">-{{amt0 .Importe}}</td></tr>{{end}}
+  {{range $f.Otros}}<tr><td>{{fecha .Fecha}}</td><td>{{.Concepto}}</td><td></td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+</details>
+<h2>Flujo real de los últimos meses</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Mes</th><th class="num">Ingresos</th><th class="num">Egresos</th><th class="num">Neto</th></tr></thead>
+  <tbody>
+  {{range .Data.Real}}<tr><td>{{.Mes.Format "01/2006"}}</td><td class="num">{{amt0 .Ingresos}}</td><td class="num">{{amt0 .Egresos}}</td><td class="num">{{amt0 .Neto}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<p class="muted">El flujo real suma los movimientos de las cuentas de caja y bancos de la moneda, sin las transferencias entre ellas.</p>
+{{end}}

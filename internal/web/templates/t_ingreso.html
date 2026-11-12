@@ -1,0 +1,14 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="quiosco">
+  <h1>Portal del trabajador</h1>
+  {{if $d.Subdominio}}<p class="muted">{{$d.NombreLicencia}}</p>{{end}}
+  <form method="post" action="/t/ingreso" class="stack" autocomplete="off">
+    {{if not $d.Subdominio}}<label>Código de la empresa <input name="licencia" value="{{$d.Licencia}}" required autocapitalize="off"></label>{{end}}
+    <label>Documento <input name="documento" inputmode="numeric" maxlength="15" required></label>
+    <label>PIN <input type="password" name="pin" inputmode="numeric" maxlength="8" required></label>
+    <button class="primary">Ingresar</button>
+  </form>
+  <p class="muted">El PIN se lo entrega su empleador. Después de cinco intentos errados, el acceso se bloquea 15 minutos.</p>
+</div>
+{{end}}

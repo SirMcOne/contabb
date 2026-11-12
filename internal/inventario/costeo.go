@@ -20,7 +20,8 @@ type LineaCosteo struct {
 }
 
 // Costeo is the month's cost entry: cost of sales, returns from customers,
-// count differences and other exits, at the cost the kardex gave them.
+// count differences, production and other exits, at the cost the kardex
+// gave them.
 type Costeo struct {
 	Anio, Mes     int
 	Lineas        []LineaCosteo
@@ -98,6 +99,16 @@ func (s *Service) Costear(ctx context.Context, empresa, anio, mes int) (*Costeo,
 				falta("la cuenta de sobrantes de inventario en la configuración")
 			}
 			k = clave{"Sobrantes de inventario", c.existencias, cfg.CtaSobrantes}
+		case m.Operacion == "10" && m.Tipo == "S":
+			if cfg.CtaConsumo == "" {
+				falta("la cuenta del consumo en producción en la configuración")
+			}
+			k = clave{"Consumo en producción", cfg.CtaConsumo, c.existencias}
+		case m.Operacion == "19" && m.Tipo == "E":
+			if cfg.CtaProduccion == "" {
+				falta("la cuenta de la producción terminada en la configuración")
+			}
+			k = clave{"Producción terminada", c.existencias, cfg.CtaProduccion}
 		case m.Tipo == "S" && m.Operacion != "25":
 			if cfg.CtaOtrasSalidas == "" {
 				falta("la cuenta de otras salidas en la configuración")

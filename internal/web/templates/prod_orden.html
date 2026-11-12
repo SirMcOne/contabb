@@ -1,0 +1,65 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$csrf := .S.CSRF}}{{$puede := .S.Puede "produccion"}}
+<div class="titlebar">
+  <h1>{{$o.Codigo}} · {{$o.Producto}} {{$o.Descripcion}}</h1>
+  <div class="actions-inline">
+    <a class="button" href="/produccion/recetas/{{$o.RecetaID}}">Receta {{$o.Receta}}</a>
+    <button type="button" data-print>Imprimir</button>
+  </div>
+</div>
+<div class="cards">
+  <div class="card">Estado<span class="num small">{{if eq $o.Estado "planificada"}}Planificada{{else if eq $o.Estado "terminada"}}Terminada{{else}}Anulada{{end}}</span></div>
+  <div class="card">Planificado<span class="num small">{{$o.Cantidad}}</span></div>
+  {{if eq $o.Estado "terminada"}}<div class="card">Producido<span class="num small">{{$o.Producida}}</span></div>
+  <div class="card">Costo unitario<span class="num small">{{printf "%.4f" $o.CostoUnitario}}</span></div>{{end}}
+</div>
+<p class="muted">Fecha {{fecha $o.Fecha}} · materiales del almacén {{$o.AlmacenInsumos}} · producto al almacén {{$o.AlmacenProducto}}{{with $o.Terminada}} ·
+  terminada el {{fecha .}}{{end}}{{with $o.Lote}} · lote {{.}}{{end}}{{with $o.Observaciones}} · {{.}}{{end}}</p>
+{{if and (eq $o.Estado "planificada") $puede}}
+<form method="post" action="/produccion/ordenes/{{$o.ID}}/terminar">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Material</th><th>Unidad</th><th class="num">Según receta</th><th class="num">Usado</th></tr></thead>
+    <tbody>
+    {{range $o.Consumos}}<tr><td>{{.Producto}} · {{.Descripcion}}</td><td>{{.Unidad}}</td><td class="num">{{.Estandar}}</td>
+      <td><input name="real" inputmode="decimal" class="num" size="10" placeholder="{{.Estandar}}" aria-label="Cantidad usada de {{.Producto}}"></td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <div class="form-grid">
+    <label>Cantidad producida <input name="producida" value="{{$o.Cantidad}}" inputmode="decimal" class="num" required></label>
+    <label>Fecha de término <input type="date" name="fecha" value="{{$d.Hoy.Format "2006-01-02"}}" required></label>
+    <label>Lote <input name="lote"></label>
+    <label>Vencimiento <input type="date" name="vencimiento"></label>
+    <p class="wide muted">Si un material se usó en otra cantidad, escríbala; vacío es lo que dice la receta. Al terminar, los materiales salen del
+      almacén a su costo promedio y el producto ingresa a ese costo más la mano de obra y los costos indirectos de la receta.</p>
+    <div class="actions wide"><button class="primary">Terminar orden</button></div>
+  </div>
+</form>
+{{else}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Material</th><th>Unidad</th><th class="num">Según receta</th><th class="num">Usado</th></tr></thead>
+  <tbody>{{range $o.Consumos}}<tr><td>{{.Producto}} · {{.Descripcion}}</td><td>{{.Unidad}}</td><td class="num">{{.Estandar}}</td><td class="num">{{.Real}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{if eq $o.Estado "terminada"}}
+<div class="table-wrap">
+<table class="grid">
+  <tbody>
+  <tr><td>Materiales</td><td class="num">{{amt0 $o.CostoMateriales}}</td></tr>
+  <tr><td>Mano de obra y costos indirectos</td><td class="num">{{amt0 $o.CostoConversion}}</td></tr>
+  <tr><th>Costo de la producción</th><th class="num">{{amt0 $o.Costo}}</th></tr>
+  </tbody>
+</table>
+</div>
+{{if $puede}}<form method="post" action="/produccion/ordenes/{{$o.ID}}/recalcular" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <button>Recalcular costo</button> <span class="muted">si cambió el costo de los materiales después de terminarla</span></form>{{end}}
+{{end}}
+{{end}}
+{{if and $puede (ne $o.Estado "anulada")}}
+<form method="post" action="/produccion/ordenes/{{$o.ID}}/anular" data-confirm="¿Anular la orden?{{if eq $o.Estado "terminada"}} Se anulan la salida de materiales y el ingreso del producto.{{end}}">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Anular orden</button></form>
+{{end}}
+{{end}}

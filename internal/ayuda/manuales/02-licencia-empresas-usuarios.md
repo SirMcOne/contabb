@@ -56,7 +56,16 @@ Para cada usuario se indica:
 | Cumplimientos | Ejecutar las órdenes de cumplimiento (checklist, evidencias) y abrirlas a mano |
 | Aprobar cumplimientos | Aprobar u observar las órdenes, cerrarlas como «no aplica» y corregirlas |
 | Configurar cumplimientos | Matriz de obligaciones, sus documentos y la configuración de avisos |
+| Asistencia | Horarios, marcaciones, correcciones, solicitudes, importación del reloj y configuración |
+| Aprobar asistencia | Aprobar o rechazar solicitudes de vacaciones, licencias y permisos, y las horas extra |
+| Quiosco de marcación | Solo marcar en el quiosco: para el usuario del equipo del local |
 | Aprobar compras | Aprobar requerimientos, órdenes de compra que superan el monto configurado y programaciones de pago |
+| Tesorería | Importar extractos bancarios, conciliarlos, registrar sus cargos y abonos, y el flujo de caja |
+| Punto de venta | Abrir turnos, vender, registrar ingresos y retiros de efectivo y cerrar con el arqueo |
+| Configurar el punto de venta | Cajas y cuentas de los medios de pago |
+| Producción | Recetas y órdenes de producción: consumo de materiales e ingreso del producto terminado |
+| Presupuestos | Crear presupuestos, cambiar los borradores y ver la ejecución presupuestal |
+| Aprobar presupuestos | Aprobar y reabrir presupuestos |
 | Activos fijos | Registrar, calcular la depreciación y dar de baja |
 | Letras de cambio | Canjear, cobrar, pagar, descontar, renovar y devengar |
 | Alquileres | Contratos, cronogramas, garantías y adelantos |

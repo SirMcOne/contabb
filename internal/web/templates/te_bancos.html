@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Bancos y conciliación</h1>
+  <div class="actions-inline"><a class="button primary" href="/tesoreria/extractos/nuevo">Importar extracto</a></div>
+</div>
+<h2>Saldos en libros</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cuenta</th><th>Descripción</th><th>Moneda</th><th class="num">Saldo</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Cuentas}}{{if or .Saldo (eq (slice .Codigo 0 3) "104")}}<tr><td class="code">{{.Codigo}}</td><td>{{.Descripcion}}</td>
+    <td>{{if eq .Moneda "US"}}Dólares{{else}}Soles{{end}}</td><td class="num">{{amt0 .Saldo}}</td>
+    <td><a href="/tesoreria?cuenta={{.Codigo}}">Extractos</a></td></tr>{{end}}
+  {{else}}<tr><td colspan="5" class="empty">No hay cuentas de caja y bancos imputables.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<h2>Extractos{{with $d.Cuenta}} de la cuenta {{.}} · <a href="/tesoreria">ver todos</a>{{end}}</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cuenta</th><th>Del</th><th>Al</th><th class="num">Saldo inicial</th><th class="num">Saldo final</th>
+    <th class="num">Movimientos</th><th class="num">Por conciliar</th><th>Archivo</th></tr></thead>
+  <tbody>
+  {{range $d.Extractos}}<tr><td class="code"><a href="/tesoreria/extractos/{{.ID}}">{{.Cuenta}}</a></td><td>{{fecha .Desde}}</td><td>{{fecha .Hasta}}</td>
+    <td class="num">{{amt0 .SaldoInicial}}</td><td class="num">{{amt0 .SaldoFinal}}</td><td class="num">{{.Movimientos}}</td>
+    <td class="num">{{if .Pendientes}}<span class="badge void">{{.Pendientes}}</span>{{else}}<span class="badge">conciliado</span>{{end}}</td>
+    <td>{{.Nombre}}</td></tr>
+  {{else}}<tr><td colspan="8" class="empty">Aún no se ha importado ningún extracto.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

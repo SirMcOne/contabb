@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .S.CSRF}}{{$aprueba := .S.Puede "asistencia_aprobar"}}
+<h1>Solicitudes</h1>
+<p class="muted">Vacaciones, descansos médicos, licencias, permisos por horas y marcaciones olvidadas. Las envían los trabajadores desde su portal
+  o se registran aquí; al aprobarse justifican los días en la asistencia y pasan al cuadro de horas. Aprobar una marcación olvidada la registra a mano.</p>
+<form class="filters" method="get">
+  <select name="estado" aria-label="Estado">
+    {{range $e := list "pendiente:Pendientes" "aprobada:Aprobadas" "rechazada:Rechazadas" "anulada:Anuladas" ":Todas"}}{{$p := split $e}}<option value="{{index $p 0}}" {{if eq (index $p 0) $d.Estado}}selected{{end}}>{{index $p 1}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Trabajador</th><th>Tipo</th><th>Fechas</th><th>Motivo</th><th>Sustento</th><th>Estado</th><th></th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr>
+    <td><a href="/asistencia/trabajadores/{{.TrabajadorID}}">{{.Trabajador}}</a></td>
+    <td>{{asTipo .Tipo}}</td>
+    <td>{{fecha .Desde}}{{if ne .Desde .Hasta}} al {{fecha .Hasta}} <small class="muted">({{.Dias}} días)</small>{{end}}
+      {{if .HoraDesde}}<br><small>{{if eq .Tipo "omision"}}{{.MarcaTipo}} a las {{.HoraDesde}}{{else}}{{.HoraDesde}}–{{.HoraHasta}}{{end}}</small>{{end}}</td>
+    <td>{{.Motivo}}{{if .PorPortal}} <small class="muted">· desde el portal</small>{{end}}</td>
+    <td>{{if .ArchivoNombre}}<a href="/asistencia/solicitudes/{{.ID}}/archivo" target="_blank" rel="noopener">{{.ArchivoNombre}}</a>{{end}}</td>
+    <td>{{.Estado}}{{if .RevisadoPor}}<br><small class="muted">{{.RevisadoPor}}{{if .Nota}}: {{.Nota}}{{end}}</small>{{end}}</td>
+    <td>{{if and $aprueba (eq .Estado "pendiente")}}<form method="post" action="/asistencia/solicitudes/{{.ID}}/revisar" class="inline-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <input name="nota" maxlength="200" placeholder="Nota o motivo del rechazo" aria-label="Nota">
+      <button name="decision" value="aprobar" class="primary">Aprobar</button><button name="decision" value="rechazar" class="danger">Rechazar</button>
+    </form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">No hay solicitudes.</td></tr>{{end}}</tbody>
+</table>
+</div>
+
+<h2>Registrar una solicitud</h2>
+<form method="post" action="/asistencia/solicitudes" enctype="multipart/form-data" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label class="wide">Trabajador <select name="trabajador" required><option value="">—</option>{{range $d.Trabajadores}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label>
+  {{template "as_campos_solicitud" $d}}
+  <div class="actions wide"><button class="primary">Registrar</button></div>
+</form>
+{{end}}

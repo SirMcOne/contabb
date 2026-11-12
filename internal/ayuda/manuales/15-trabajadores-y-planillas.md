@@ -59,6 +59,8 @@ En **Trabajadores → Cuadro de horas**, por mes y por trabajador, se registran:
 
 Lo que no se registra se entiende como mes completo trabajado.
 
+Si la empresa lleva el **control de asistencia**, **Asistencia → Resumen del mes → Pasar al cuadro de horas** lo llena con las faltas, vacaciones, descansos, licencias, tardanzas, horas extra aprobadas y feriados trabajados (ver el manual **Control de asistencia**).
+
 Para cargarlo desde un reloj de marcación o una hoja de cálculo, **Descargar en CSV** baja el cuadro del mes con un trabajador por fila; llénelo y súbalo con **Importar**. Cada fila reemplaza lo registrado del trabajador (por número de documento) y los que no están en el archivo no cambian. Si una fila tiene errores, no se importa nada.
 
 ## Planilla mensual

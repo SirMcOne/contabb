@@ -1,0 +1,13 @@
+{{/* the fields of a request, shared by the users' page and the workers' portal; takes Data with Tipos and Hoy */}}
+{{define "as_campos_solicitud"}}
+  <label>Tipo <select name="tipo" required>{{range .Tipos}}<option value="{{.Codigo}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Desde <input type="date" name="desde" value="{{iso .Hoy}}" required></label>
+  <label>Hasta <input type="date" name="hasta" value="{{iso .Hoy}}"></label>
+  <label>Hora (permiso u olvido) <input type="time" name="hora_desde"></label>
+  <label>Hasta la hora (permiso) <input type="time" name="hora_hasta"></label>
+  <label>Marcación olvidada <select name="marca_tipo"><option value="">—</option><option value="entrada">Entrada</option><option value="salida">Salida</option></select></label>
+  <label class="wide">Motivo <input name="motivo" maxlength="300" required></label>
+  <label class="wide">Sustento (certificado médico, constancia…) <input type="file" name="archivo" accept="image/*,application/pdf"></label>
+  <p class="wide muted">Un permiso por horas indica desde y hasta qué hora. Para una marcación olvidada indique la fecha, la hora en que debió marcar
+    y si fue la entrada o la salida.</p>
+{{end}}

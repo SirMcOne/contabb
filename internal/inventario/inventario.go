@@ -41,6 +41,8 @@ type Config struct {
 	CtaFaltantes    string
 	CtaSobrantes    string
 	CtaOtrasSalidas string
+	// production: the materials consumed and the goods finished
+	CtaConsumo, CtaProduccion string
 }
 
 // Activo tells whether the company keeps inventories (set in the purchasing setup).
@@ -53,9 +55,10 @@ func (s *Service) Activo(ctx context.Context, empresa int) bool {
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	c := Config{Metodo: Promedio}
 	var desde *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT metodo, desde, almacen, subdiario, cta_faltantes, cta_sobrantes, cta_otras_salidas
+	err := s.pool.QueryRow(ctx, `SELECT metodo, desde, almacen, subdiario, cta_faltantes, cta_sobrantes, cta_otras_salidas,
+			cta_consumo, cta_produccion
 		FROM inventario_config WHERE empresa_id=$1`, empresa).Scan(&c.Metodo, &desde, &c.Almacen, &c.Subdiario, &c.CtaFaltantes,
-		&c.CtaSobrantes, &c.CtaOtrasSalidas)
+		&c.CtaSobrantes, &c.CtaOtrasSalidas, &c.CtaConsumo, &c.CtaProduccion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -82,7 +85,7 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 			errs = append(errs, fmt.Sprintf("el subdiario %s no existe", c.Subdiario))
 		}
 	}
-	for _, x := range []*string{&c.CtaFaltantes, &c.CtaSobrantes, &c.CtaOtrasSalidas} {
+	for _, x := range []*string{&c.CtaFaltantes, &c.CtaSobrantes, &c.CtaOtrasSalidas, &c.CtaConsumo, &c.CtaProduccion} {
 		*x = strings.TrimSpace(*x)
 		if *x != "" {
 			if m := s.cuentaImputable(ctx, empresa, *x); m != "" {
@@ -98,11 +101,11 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 		desde = c.Desde
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO inventario_config (empresa_id, metodo, desde, almacen, subdiario, cta_faltantes, cta_sobrantes,
-			cta_otras_salidas) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			cta_otras_salidas, cta_consumo, cta_produccion) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (empresa_id) DO UPDATE SET metodo=EXCLUDED.metodo, desde=EXCLUDED.desde, almacen=EXCLUDED.almacen,
 			subdiario=EXCLUDED.subdiario, cta_faltantes=EXCLUDED.cta_faltantes, cta_sobrantes=EXCLUDED.cta_sobrantes,
-			cta_otras_salidas=EXCLUDED.cta_otras_salidas`,
-		empresa, c.Metodo, desde, c.Almacen, c.Subdiario, c.CtaFaltantes, c.CtaSobrantes, c.CtaOtrasSalidas)
+			cta_otras_salidas=EXCLUDED.cta_otras_salidas, cta_consumo=EXCLUDED.cta_consumo, cta_produccion=EXCLUDED.cta_produccion`,
+		empresa, c.Metodo, desde, c.Almacen, c.Subdiario, c.CtaFaltantes, c.CtaSobrantes, c.CtaOtrasSalidas, c.CtaConsumo, c.CtaProduccion)
 	return err
 }
 

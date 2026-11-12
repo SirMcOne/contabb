@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Ejecución presupuestal</h1>
+  <div class="actions-inline"><button type="button" data-print>Imprimir</button></div>
+</div>
+{{with $d.E}}{{$e := .}}
+<form class="filters" method="get">
+  <select name="id" aria-label="Presupuesto">{{range $d.Lista}}<option value="{{.ID}}" {{if eq .ID $e.ID}}selected{{end}}>{{.Anio}} · {{.Nombre}}{{if not .Borrador}} (aprobado){{end}}</option>{{end}}</select>
+  <select name="desde" aria-label="Desde">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $e.Desde}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select>
+  <select name="hasta" aria-label="Hasta">{{range $i, $m := meses}}{{if $i}}<option value="{{$i}}" {{if eq $i $e.Hasta}}selected{{end}}>{{$m}}</option>{{end}}{{end}}</select>
+  <select name="centro" aria-label="Centro de costo"><option value="">Todos los centros</option>{{range $d.Centros}}<option value="{{.Clave}}" {{if eq .Clave $e.Centro}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  <label class="check"><input type="checkbox" name="por" value="centro" {{if $e.PorCentro}}checked{{end}}> Por centro de costo</label>
+  <button>Ver</button>
+</form>
+<div class="cards">
+  <div class="card">Gastos ejecutados<span class="num small">{{amt0 $e.GastoReal}}</span></div>
+  <div class="card">Gastos presupuestados<span class="num small">{{amt0 $e.GastoPresupuesto}}</span></div>
+  <div class="card">Ingresos ejecutados<span class="num small">{{amt0 $e.IngresoReal}}</span></div>
+  <div class="card">Resultado ejecutado / presupuestado<span class="num small">{{amt0 $e.ResultadoReal}} / {{amt0 $e.ResultadoPresupuesto}}</span></div>
+</div>
+{{template "pr_filas" (dict "Titulo" "Gastos" "Filas" $e.Gastos "E" $e)}}
+{{template "pr_filas" (dict "Titulo" "Ingresos" "Filas" $e.Ingresos "E" $e)}}
+<p class="muted">Lo ejecutado son los asientos vigentes del año: los gastos por sus cargos y los ingresos (7) por sus abonos, en soles. La 79 no se
+  cuenta: solo traslada los gastos a la clase 9. Se marcan los gastos que superan su presupuesto y los ingresos que no lo alcanzan.</p>
+{{else}}
+<p class="empty">Aún no hay presupuestos. <a href="/presupuestos">Cree uno</a>.</p>
+{{end}}
+{{end}}
+{{define "pr_filas"}}{{$e := .E}}
+<h2>{{.Titulo}}</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cuenta</th><th>Descripción</th>{{if $e.PorCentro}}<th>Centro</th>{{end}}<th class="num">Presupuesto</th><th class="num">Ejecutado</th>
+    <th class="num">Variación</th><th class="num">% ejecutado</th></tr></thead>
+  <tbody>
+  {{range .Filas}}<tr><td class="code">{{.Cuenta}}</td><td>{{.Descripcion}}{{if .SinPresupuesto}} <span class="badge void">sin presupuesto</span>{{end}}</td>
+    {{if $e.PorCentro}}<td>{{.Centro}}</td>{{end}}
+    <td class="num">{{amt .Presupuesto}}</td><td class="num">{{amt .Real}}</td>
+    <td class="num">{{if .Excedido}}<span class="badge void">{{amt0 .Variacion}}</span>{{else}}{{amt0 .Variacion}}{{end}}</td>
+    <td class="num">{{if .Presupuesto}}{{decimas .Ejecutado}} %{{end}}</td></tr>
+  {{else}}<tr><td colspan="7" class="empty">Sin movimientos en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

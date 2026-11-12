@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Asistencia del {{diaSemana $d.Fecha}} {{fecha $d.Fecha}}</h1>
+  <div class="actions-inline no-print">
+    <a class="button" href="?fecha={{iso $d.Anterior}}&area={{$d.Area}}">← Día anterior</a>
+    <a class="button" href="?fecha={{iso $d.Siguiente}}&area={{$d.Area}}">Día siguiente →</a>
+    <button data-print>Imprimir</button>
+  </div>
+</div>
+{{if $d.Pendientes}}<p><a href="/asistencia/solicitudes">{{$d.Pendientes}} solicitud{{if gt $d.Pendientes 1}}es{{end}} por revisar</a></p>{{end}}
+<form class="filters no-print" method="get">
+  <input type="date" name="fecha" value="{{iso $d.Fecha}}" aria-label="Fecha">
+  <select name="area" aria-label="Área"><option value="">Todas las áreas</option>
+    {{range $d.Areas}}<option value="{{.Clave}}" {{if eq .Clave $d.Area}}selected{{end}}>{{.Clave}} · {{.Descripcion}}</option>{{end}}</select>
+  <button>Ver</button>
+</form>
+<p class="semaforo-resumen">
+  <span class="semaforo semaforo-vigente">{{add (index $d.Cuenta "asistio") (index $d.Cuenta "descanso_trabajado")}} asistieron</span>
+  <span class="semaforo semaforo-por_vencer">{{index $d.Cuenta "tardanza"}} tardanzas</span>
+  {{with index $d.Cuenta "por_llegar"}}<span class="semaforo semaforo-sin_programar">{{.}} sin marcar aún</span>{{end}}
+  {{with index $d.Cuenta "falta"}}<span class="semaforo semaforo-vencido">{{.}} faltas</span>{{end}}
+  {{with index $d.Cuenta "incompleto"}}<span class="semaforo semaforo-por_vencer">{{.}} marcaciones incompletas</span>{{end}}
+</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Trabajador</th><th>Área</th><th>Horario del día</th><th>Entrada</th><th>Salida</th><th class="num">Tardanza</th>
+    <th class="num">Trabajado</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range $d.Filas}}<tr {{if eq .Dia.Estado "falta"}}class="vencido"{{end}}>
+    <td><a href="/asistencia/trabajadores/{{.ID}}">{{.Nombre}}</a> <small class="code muted">{{.Doc}}</small></td>
+    <td>{{.Area}}</td>
+    <td>{{with .Dia.Turno}}{{.Entrada}}–{{.Salida}}{{else}}<span class="muted">{{if .Horario}}descanso{{else}}sin horario{{end}}</span>{{end}}{{if .Dia.Feriado}} <small class="muted">· {{.Dia.Feriado}}</small>{{end}}</td>
+    <td>{{.Dia.EntradaHora}}</td><td>{{.Dia.SalidaHora}}</td>
+    <td class="num">{{if .Dia.TardanzaMin}}{{.Dia.TardanzaMin}} min{{end}}</td>
+    <td class="num">{{minHoras .Dia.TrabajadoMin}}</td>
+    <td><span class="estado estado-as-{{.Dia.Estado}}">{{if eq .Dia.Estado "por_llegar"}}sin marcar aún{{else}}{{asEstado .Dia.Estado}}{{end}}</span>{{if .Dia.Permiso}} <small class="muted">· permiso</small>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="8" class="empty">No hay trabajadores en planilla en esa fecha.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

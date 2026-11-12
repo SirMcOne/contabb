@@ -437,7 +437,7 @@ func (s *Server) inventarioConfigGuardar(w http.ResponseWriter, r *http.Request)
 	}
 	cfg := inventario.Config{Metodo: r.FormValue("metodo"), Desde: fechaDe(r, "desde"), Almacen: r.FormValue("almacen"),
 		Subdiario: r.FormValue("subdiario"), CtaFaltantes: r.FormValue("cta_faltantes"), CtaSobrantes: r.FormValue("cta_sobrantes"),
-		CtaOtrasSalidas: r.FormValue("cta_otras_salidas")}
+		CtaOtrasSalidas: r.FormValue("cta_otras_salidas"), CtaConsumo: r.FormValue("cta_consumo"), CtaProduccion: r.FormValue("cta_produccion")}
 	if err := s.inv.GuardarConfig(r.Context(), sess(r).EmpresaID, cfg); err != nil {
 		msg, ok := msgError(err)
 		if !ok {

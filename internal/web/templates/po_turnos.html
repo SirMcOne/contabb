@@ -1,0 +1,18 @@
+{{define "content"}}
+<div class="titlebar">
+  <h1>Turnos de caja</h1>
+  <div class="actions-inline"><a class="button" href="/pos">Punto de venta</a></div>
+</div>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Turno</th><th>Caja</th><th>Cajero</th><th>Apertura</th><th>Cierre</th><th class="num">Ventas</th><th class="num">Total</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Lista}}<tr><td><a href="/pos/turnos/{{.ID}}">{{.ID}}</a></td><td>{{.CajaCodigo}} · {{.Caja}}</td><td>{{.Usuario}}</td>
+    <td>{{fechahora .Abierto}}</td><td>{{with .Cerrado}}{{fechahora .}}{{else}}<span class="badge">abierto</span>{{end}}</td>
+    <td class="num">{{.Ventas}}</td><td class="num">{{amt0 .Total}}</td>
+    <td>{{if .PorContabilizar}}<span class="badge void">{{.PorContabilizar}} sin cobro</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="8" class="empty">Aún no hay turnos.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

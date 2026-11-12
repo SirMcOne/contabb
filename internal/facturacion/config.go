@@ -51,6 +51,12 @@ func New(pool *pgxpool.Pool, c *contab.Service, caja *secreto.Caja) *Service {
 	return s
 }
 
+// UsarCanal sends every voucher through k instead of the configured
+// channel; for the tests of the packages that issue vouchers.
+func (s *Service) UsarCanal(k Canal) {
+	s.canal = func(Config) (Canal, error) { return k, nil }
+}
+
 // Config is the invoicing setup of a company. Credentials are write-only:
 // the Tiene* flags say whether one is stored, never its value.
 type Config struct {

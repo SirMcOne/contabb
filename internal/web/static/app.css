@@ -359,3 +359,29 @@ table.indicadores meter { width: 10rem; vertical-align: middle; }
 .estado-hal-por_verificar { color: var(--warn); }
 .estado-hal-abierto, .estado-hal-en_tratamiento { color: var(--danger); }
 .pre { white-space: pre-line; }
+
+/* asistencia */
+.quiosco { max-width: 26rem; margin: 0 auto; text-align: center; }
+.quiosco form { text-align: left; }
+.quiosco-hora { font-size: 2rem; font-weight: 600; margin: .25rem 0 1rem; }
+.boton-marcar { font-size: 1.3rem; padding: .9rem 1rem; width: 100%; }
+.check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .25rem .75rem; }
+.estado-as-asistio, .estado-as-descanso_trabajado { color: var(--ok, #1a7f37); }
+.estado-as-tardanza, .estado-as-incompleto { color: var(--warn); }
+.estado-as-falta { color: var(--danger); }
+.estado-as-descanso, .estado-as-feriado, .estado-as-sin_horario, .estado-as-por_llegar { color: var(--muted, #6b7280); }
+
+/* the cash flow: labels on one line */
+table.flujo td:first-child, table.flujo th:first-child { white-space: nowrap; }
+
+/* the budget grid: twelve months in a row */
+table.presupuesto input { min-width: 0; width: 6.5rem; }
+table.presupuesto select { max-width: 12rem; }
+
+/* the point of sale: products on the left, the customer and payment on the right */
+.pos-cuerpo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 1rem; align-items: start; }
+.pos-cuerpo input[name=producto] { width: 100%; min-width: 10rem; }
+.pos-cobro fieldset { display: grid; gap: .5rem; margin-bottom: .75rem; }
+.pos-total { font-size: 1.4rem; }
+.pos-vuelto { font-size: 1.2rem; margin: .25rem 0; }
+@media (max-width: 760px) { .pos-cuerpo { grid-template-columns: 1fr; } }

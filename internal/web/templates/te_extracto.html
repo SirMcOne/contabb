@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.E}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>Extracto {{$e.Cuenta}} · {{fecha $e.Desde}} al {{fecha $e.Hasta}}</h1>
+  <div class="actions-inline">
+    <form method="post" action="/tesoreria/extractos/{{$e.ID}}/autoconciliar"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Conciliar automáticamente</button></form>
+    <a class="button primary" href="/tesoreria/extractos/{{$e.ID}}/conciliacion">Conciliación bancaria</a>
+  </div>
+</div>
+<div class="cards">
+  <div class="card">Saldo inicial<span class="num small">{{amt0 $e.SaldoInicial}}</span></div>
+  <div class="card">Saldo final<span class="num small">{{amt0 $e.SaldoFinal}}</span></div>
+  <div class="card">Movimientos<span class="num small">{{$e.Movimientos}}</span></div>
+  <div class="card">Por conciliar<span class="num small">{{$e.Pendientes}}</span></div>
+</div>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Descripción</th><th>Operación</th><th class="num">Importe</th><th>Asiento</th></tr></thead>
+  <tbody>
+  {{range $d.Filas}}<tr><td>{{fecha .Fecha}}</td><td>{{.Descripcion}}</td><td class="code">{{.Operacion}}</td>
+    <td class="num">{{amt0 .Importe}}</td>
+    <td>{{if .Conciliado}}<span class="code">{{.Asiento}}</span>{{if .Automatico}} <span class="muted">(automático)</span>{{end}}
+      <form method="post" action="/tesoreria/extractos/{{$e.ID}}/desconciliar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+        <input type="hidden" name="movimiento" value="{{.ID}}"><button class="link">deshacer</button></form>
+    {{else}}
+      {{if .Candidatas}}<form method="post" action="/tesoreria/extractos/{{$e.ID}}/conciliar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+        <input type="hidden" name="movimiento" value="{{.ID}}">
+        <select name="linea" aria-label="Línea del asiento">{{range .Candidatas}}<option value="{{.ComprobanteID}}-{{.Secuencia}}">{{fecha .Fecha}} · {{.Asiento}} · {{.Glosa}}</option>{{end}}</select>
+        <button>Conciliar</button></form>{{end}}
+      <details><summary>Registrar asiento</summary>
+        <form method="post" action="/tesoreria/extractos/{{$e.ID}}/asiento" class="form-grid">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="movimiento" value="{{.ID}}">
+          <label>Contrapartida <input name="contra" inputmode="numeric" placeholder="639101" required></label>
+          <label>Centro de costo <select name="centro"><option value="">—</option>{{range $d.Centros}}<option value="{{.Clave}}">{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+          <label class="wide">Glosa <input name="glosa" value="{{.Descripcion}}"></label>
+          <div class="actions wide"><button class="primary">Registrar y conciliar</button></div>
+        </form></details>
+    {{end}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{if not $d.Cfg.Subdiario}}<p class="muted">Para registrar asientos desde el extracto, elija su subdiario en la <a href="/tesoreria/config">configuración</a>.</p>{{end}}
+<h2>Líneas del libro sin conciliar</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th>Asiento</th><th>Glosa</th><th>Documento</th><th class="num">Importe</th></tr></thead>
+  <tbody>
+  {{range $d.Pendientes}}<tr><td>{{fecha .Fecha}}</td><td class="code">{{.Asiento}}</td><td>{{.Glosa}}</td><td class="code">{{.NumDoc}}</td><td class="num">{{amt0 .Importe}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Todas las líneas del libro están conciliadas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+<form method="post" action="/tesoreria/extractos/{{$e.ID}}/eliminar" data-confirm="¿Eliminar el extracto y sus conciliaciones? Los asientos no se tocan.">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Eliminar extracto</button></form>
+{{end}}

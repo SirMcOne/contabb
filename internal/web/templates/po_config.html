@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cfg}}{{$csrf := .S.CSRF}}
+<h1>Configuración del punto de venta</h1>
+<h2>Cuentas de los medios de pago</h2>
+<form method="post" action="/pos/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="medios">
+  <label>Tarjeta <input name="cta_tarjeta" value="{{$c.CtaTarjeta}}" inputmode="numeric" placeholder="104101"></label>
+  <label>Anexo de la cuenta <input name="anexo_tarjeta" value="{{$c.AnexoTarjeta}}"></label>
+  <label>Yape / Plin <input name="cta_billetera" value="{{$c.CtaBilletera}}" inputmode="numeric"></label>
+  <label>Anexo de la cuenta <input name="anexo_billetera" value="{{$c.AnexoBilletera}}"></label>
+  <label>Transferencia <input name="cta_transferencia" value="{{$c.CtaTransferencia}}" inputmode="numeric"></label>
+  <label>Anexo de la cuenta <input name="anexo_transferencia" value="{{$c.AnexoTransferencia}}"></label>
+  <p class="wide muted">Las cuentas de caja y bancos (10) donde llegan los cobros que no son en efectivo; el efectivo va a la cuenta de cada caja. El anexo
+    es la cuenta corriente cuando la cuenta lo exige. Los recibos de cobranza usan el subdiario de cobranzas de la configuración de ventas.</p>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+<h2>Cajas</h2>
+{{range $d.Cajas}}{{template "po_caja" (dict "C" . "D" $d "CSRF" $csrf)}}{{end}}
+<h3>Nueva caja</h3>
+{{template "po_caja" (dict "C" nil "D" $d "CSRF" $csrf)}}
+{{end}}
+{{define "po_caja"}}{{$c := .C}}
+<details {{if not $c}}open{{end}}><summary>{{if $c}}{{$c.Codigo}} · {{$c.Nombre}}{{if not $c.Activo}} (inactiva){{end}}{{else}}Datos de la caja{{end}}</summary>
+<form method="post" action="/pos/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="que" value="caja"><input type="hidden" name="id" value="{{if $c}}{{$c.ID}}{{end}}">
+  <label>Código <input name="codigo" value="{{if $c}}{{$c.Codigo}}{{end}}" required></label>
+  <label>Nombre <input name="nombre" value="{{if $c}}{{$c.Nombre}}{{end}}" required placeholder="Caja tienda"></label>
+  <label>Serie de boletas <select name="serie_boleta">{{range .D.Series}}{{if and .Activo (eq .Tipo "03")}}<option {{if and $c (eq .Serie $c.SerieBoleta)}}selected{{end}}>{{.Serie}}</option>{{end}}{{end}}</select></label>
+  <label>Serie de facturas <select name="serie_factura"><option value="">No emite facturas</option>{{range .D.Series}}{{if and .Activo (eq .Tipo "01")}}<option {{if and $c (eq .Serie $c.SerieFactura)}}selected{{end}}>{{.Serie}}</option>{{end}}{{end}}</select></label>
+  <label>Lista de precios <select name="lista"><option value="">Precio del producto</option>{{range .D.Listas}}<option value="{{.Codigo}}" {{if and $c (eq .Codigo $c.Lista)}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Cuenta del efectivo <input name="cta_efectivo" value="{{if $c}}{{$c.CtaEfectivo}}{{end}}" inputmode="numeric" placeholder="101101" required></label>
+  <label>Anexo de la cuenta <input name="anexo_efectivo" value="{{if $c}}{{$c.AnexoEfectivo}}{{end}}"></label>
+  <label class="check"><input type="checkbox" name="activo" {{if or (not $c) $c.Activo}}checked{{end}}> Activa</label>
+  <div class="actions wide"><button>{{if $c}}Guardar caja{{else}}Crear caja{{end}}</button></div>
+</form>
+</details>
+{{end}}

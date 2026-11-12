@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$c := .Data.C}}
+<h1>Configuración de asistencia</h1>
+<form method="post" action="/asistencia/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Tolerancia de tardanza (minutos) <input name="tolerancia" value="{{$c.Tolerancia}}" inputmode="numeric" class="num" required></label>
+  <p class="wide muted">Una entrada dentro de la tolerancia no es tardanza; pasada la tolerancia, cuentan todos los minutos desde la hora de entrada.</p>
+  <fieldset class="wide"><legend>Marcación desde el celular</legend><div class="form-grid">
+    <label class="check wide"><input type="checkbox" name="portal" {{if $c.MarcacionPortal}}checked{{end}}> Los trabajadores marcan desde su celular en el portal</label>
+    <label class="check"><input type="checkbox" name="ubicacion" {{if $c.ExigirUbicacion}}checked{{end}}> Exigir estar en el local</label>
+    <label>Latitud del local <input name="latitud" value="{{with $c.Latitud}}{{.}}{{end}}" inputmode="decimal" placeholder="-12.0464"></label>
+    <label>Longitud del local <input name="longitud" value="{{with $c.Longitud}}{{.}}{{end}}" inputmode="decimal" placeholder="-77.0428"></label>
+    <label>Radio permitido (metros) <input name="radio" value="{{$c.Radio}}" inputmode="numeric" class="num"></label>
+    <label class="check"><input type="checkbox" name="foto" {{if $c.ExigirFoto}}checked{{end}}> Exigir una foto al marcar</label>
+    <p class="wide muted">Las coordenadas del local se obtienen en un mapa (clic derecho sobre el local). Con la ubicación exigida, la marcación
+      se rechaza fuera del radio; sin exigirla, se guarda la distancia. El portal de los trabajadores es <a href="{{.Data.Portal}}">{{.Data.Portal}}</a>:
+      ingresan con su documento y el PIN que se fija en la asistencia de cada uno.</p>
+  </div></fieldset>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{end}}

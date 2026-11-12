@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$d := .Data}}{{$h := $d.H}}
+<h1>{{if $h.ID}}Horario {{$h.Codigo}}{{else}}Nuevo horario{{end}}</h1>
+<form method="post" action="/asistencia/horarios" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{if $h.ID}}{{$h.ID}}{{end}}">
+  <label>Código <input name="codigo" value="{{$h.Codigo}}" maxlength="10" required></label>
+  <label class="wide">Nombre <input name="nombre" value="{{$h.Nombre}}" maxlength="80" required placeholder="Oficina, turno mañana…"></label>
+  <label>Refrigerio (minutos) <input name="refrigerio" value="{{$h.Refrigerio}}" inputmode="numeric" class="num"></label>
+  <label class="check"><input type="checkbox" name="activo" {{if $h.Activo}}checked{{end}}> Activo</label>
+  <div class="wide table-wrap"><table class="grid">
+    <thead><tr><th>Día</th><th>Labora</th><th>Entrada</th><th>Salida</th></tr></thead>
+    <tbody>{{range $i, $t := $h.Dias}}<tr><td>{{index $d.Dias $i}}</td>
+      <td><input type="checkbox" name="labora_{{$i}}" {{if $t}}checked{{end}} aria-label="Labora el {{index $d.Dias $i}}"></td>
+      <td><input type="time" name="entrada_{{$i}}" value="{{if $t}}{{$t.Entrada}}{{else}}08:00{{end}}" aria-label="Entrada"></td>
+      <td><input type="time" name="salida_{{$i}}" value="{{if $t}}{{$t.Salida}}{{else}}17:00{{end}}" aria-label="Salida"></td></tr>{{end}}</tbody>
+  </table></div>
+  <p class="wide muted">Las horas extra se cuentan después de la salida del turno y solo se pagan cuando un supervisor las aprueba. El
+    refrigerio no se cuenta como trabajado.</p>
+  {{with $d.Trabajadores}}<fieldset class="wide"><legend>Asignar a los trabajadores</legend>
+    <div class="check-list">{{range .}}<label class="check"><input type="checkbox" name="trabajador" value="{{.ID}}" {{if and $h.ID (eq .HorarioID $h.ID)}}checked disabled{{end}}>
+      {{.Nombre}}{{if and .Horario (ne .HorarioID $h.ID)}} <small class="muted">({{.Horario}})</small>{{end}}</label>{{end}}</div>
+  </fieldset>{{end}}
+  <div class="actions wide"><button class="primary">Guardar</button> <a href="/asistencia/horarios">Cancelar</a></div>
+</form>
+{{end}}

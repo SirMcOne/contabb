@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>Importar marcaciones del reloj</h1>
+<p class="muted">Exporte las marcaciones del reloj biométrico o de tarjeta y péguelas aquí, o suba el archivo: una línea por marcación,
+  <span class="code">documento;AAAA-MM-DD HH:MM;tipo</span>. El tipo (entrada o salida) es opcional: sin él, las marcaciones de cada día se
+  alternan. Las marcaciones que ya estaban (mismo trabajador y minuto) se omiten. Si una línea tiene errores, no se importa nada.</p>
+<form method="post" action="/asistencia/importar" enctype="multipart/form-data" class="stack">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <textarea name="lineas" rows="12" class="code" placeholder="40000001;2026-11-02 08:01;entrada&#10;40000001;2026-11-02 17:12;salida">{{.Data.Texto}}</textarea>
+  <label>O el archivo (CSV o texto) <input type="file" name="archivo" accept=".csv,.txt,text/plain"></label>
+  <div class="actions"><button class="primary">Importar</button></div>
+</form>
+{{end}}

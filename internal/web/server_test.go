@@ -8,19 +8,25 @@ import (
 
 	"contabb/internal/activos"
 	"contabb/internal/alquileres"
+	"contabb/internal/asistencia"
 	"contabb/internal/ayuda"
 	"contabb/internal/compras"
 	"contabb/internal/contab"
 	"contabb/internal/cumplimiento"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
+	"contabb/internal/inventario"
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/localization/pe/see"
 	"contabb/internal/money"
 	"contabb/internal/plataforma"
+	"contabb/internal/pos"
+	"contabb/internal/presupuesto"
+	"contabb/internal/produccion"
 	"contabb/internal/series"
+	"contabb/internal/tesoreria"
 )
 
 // New registers every route and parses every template; conflicting
@@ -652,5 +658,286 @@ func TestCumplimientoMejoraRender(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "Obligaciones mensuales") || !strings.Contains(buf.String(), `value="tk"`) {
 		t.Error("schedule page")
+	}
+}
+
+func TestAsistenciaRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
+	ent := time.Date(2026, 10, 2, 8, 20, 0, 0, asistencia.Peru)
+	sal := time.Date(2026, 10, 2, 19, 30, 0, 0, asistencia.Peru)
+	tr := asistencia.Trabajador{ID: 7, Doc: "40000001", Nombre: "PEREZ, ROSA", HorarioID: 2, Horario: "OFI · Oficina", TienePIN: true}
+	turno := &asistencia.Turno{Entrada: "08:00", Salida: "17:00"}
+	dia := asistencia.Dia{Fecha: f, Turno: turno, Entrada: ent, Salida: sal, Estado: asistencia.Tardanza, TardanzaMin: 20, TrabajadoMin: 610,
+		ExtraMin: 150}
+	h := asistencia.Horario{ID: 2, Codigo: "OFI", Nombre: "Oficina", Refrigerio: 60, Activo: true}
+	for i := 0; i < 5; i++ {
+		h.Dias[i] = turno
+	}
+	marca := asistencia.Marca{ID: 3, Momento: ent, Tipo: "entrada", Origen: asistencia.Reloj}
+	sol := asistencia.Solicitud{ID: 5, TrabajadorID: 7, Trabajador: "PEREZ, ROSA", Tipo: "vacaciones", Desde: f, Hasta: f.AddDate(0, 0, 4),
+		Motivo: "programadas", Estado: "pendiente", PorPortal: true}
+	res := asistencia.Resumen{Trabajador: tr, Laborables: 21, Asistidos: 4, Faltas: 12, Vacaciones: 5, Tardanzas: 1, TardanzaMin: 20,
+		Extra25: 200, Extra35: 50, ExtraPendienteMin: 30}
+	cfg := asistencia.Config{Tolerancia: 5, MarcacionPortal: true, Radio: 150, ExigirUbicacion: true}
+	paginas := map[string]map[string]any{
+		"as_panel": {"Filas": []filaPanel{{tr, dia}}, "Fecha": f, "Cuenta": map[string]int{"tardanza": 1}, "Anterior": f, "Siguiente": f,
+			"Pendientes": 2},
+		"as_trabajador": {"T": tr, "Dias": []asistencia.Dia{dia}, "Marcas": []asistencia.Marca{marca}, "Horarios": []asistencia.Horario{h},
+			"Solicitudes": []asistencia.Solicitud{sol}, "Mes": 10, "Anio": 2026, "C": facturacion.Config{}, "Hoy": f},
+		"as_horarios": {"Lista": []asistencia.Horario{h}, "Abrev": []string{"Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"}},
+		"as_horario":  {"H": h, "Dias": asistencia.DiasSemana, "Trabajadores": []asistencia.Trabajador{tr}},
+		"as_solicitudes": {"Lista": []asistencia.Solicitud{sol}, "Estado": "pendiente", "Tipos": asistencia.TiposSolicitud, "Hoy": f,
+			"Trabajadores": []asistencia.Trabajador{tr}},
+		"as_extras": {"Lista": []asistencia.Extra{{TrabajadorID: 7, Trabajador: "PEREZ, ROSA", Fecha: f, Turno: "17:00", Salida: "19:30",
+			Minutos: 150}}, "Mes": 10, "Anio": 2026},
+		"as_mes":      {"Lista": []asistencia.Resumen{res}, "Mes": 10, "Anio": 2026},
+		"as_importar": {"Texto": ""},
+		"as_config":   {"C": cfg, "Portal": "https://x/t"},
+		"as_quiosco":  {"Hora": ent},
+	}
+	want := map[string][]string{
+		"as_panel":       {"PEREZ, ROSA", "08:20", "19:30", "20 min", "10:10", "Tardanza", "2 solicitudes por revisar"},
+		"as_trabajador":  {"REGISTRO DE CONTROL DE ASISTENCIA", "Viernes 02/10/2026", "2:30 por aprobar", "Reloj de marcación", `name="pin"`},
+		"as_horarios":    {"OFI", "40.0", "Lu", "60 min"},
+		"as_horario":     {`name="labora_0" checked`, `name="entrada_5" value="08:00"`, "Sábado"},
+		"as_solicitudes": {"Vacaciones", "5 días", "desde el portal", `value="aprobar"`},
+		"as_extras":      {"2:30", `name="minutos" value="150"`},
+		"as_mes":         {"Octubre 2026", "Pasar al cuadro de horas", "2.00", "0.50", "0:30 extra por aprobar"},
+		"as_config":      {`name="tolerancia" value="5"`, "https://x/t"},
+		"as_quiosco":     {`name="documento"`, `name="pin"`},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	// the workers' portal renders without a user session
+	portal := map[string]map[string]any{
+		"t_ingreso": {"Subdominio": false, "Licencia": "prueba"},
+		"t_inicio": {"T": tr, "Empresa": "EMPRESA SAC", "CSRF": "tk", "Siguiente": "salida", "Marcas": []asistencia.Marca{marca},
+			"Dias": []asistencia.Dia{dia}, "C": cfg, "Ahora": ent},
+		"t_solicitudes": {"T": tr, "CSRF": "tk", "Lista": []asistencia.Solicitud{sol}, "Tipos": asistencia.TiposSolicitud, "Hoy": f},
+	}
+	wantPortal := map[string][]string{
+		"t_ingreso":     {`name="licencia" value="prueba"`, `name="documento"`},
+		"t_inicio":      {"PEREZ, ROSA", "Marcar salida", `data-geo="exigir"`, "entrada a las 08:20", `value="tk"`},
+		"t_solicitudes": {"Vacaciones", "/t/solicitudes/5/anular", `enctype="multipart/form-data"`},
+	}
+	for nombre, data := range portal {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range wantPortal[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+}
+
+func TestTesoreriaRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
+	e := tesoreria.Extracto{ID: 4, Cuenta: "104101", Moneda: "MN", Desde: f.AddDate(0, 0, -25), Hasta: f, SaldoInicial: 1000000,
+		SaldoFinal: 1128500, Nombre: "octubre.csv", Movimientos: 3, Conciliados: 2}
+	linea := tesoreria.LineaLibro{ComprobanteID: 9, Secuencia: 1, Fecha: f, Asiento: "02-0004", Glosa: "CHEQUE 0045", Importe: -50000}
+	movs := []filaMovimiento{
+		{Movimiento: tesoreria.Movimiento{ID: 1, Fecha: f, Descripcion: "DEPOSITO", Operacion: "778899", Importe: 250000, ComprobanteID: 8,
+			Secuencia: 1, Asiento: "02-0002", Automatico: true}},
+		{Movimiento: tesoreria.Movimiento{ID: 2, Fecha: f, Descripcion: "COMISION MANTENIMIENTO", Importe: -50000},
+			Candidatas: []tesoreria.LineaLibro{linea}},
+	}
+	c := tesoreria.Conciliacion{Extracto: e, SaldoLibros: 1082000, PagosPendientes: []tesoreria.LineaLibro{linea}, TotalPagos: 50000,
+		CargosNoContabilizados: []tesoreria.Movimiento{movs[1].Movimiento}, TotalCargos: 3500}
+	cols := []tesoreria.Columna{{Desde: f, Hasta: f.AddDate(0, 0, 6), Etiqueta: "31/10", Inicial: 500000, Cobros: 100000, Egresos: 900000,
+		Final: -300000}}
+	fl := tesoreria.Flujo{Moneda: "MN", Periodo: "semana", Saldo: 500000, Columnas: cols, VencidoCobrar: 100000, PrimerNegativo: "31/10",
+		Cobros: []tesoreria.Linea{{Fecha: f, Concepto: "FT F001-2", Tercero: "CLIENTE SAC", Importe: 100000, Vencido: true}}}
+	p := tesoreria.Partida{ID: 3, Fecha: f, Concepto: "Planilla", Tipo: "egreso", Importe: 900000, Moneda: "MN", Mensual: true}
+	paginas := map[string]map[string]any{
+		"te_bancos": {"Cuentas": []tesoreria.CuentaBanco{{Codigo: "104101", Descripcion: "BANCO DE CREDITO", Moneda: "MN", Saldo: 1082000}},
+			"Extractos": []tesoreria.Extracto{e}},
+		"te_importar":     {"Cuentas": []tesoreria.CuentaBanco{{Codigo: "104101", Descripcion: "BANCO DE CREDITO"}}, "Cuenta": "104101"},
+		"te_extracto":     {"E": e, "Filas": movs, "Pendientes": []tesoreria.LineaLibro{linea}, "Cfg": tesoreria.Config{}},
+		"te_conciliacion": {"C": c},
+		"te_flujo":        {"F": fl, "Real": []tesoreria.MesReal{{Mes: f, Ingresos: 250000, Egresos: 118000}}},
+		"te_partidas":     {"Lista": []tesoreria.Partida{p}, "Hoy": f},
+		"te_config":       {"Cfg": tesoreria.Config{Subdiario: "02"}},
+	}
+	want := map[string][]string{
+		"te_bancos":       {"BANCO DE CREDITO", "10,820.00", "/tesoreria/extractos/4", "octubre.csv"},
+		"te_importar":     {`<option value="104101" selected>`, `name="saldo_final"`},
+		"te_extracto":     {"02-0002", "(automático)", `value="9-1"`, "Registrar asiento", "configuración"},
+		"te_conciliacion": {"11,285.00", "10,785.00", "CHEQUE 0045", "COMISION MANTENIMIENTO"},
+		"te_flujo":        {"31/10", "-3,000.00", "FT F001-2", "10/2026", "1,320.00"},
+		"te_partidas":     {"Planilla", "Mensual", "/tesoreria/partidas/3/eliminar"},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+}
+
+func TestPresupuestoRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	p := presupuesto.Presupuesto{ID: 6, Anio: 2026, Nombre: "Presupuesto 2026", Estado: "borrador", Creado: f, Total: 1200000, Lineas: 1}
+	l := presupuesto.Linea{Cuenta: "636101", Descripcion: "ENERGIA", Centro: "10", Meses: presupuesto.Repartir(1200000)}
+	ap := p
+	ap.Estado, ap.Aprobado = "aprobado", &f
+	filas := []presupuesto.Fila{{Cuenta: "636101", Descripcion: "ENERGIA", Presupuesto: 100000, Real: 150000},
+		{Cuenta: "632101", Descripcion: "ADMINISTRATIVA", Real: 8000, SinPresupuesto: true}}
+	e := presupuesto.Ejecucion{Presupuesto: ap, Filtro: presupuesto.Filtro{Desde: 1, Hasta: 3}, Gastos: filas, GastoReal: 158000,
+		GastoPresupuesto: 100000}
+	paginas := map[string]map[string]any{
+		"pr_lista":       {"Lista": []presupuesto.Presupuesto{p}, "Anio": 2026},
+		"pr_presupuesto": {"P": p, "Lineas": []presupuesto.Linea{l, {}}, "Total": l.Meses},
+		"pr_ejecucion":   {"Lista": []presupuesto.Presupuesto{ap}, "E": e},
+	}
+	want := map[string][]string{
+		"pr_lista":       {"Presupuesto 2026", "Borrador", "12,000.00", `name="anio_base" value="2025"`},
+		"pr_presupuesto": {`name="m1" value="1000.00"`, `name="anual"`, "Ene", "Dic", "/presupuestos/6/aprobar", "Importar líneas"},
+		"pr_ejecucion":   {"(aprobado)", "150.0 %", "sin presupuesto", "500.00", "Sin movimientos en el periodo."},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	// an approved budget is read-only
+	var buf strings.Builder
+	s.pages["pr_presupuesto"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: map[string]any{"P": ap, "Lineas": []presupuesto.Linea{l},
+		"Total": l.Meses}})
+	if strings.Contains(buf.String(), `name="m1"`) || !strings.Contains(buf.String(), "/presupuestos/6/reabrir") {
+		t.Error("an approved budget can be edited")
+	}
+}
+
+func TestPOSRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := time.Date(2026, 11, 12, 9, 30, 0, 0, time.UTC)
+	caja := pos.Caja{ID: 1, Codigo: "C1", Nombre: "Caja tienda", SerieBoleta: "B001", SerieFactura: "F001", CtaEfectivo: "101101", Activo: true}
+	contado := money.Amount(11300)
+	tr := pos.Turno{ID: 4, CajaID: 1, Caja: "Caja tienda", CajaCodigo: "C1", Usuario: "ANA", Abierto: f, Fondo: 10000, Ventas: 2, Total: 3540,
+		PorContabilizar: 1}
+	res := pos.Resumen{Turno: tr, PorMedio: map[string]money.Amount{"efectivo": 2360, "tarjeta": 1180},
+		Ventas:      []pos.VentaFila{{ID: 1, CpeID: 9, Documento: "B001-1", Cliente: "CLIENTES VARIOS", Estado: "aceptado", Total: 2360, Creado: f, Pagos: "efectivo"}},
+		Movimientos: []pos.Movimiento{{ID: 1, Tipo: "retiro", Importe: 1000, Motivo: "A la caja fuerte", Creado: f}}, Retiros: 1000}
+	cerrado := res
+	cerrado.Cerrado, cerrado.Contado = &f, &contado
+	v := pos.Venta{Tipo: "03", Items: []pos.ItemVenta{{Producto: "CAFE", Cantidad: "2"}, {}}}
+	paginas := map[string]map[string]any{
+		"po_inicio": {"Cajas": []pos.Caja{caja, {ID: 2, Codigo: "C2", Nombre: "Caja 2", SerieBoleta: "B002", Turno: 4}}},
+		"po_vender": {"T": res, "Caja": caja, "V": v, "Productos": []productoPOS{{"CAFE", "CAFE AMERICANO", "11.80"}}, "Medios": pos.Medios,
+			"NombreMedio": pos.NombreMedio, "Pagos": map[string]string{"efectivo": "50.00"}, "Ultima": "9"},
+		"po_turno":  {"T": res, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio},
+		"po_turnos": {"Lista": []pos.Turno{tr}},
+		"po_config": {"Cfg": pos.Config{CtaTarjeta: "104101"}, "Cajas": []pos.Caja{caja}, "Series": []facturacion.Serie{{Serie: "B001", Tipo: "03", Activo: true}}},
+	}
+	want := map[string][]string{
+		"po_inicio": {"/pos/cajas/1/abrir", "/pos/turnos/4/vender", `name="fondo"`},
+		"po_vender": {`data-precio="11.80"`, `name="producto" value="CAFE"`, `value="01"`, `name="efectivo" value="50.00"`, `href="/cpe/9"`, "Yape / Plin"},
+		"po_turno":  {"113.60", "A la caja fuerte", "B001-1", "/pos/turnos/4/cerrar", "Yape / Plin"},
+		"po_turnos": {"/pos/turnos/4", "1 sin cobro"},
+		"po_config": {`name="cta_tarjeta" value="104101"`, "C1 · Caja tienda", "Crear caja", "<option selected>B001</option>"},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	var buf strings.Builder
+	if err := s.pages["po_turno"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: map[string]any{"T": cerrado, "Medios": pos.Medios,
+		"NombreMedio": pos.NombreMedio}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "Faltante") || !strings.Contains(buf.String(), "-0.60") || !strings.Contains(buf.String(), "Registrar cobros pendientes") {
+		t.Error("the closed shift does not show the shortage")
+	}
+}
+
+func TestProduccionRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	x := produccion.Receta{ID: 3, Producto: "TOSTADO", Descripcion: "CAFE TOSTADO", Unidad: "KGM", Nombre: "Principal", Cantidad: "10", ManoObra: 5000,
+		Indirectos: 3000, Activo: true, Insumos: []produccion.Insumo{{Producto: "VERDE", Descripcion: "CAFE VERDE", Cantidad: "12.5", Merma: "0",
+			CostoUnitario: 8}, {}}}
+	o := produccion.Orden{ID: 7, Numero: 1, Fecha: f, RecetaID: 3, Receta: "Principal", Producto: "TOSTADO", Descripcion: "CAFE TOSTADO", Cantidad: "20",
+		AlmacenInsumos: "MP", AlmacenProducto: "PT", Estado: "planificada", Consumos: []produccion.Consumo{{Producto: "VERDE", Estandar: "25"}}}
+	hecha := o
+	hecha.Estado, hecha.Producida, hecha.CostoMateriales, hecha.CostoConversion, hecha.Terminada = "terminada", "19.5", 22050, 15600, &f
+	hecha.Consumos = []produccion.Consumo{{Producto: "VERDE", Estandar: "25", Real: "26"}}
+	paginas := map[string]map[string]any{
+		"prod_ordenes": {"Lista": []produccion.Orden{hecha}, "Recetas": []produccion.Receta{x}, "Almacenes": []inventario.Almacen{{Codigo: "MP"}},
+			"Hoy": f, "Activo": true},
+		"prod_orden":   {"O": o, "Hoy": f},
+		"prod_recetas": {"Lista": []produccion.Receta{x}},
+		"prod_receta":  {"R": x, "Costo": &produccion.Costo{Materiales: 10500, Conversion: 8000, Unitario: 18.5}},
+	}
+	want := map[string][]string{
+		"prod_ordenes": {"OP-000001", "376.50", "19.3077", "Planificar"},
+		"prod_orden":   {`name="real"`, `placeholder="25"`, "/produccion/ordenes/7/terminar", `name="producida" value="20"`},
+		"prod_recetas": {"/produccion/recetas/3", "10 KGM", "50.00"},
+		"prod_receta":  {`name="insumo" value="VERDE"`, "8.0000", "18.5000", `name="mano_obra" value="50.00"`},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+	var buf strings.Builder
+	if err := s.pages["prod_orden"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: map[string]any{"O": hecha, "Hoy": f}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "Recalcular costo") || !strings.Contains(buf.String(), "376.50") || strings.Contains(buf.String(), `name="real"`) {
+		t.Error("a finished order")
 	}
 }

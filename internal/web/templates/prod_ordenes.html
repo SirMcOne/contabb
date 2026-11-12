@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Órdenes de producción</h1>
+  <div class="actions-inline"><a class="button" href="/produccion/recetas">Recetas</a></div>
+</div>
+{{if not $d.Activo}}<p class="flash">La empresa no lleva inventarios: actívelos en la configuración de compras para registrar la producción.</p>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Orden</th><th>Fecha</th><th>Producto</th><th class="num">Planificado</th><th class="num">Producido</th><th>Estado</th>
+    <th class="num">Costo</th><th class="num">Costo unitario</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if eq .Estado "anulada"}}class="void"{{end}}><td class="code"><a href="/produccion/ordenes/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{fecha .Fecha}}</td><td>{{.Producto}} · {{.Descripcion}}</td><td class="num">{{.Cantidad}}</td><td class="num">{{.Producida}}</td>
+    <td>{{if eq .Estado "planificada"}}Planificada{{else if eq .Estado "terminada"}}<span class="badge">Terminada</span>{{else}}Anulada{{end}}</td>
+    <td class="num">{{if eq .Estado "terminada"}}{{amt0 .Costo}}{{end}}</td>
+    <td class="num">{{if eq .Estado "terminada"}}{{printf "%.4f" .CostoUnitario}}{{end}}</td></tr>
+  {{else}}<tr><td colspan="8" class="empty">No hay órdenes en el periodo.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .S.Puede "produccion"}}
+<h2>Nueva orden</h2>
+{{if $d.Recetas}}
+<form method="post" action="/produccion/ordenes" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Receta <select name="receta" required><option value="">—</option>
+    {{range $d.Recetas}}<option value="{{.ID}}">{{.Producto}} · {{.Descripcion}} ({{.Nombre}})</option>{{end}}</select></label>
+  <label>Cantidad a producir <input name="cantidad" inputmode="decimal" class="num" required></label>
+  <label>Fecha <input type="date" name="fecha" value="{{$d.Hoy.Format "2006-01-02"}}" required></label>
+  <label>Almacén de los materiales <select name="almacen_insumos">{{range $d.Almacenes}}<option value="{{.Codigo}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Almacén del producto terminado <select name="almacen_producto">{{range $d.Almacenes}}<option value="{{.Codigo}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label class="wide">Observaciones <input name="observaciones"></label>
+  <div class="actions wide"><button class="primary">Planificar</button></div>
+</form>
+{{else}}<p class="muted">Cree primero una <a href="/produccion/recetas/nueva">receta</a>.</p>{{end}}
+{{end}}
+{{end}}

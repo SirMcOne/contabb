@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}{{$t := $d.T}}
+<div class="titlebar">
+  <h1>{{$d.Caja.Nombre}}</h1>
+  <div class="actions-inline">
+    {{with $d.Ultima}}<a class="button" href="/cpe/{{.}}" target="_blank" rel="noopener">Último comprobante</a>{{end}}
+    <a class="button" href="/pos/turnos/{{$t.ID}}">Arqueo y cierre</a>
+  </div>
+</div>
+<p class="muted">Turno abierto el {{fechahora $t.Abierto}} · {{$t.Turno.Ventas}} ventas por S/ {{amt0 $t.Total}}</p>
+<datalist id="po-productos">{{range $d.Productos}}<option value="{{.Codigo}}" data-precio="{{.Precio}}">{{.Descripcion}} · S/ {{.Precio}}</option>{{end}}</datalist>
+<form method="post" action="/pos/turnos/{{$t.ID}}/vender" class="pos" data-pos>
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <div class="pos-cuerpo">
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
+    <tbody>
+    {{range $v.Items}}<tr data-pos-fila><td><input name="producto" value="{{.Producto}}" list="po-productos" autocomplete="off" aria-label="Producto"></td>
+      <td><input name="cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num" size="5" placeholder="1" aria-label="Cantidad"></td>
+      <td class="num" data-pos-precio></td><td class="num" data-pos-importe></td></tr>{{end}}
+    </tbody>
+    <tfoot><tr><th colspan="3">Total</th><th class="num pos-total" data-pos-total>—</th></tr></tfoot>
+  </table>
+  </div>
+  <div class="pos-cobro">
+    <fieldset><legend>Comprobante</legend>
+      <label class="check"><input type="radio" name="tipo" value="03" {{if ne $v.Tipo "01"}}checked{{end}}> Boleta</label>
+      {{if $d.Caja.SerieFactura}}<label class="check"><input type="radio" name="tipo" value="01" {{if eq $v.Tipo "01"}}checked{{end}}> Factura</label>{{end}}
+      <label>DNI o RUC <input name="cliente_doc" value="{{$v.ClienteDoc}}" inputmode="numeric" placeholder="Clientes varios"></label>
+      <label>Nombre <input name="cliente_nombre" value="{{$v.ClienteNombre}}"></label>
+      <label>Dirección <input name="cliente_direccion" value="{{$v.ClienteDireccion}}"></label>
+      <label>Correo <input name="cliente_email" type="email" value="{{$v.ClienteEmail}}"></label>
+    </fieldset>
+    <fieldset><legend>Pago</legend>
+      {{range $d.Medios}}<label>{{index $d.NombreMedio .}} <input name="{{.}}" value="{{index $d.Pagos .}}" inputmode="decimal" class="num" data-pos-medio="{{.}}"></label>
+      {{if ne . "efectivo"}}<label class="muted">Referencia <input name="ref_{{.}}" size="12"></label>{{end}}{{end}}
+      <p class="pos-vuelto">Vuelto: <strong data-pos-vuelto>—</strong></p>
+      <p class="muted">En efectivo, escriba lo que entrega el cliente. Si no escribe ningún pago, se cobra el total en efectivo exacto.</p>
+    </fieldset>
+    <div class="actions"><button class="primary">Cobrar y emitir</button></div>
+  </div>
+  </div>
+</form>
+<details><summary>Ingreso o retiro de efectivo</summary>
+<form method="post" action="/pos/turnos/{{$t.ID}}/mover" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}"><input type="hidden" name="volver" value="vender">
+  <label>Tipo <select name="tipo"><option value="retiro">Retiro</option><option value="ingreso">Ingreso</option></select></label>
+  <label>Importe <input name="importe" inputmode="decimal" class="num" required></label>
+  <label class="wide">Motivo <input name="motivo" required placeholder="A la caja fuerte, sencillo para vuelto…"></label>
+  <div class="actions wide"><button>Registrar</button></div>
+</form>
+</details>
+{{end}}

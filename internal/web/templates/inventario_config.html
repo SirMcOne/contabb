@@ -16,7 +16,12 @@
     <label>Cuenta de faltantes de inventario <input name="cta_faltantes" value="{{$c.CtaFaltantes}}" inputmode="numeric" placeholder="659…"></label>
     <label>Cuenta de sobrantes de inventario <input name="cta_sobrantes" value="{{$c.CtaSobrantes}}" inputmode="numeric" placeholder="759…"></label>
     <label>Cuenta de otras salidas <input name="cta_otras_salidas" value="{{$c.CtaOtrasSalidas}}" inputmode="numeric" placeholder="mermas, retiros, donaciones…"></label>
-    <p class="wide muted">El costo de ventas usa la cuenta de costo (69) y la de existencias (20) de la categoría de cada producto.</p>
+    <label>Cuenta del consumo en producción <input name="cta_consumo" value="{{$c.CtaConsumo}}" inputmode="numeric" placeholder="612…"
+      title="Se carga con los materiales que salen a producción"></label>
+    <label>Cuenta de la producción terminada <input name="cta_produccion" value="{{$c.CtaProduccion}}" inputmode="numeric" placeholder="711…"
+      title="Se abona con el costo de los productos terminados que entran al almacén"></label>
+    <p class="wide muted">El costo de ventas usa la cuenta de costo (69) y la de existencias (20) de la categoría de cada producto. La producción carga
+      la cuenta de consumo contra las existencias de los materiales, y las existencias del producto terminado (21) contra la de producción terminada (71).</p>
   </div></fieldset>
   {{if .S.Puede "inventario"}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
 </form>
