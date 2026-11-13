@@ -78,7 +78,10 @@ Una caja tiene un solo turno abierto a la vez.
 1. Escriba o lea con el lector el **código** de cada producto. La lista sugiere los productos por código o descripción, con su precio con IGV. La cantidad es 1 si no se indica.
 2. Elija **boleta** o **factura**:
    - La boleta va a «clientes varios» si no se indica el documento. Una boleta de más de S/ 700 requiere el DNI.
-   - La factura requiere el RUC, el nombre y la dirección. Si el cliente ya está registrado, se completan solos.
+   - La factura requiere el RUC, el nombre y la dirección.
+   - Al escribir un DNI (8 dígitos) o un RUC (11), el nombre, la dirección y el correo se completan solos: los del cliente registrado o, si es
+     nuevo, los de RENIEC o SUNAT (requiere la consulta de documentos configurada). Lo que el cajero escriba a mano no se reemplaza. Si se
+     cobra antes de que termine la búsqueda, el comprobante igual toma los datos de SUNAT o RENIEC.
 3. Indique el **pago**:
    - En **efectivo**, lo que entrega el cliente: la pantalla calcula el vuelto.
    - Con **tarjeta**, **Yape / Plin** o **transferencia**, el importe y la referencia (el número del voucher u operación).
@@ -97,7 +100,12 @@ sale con los precios de esa lista.
 
 No se venden en el punto de venta los productos con precio en dólares ni los que se controlan por número de serie: véndalos desde Facturación.
 
-Si el comprobante no se puede enviar (por ejemplo, sin conexión), la venta queda registrada con su comprobante en borrador. Envíelo después desde **Facturación → Pendientes de envío**.
+Si el comprobante no se puede enviar (por ejemplo, sin conexión con SUNAT):
+
+- con el **envío directo a SUNAT**, el comprobante queda **firmado**: numerado, con su XML y su hash. El ticket se imprime y se entrega al
+  cliente como siempre, y el comprobante se envía después desde **Facturación → Pendientes de envío**, dentro del plazo de SUNAT;
+- con **NUBEFACT**, que firma y envía en la misma operación, no se puede firmar sin enviar: el comprobante queda en borrador y se reintenta
+  desde **Facturación → Comprobantes electrónicos**.
 
 ### Nota de venta
 

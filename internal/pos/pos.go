@@ -24,11 +24,45 @@ import (
 )
 
 type Service struct {
-	pool   *pgxpool.Pool
-	contab *contab.Service
-	fac    *facturacion.Service
-	crm    *crm.Service
-	inv    *inventario.Service
+	pool     *pgxpool.Pool
+	contab   *contab.Service
+	fac      *facturacion.Service
+	crm      *crm.Service
+	inv      *inventario.Service
+	consulta Consulta // optional: looks up a customer not registered yet
+}
+
+// Consulta looks up a RUC in SUNAT or a DNI in RENIEC: the name and the
+// address.
+type Consulta func(ctx context.Context, doc string) (nombre, direccion string, err error)
+
+// UsarConsulta sets the lookup of the customers not registered yet.
+func (s *Service) UsarConsulta(c Consulta) { s.consulta = c }
+
+// Cliente is a customer as the till shows it: from the company's annexes
+// or, when not registered and a lookup is set, from SUNAT or RENIEC.
+func (s *Service) Cliente(ctx context.Context, empresa int, doc string) (nombre, direccion, email, origen string, err error) {
+	doc = strings.TrimSpace(doc)
+	err = s.pool.QueryRow(ctx, `SELECT descripcion, direccion, email FROM anexos WHERE empresa_id=$1 AND codigo=$2 AND activo
+		ORDER BY direccion = '', tipo LIMIT 1`, empresa, doc).Scan(&nombre, &direccion, &email)
+	if err == nil {
+		if direccion == "" && len(doc) == 11 && s.consulta != nil {
+			// a factura needs the address the record lacks
+			if _, d, err := s.consulta(ctx, doc); err == nil {
+				direccion = d
+			}
+		}
+		return nombre, direccion, email, "registrado", nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", "", "", "", err
+	}
+	if s.consulta == nil || (len(doc) != 8 && len(doc) != 11) {
+		return "", "", "", "", contab.ValidationError{"el cliente " + doc + " no está registrado"}
+	}
+	nombre, direccion, err = s.consulta(ctx, doc)
+	origen = map[bool]string{true: "SUNAT", false: "RENIEC"}[len(doc) == 11]
+	return nombre, direccion, "", origen, err
 }
 
 func New(pool *pgxpool.Pool, cs *contab.Service, fac *facturacion.Service, cr *crm.Service, inv *inventario.Service) *Service {
@@ -575,6 +609,13 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 			comp.ClienteDireccion = direccion
 		}
 	}
+	if comp.ClienteDoc != "-" && (comp.ClienteNombre == "" || comp.ClienteDireccion == "" && comp.ClienteTipoDoc == "6") && s.consulta != nil {
+		// not registered: SUNAT or RENIEC
+		if nombre, direccion, err := s.consulta(ctx, comp.ClienteDoc); err == nil {
+			comp.ClienteNombre = primero(comp.ClienteNombre, nombre)
+			comp.ClienteDireccion = primero(comp.ClienteDireccion, direccion)
+		}
+	}
 	if comp.ClienteDoc != "-" && comp.ClienteNombre == "" {
 		errs = append(errs, "indique el nombre del cliente")
 	}
@@ -705,6 +746,7 @@ func Cobro(total money.Amount, pagos []Pago) (aplicado []Pago, recibido, vuelto 
 type Resultado struct {
 	VentaID, CpeID int64
 	OrdenID        int64 // the sales order issued instead of a voucher
+	Firmado        bool  // signed but not sent: printable, to send later
 	Total, Vuelto  money.Amount
 	Aviso          string
 }
@@ -844,14 +886,21 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 		r.Aviso = strings.TrimSpace(avisos + " Nota de venta " + o.Codigo() + ": se canjea después por su boleta o factura.")
 		return r, nil
 	}
-	aviso, err := s.fac.Emitir(ctx, empresa, usuario, r.CpeID)
+	aviso, firmado, err := s.fac.EmitirOFirmar(ctx, empresa, usuario, r.CpeID)
 	if err != nil {
 		m := err.Error()
 		var ve contab.ValidationError
 		if errors.As(err, &ve) {
 			m = ve.Error()
 		}
-		r.Aviso = strings.TrimSpace(avisos + " El comprobante quedó en borrador; envíelo desde Facturación → Pendientes de envío: " + m)
+		if firmado {
+			// numbered and signed: the ticket prints, SUNAT gets it later
+			r.Firmado = true
+			r.Aviso = strings.TrimSpace(avisos + " No se pudo enviar a SUNAT (" + m + "). El comprobante quedó firmado: imprima el ticket y " +
+				"envíelo desde Facturación → Pendientes de envío dentro del plazo.")
+			return r, nil
+		}
+		r.Aviso = strings.TrimSpace(avisos + " El comprobante quedó en borrador; reintente el envío desde Facturación → Comprobantes electrónicos: " + m)
 		return r, nil
 	}
 	r.Aviso = strings.TrimSpace(avisos + " " + aviso)

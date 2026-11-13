@@ -95,6 +95,43 @@
         calcular();
       });
     });
+    // a DNI or RUC typed fills the customer: registered, or else from SUNAT
+    // or RENIEC; what the cashier typed by hand is kept
+    var doc = f.querySelector("[data-pos-cliente]"), docInfo = f.querySelector("[data-pos-cliente-info]"), buscado = "";
+    var llenar = function (campo, valor) {
+      var el = f.querySelector("[name=" + campo + "]");
+      if (el && valor && (el.value === "" || el.dataset.auto === "1")) { el.value = valor; el.dataset.auto = "1"; }
+    };
+    var buscarCliente = function () {
+      var n = doc.value.trim();
+      if (n === buscado || !/^(\d{8}|\d{11})$/.test(n)) return;
+      buscado = n;
+      docInfo.className = "muted";
+      docInfo.textContent = "buscando…";
+      fetch("/api/pos/cliente?doc=" + encodeURIComponent(n))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (doc.value.trim() !== n) return;
+          if (j.error) { docInfo.className = "warn"; docInfo.textContent = j.error; return; }
+          llenar("cliente_nombre", j.nombre);
+          llenar("cliente_direccion", j.direccion);
+          llenar("cliente_email", j.email);
+          docInfo.className = "muted";
+          docInfo.textContent = j.origen === "registrado" ? "cliente registrado" : "datos de " + j.origen;
+        })
+        .catch(function () { docInfo.className = "warn"; docInfo.textContent = "no se pudo consultar"; });
+    };
+    ["cliente_nombre", "cliente_direccion", "cliente_email"].forEach(function (c) {
+      var el = f.querySelector("[name=" + c + "]");
+      if (el) el.addEventListener("input", function () { el.dataset.auto = ""; });
+    });
+    if (doc) {
+      doc.addEventListener("input", function () {
+        if (/^(\d{8}|\d{11})$/.test(doc.value.trim())) buscarCliente();
+        else { docInfo.textContent = ""; buscado = ""; }
+      });
+      doc.addEventListener("change", buscarCliente);
+    }
     // F2 charges, F4 puts the sale on hold, Esc clears the field
     document.addEventListener("keydown", function (e) {
       var b = e.key === "F2" ? f.querySelector("[data-pos-cobrar]") : e.key === "F4" ? f.querySelector("[data-pos-espera]") : null;

@@ -460,3 +460,18 @@ func (s *Server) descargoActivo(r *http.Request) bool {
 	cfg, err := s.pos.Config(r.Context(), sess(r).EmpresaID)
 	return err == nil && cfg.Descargo == pos.DescargoCierre
 }
+
+// apiPosCliente is the customer of a DNI or RUC typed at the till: the
+// registered one or, if new, SUNAT's or RENIEC's.
+func (s *Server) apiPosCliente(w http.ResponseWriter, r *http.Request) {
+	nombre, direccion, email, origen, err := s.pos.Cliente(r.Context(), sess(r).EmpresaID, r.URL.Query().Get("doc"))
+	if err != nil {
+		m, ok := msgError(err)
+		if !ok {
+			m = "no se encontró el documento"
+		}
+		writeJSON(w, map[string]string{"error": m})
+		return
+	}
+	writeJSON(w, map[string]string{"nombre": nombre, "direccion": direccion, "email": email, "origen": origen})
+}

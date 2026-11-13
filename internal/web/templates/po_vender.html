@@ -50,7 +50,8 @@
       <label class="check"><input type="radio" name="tipo" value="03" {{if ne $v.Tipo "01"}}checked{{end}}> Boleta</label>
       {{if $d.Caja.SerieFactura}}<label class="check"><input type="radio" name="tipo" value="01" {{if eq $v.Tipo "01"}}checked{{end}}> Factura</label>{{end}}
       {{if $d.NotasVenta}}<label class="check"><input type="radio" name="tipo" value="nota" {{if eq $v.Documento "nota"}}checked{{end}}> Nota de venta</label>{{end}}
-      <label>DNI o RUC <input name="cliente_doc" value="{{$v.ClienteDoc}}" inputmode="numeric" placeholder="Clientes varios"></label>
+      <label>DNI o RUC <input name="cliente_doc" value="{{$v.ClienteDoc}}" inputmode="numeric" placeholder="Clientes varios" data-pos-cliente autocomplete="off">
+        <small class="muted" data-pos-cliente-info></small></label>
       <label>Nombre <input name="cliente_nombre" value="{{$v.ClienteNombre}}"></label>
       <label>Dirección <input name="cliente_direccion" value="{{$v.ClienteDireccion}}"></label>
       <label>Correo <input name="cliente_email" type="email" value="{{$v.ClienteEmail}}"></label>

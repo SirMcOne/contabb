@@ -899,7 +899,7 @@ func TestPOSRender(t *testing.T) {
 		"po_vender": {`data-precio="11.80"`, `name="producto" value="CAFE"`, `value="01"`, `name="efectivo" value="50.00"`, `href="/cpe/9"`, "Yape / Plin",
 			`<option value="7751234567890" data-precio="11.80">`, `list="po-almacenes"`, `colspan="4"`, `data-pos-agregar="CAFE"`, "BEBIDAS",
 			`href="/pos/ventas/3/ticket"`, `vender?pedido=5`, "P-000005 · ANA", `name="pedido" value="5"`, `value="MAY" selected`, `name="accion" value="espera"`,
-			"Guardar y seguir en espera", `name="tipo" value="nota"`, `name="credito"`, `name="partes" value="3"`, `name="linea"`, "Ver el pedido"},
+			"Guardar y seguir en espera", `name="tipo" value="nota"`, `name="credito"`, `name="partes" value="3"`, `name="linea"`, "Ver el pedido", "data-pos-cliente"},
 		"po_turno": {"113.60", "A la caja fuerte", "B001-1", "/pos/turnos/4/cerrar", "Yape / Plin", "Por almacén", "TIENDA", "BARRA", "Boletas",
 			"1 cuentas en espera", `name="dejar_pedidos"`, `href="/ordenes/6"`, "OV-000006", `name="canjear_notas"`},
 		"po_turnos": {"/pos/turnos/4", "1 sin cobro"},

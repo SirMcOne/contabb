@@ -202,3 +202,24 @@ func (s *Service) EnviarLote(ctx context.Context, empresa, usuario int, ids []in
 	}
 	return res, nil
 }
+
+// EmitirOFirmar issues a draft. With the direct channel it signs it first,
+// so a sending that fails leaves it signed (numbered, with its hash, ready
+// to print) to send later from «Pendientes de envío» instead of a draft;
+// firmado tells so. An OSE signs and sends in one call: there the draft
+// stays as Emitir leaves it.
+func (s *Service) EmitirOFirmar(ctx context.Context, empresa, usuario int, id int64) (aviso string, firmado bool, err error) {
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return "", false, err
+	}
+	if cfg.Canal != "sunat" {
+		aviso, err = s.Emitir(ctx, empresa, usuario, id)
+		return aviso, false, err
+	}
+	if err := s.Firmar(ctx, empresa, id); err != nil {
+		return "", false, err
+	}
+	aviso, err = s.Enviar(ctx, empresa, usuario, id)
+	return aviso, err != nil, err
+}

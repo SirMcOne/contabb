@@ -126,7 +126,10 @@ func (s *Service) emitirCanje(ctx context.Context, empresa, usuario int, c Caja,
 	if _, err := s.fac.Guardar(ctx, empresa, usuario, cid, v); err != nil {
 		return err
 	}
-	_, err = s.fac.Emitir(ctx, empresa, usuario, cid)
+	_, firmado, err := s.fac.EmitirOFirmar(ctx, empresa, usuario, cid)
+	if firmado {
+		return nil // signed: it is sent later from «Pendientes de envío»
+	}
 	return err
 }
 

@@ -34,6 +34,7 @@ import (
 	"contabb/internal/ia"
 	"contabb/internal/inventario"
 	"contabb/internal/letras"
+	"contabb/internal/localization/pe"
 	"contabb/internal/localization/pe/gre"
 	"contabb/internal/money"
 	"contabb/internal/planilla"
@@ -93,6 +94,20 @@ type Server struct {
 func (s *Server) UsarDecolecta(c *decolecta.Client) {
 	s.dec = c
 	s.svc.Tasas = c
+	// the till looks up the customers not registered yet
+	s.pos.UsarConsulta(func(ctx context.Context, doc string) (string, string, error) {
+		var p decolecta.Persona
+		var err error
+		switch {
+		case len(doc) == 11 && pe.ValidRUC(doc):
+			p, err = c.RUC(ctx, doc)
+		case len(doc) == 8 && strings.Trim(doc, "0123456789") == "":
+			p, err = c.DNI(ctx, doc)
+		default:
+			return "", "", errors.New("documento inválido")
+		}
+		return p.Nombre, p.Direccion, err
+	})
 }
 
 var meses = []string{"Apertura", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre",
@@ -728,6 +743,7 @@ func (s *Server) routes() {
 	s.handle("POST /pos/config", s.poConfig, "pos_config")
 	s.handle("GET /pos/reportes/areas", s.poReporteAreas, "pos")
 	s.handle("GET /pos/ventas/{id}/ticket", s.poTicket, "pos")
+	s.handle("GET /api/pos/cliente", s.apiPosCliente, "pos")
 	// the dining room: waiters (pos_pedidos) and cashiers; each handler checks
 	s.handle("GET /pos/turnos/{id}/salon", s.poSalon, accesoLibre)
 	s.handle("POST /pos/turnos/{id}/pedidos", s.poNuevoPedido, accesoLibre)
