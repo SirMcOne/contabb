@@ -1,0 +1,519 @@
+package hotel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"contabb/internal/contab"
+	"contabb/internal/money"
+)
+
+// ---- reservas ----
+
+// States of a booking.
+const (
+	Tentativa  = "tentativa"
+	Confirmada = "confirmada"
+	EnCasa     = "en_casa"
+	Salida     = "salida"
+	Cancelada  = "cancelada"
+	NoShow     = "no_show"
+)
+
+var NombreEstado = map[string]string{Tentativa: "Tentativa", Confirmada: "Confirmada", EnCasa: "En casa", Salida: "Salida",
+	Cancelada: "Cancelada", NoShow: "No se presentó"}
+
+// Canales are where a booking comes from.
+var Canales = []string{"directo", "telefono", "correo", "web", "agencia", "otro"}
+
+var NombreCanal = map[string]string{"directo": "Directo", "telefono": "Teléfono", "correo": "Correo", "web": "Web", "agencia": "Agencia",
+	"otro": "Otro"}
+
+// ocupa lists, for SQL, the states that hold rooms.
+const ocupa = `('tentativa', 'confirmada', 'en_casa')`
+
+// Reserva is a booking: a customer, the dates and the rooms it takes.
+type Reserva struct {
+	ID                        int64
+	Numero                    int
+	ClienteDoc, ClienteNombre string
+	Telefono, Correo          string
+	Llegada, Salida           time.Time
+	Canal, Estado             string
+	Observaciones, Motivo     string
+	Usuario                   string
+	Creado                    time.Time
+	Lineas                    []LineaReserva
+}
+
+// Codigo is the booking's printed number.
+func (r Reserva) Codigo() string { return fmt.Sprintf("R-%06d", r.Numero) }
+
+// Noches is how many nights the booking takes.
+func (r Reserva) Noches() int { return int(r.Salida.Sub(r.Llegada).Hours() / 24) }
+
+// Editable tells whether the booking can still change.
+func (r Reserva) Editable() bool { return r.Estado == Tentativa || r.Estado == Confirmada }
+
+// Total is what the booking's rooms cost for all its nights.
+func (r Reserva) Total() money.Amount {
+	var t money.Amount
+	for _, l := range r.Lineas {
+		t += l.Precio * money.Amount(r.Noches())
+	}
+	return t
+}
+
+// LineaReserva is a room of a booking: its type and, once assigned, the room.
+type LineaReserva struct {
+	Linea          int
+	TipoID         int
+	Tipo           string
+	HabitacionID   int // 0: not assigned yet
+	Habitacion     string
+	Adultos, Ninos int
+	Precio         money.Amount // agreed per night, with IGV
+	Huesped        string
+}
+
+const reservaSelect = `SELECT r.id, r.numero, r.cliente_doc, r.cliente_nombre, r.telefono, r.correo, r.llegada, r.salida, r.canal, r.estado,
+		r.observaciones, r.motivo, COALESCE(u.alias, ''), r.creado
+	FROM hot_reservas r LEFT JOIN usuarios u ON u.id = r.usuario_id`
+
+func scanReserva(row pgx.CollectableRow) (Reserva, error) {
+	var r Reserva
+	return r, row.Scan(&r.ID, &r.Numero, &r.ClienteDoc, &r.ClienteNombre, &r.Telefono, &r.Correo, &r.Llegada, &r.Salida, &r.Canal, &r.Estado,
+		&r.Observaciones, &r.Motivo, &r.Usuario, &r.Creado)
+}
+
+func (s *Service) lineasReserva(ctx context.Context, id int64) ([]LineaReserva, error) {
+	rows, err := s.pool.Query(ctx, `SELECT l.linea, l.tipo_id, t.codigo, COALESCE(l.habitacion_id, 0), COALESCE(h.numero, ''), l.adultos, l.ninos,
+			l.precio, l.huesped
+		FROM hot_reserva_habitaciones l JOIN hot_tipos t ON t.id = l.tipo_id LEFT JOIN hot_habitaciones h ON h.id = l.habitacion_id
+		WHERE l.reserva_id=$1 ORDER BY l.linea`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[LineaReserva])
+}
+
+// Reserva reads a booking with its rooms.
+func (s *Service) Reserva(ctx context.Context, empresa int, id int64) (Reserva, error) {
+	rows, err := s.pool.Query(ctx, reservaSelect+` WHERE r.id=$1 AND r.empresa_id=$2`, id, empresa)
+	if err != nil {
+		return Reserva{}, err
+	}
+	r, err := pgx.CollectExactlyOneRow(rows, scanReserva)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, contab.ValidationError{"la reserva no existe"}
+	}
+	if err != nil {
+		return r, err
+	}
+	r.Lineas, err = s.lineasReserva(ctx, id)
+	return r, err
+}
+
+// FiltroReservas narrows the list of bookings.
+type FiltroReservas struct {
+	Desde, Hasta time.Time // stays that touch these dates
+	Estado       string    // "" all
+	Texto        string    // customer, document or number
+}
+
+// Reservas lists the bookings, by arrival.
+func (s *Service) Reservas(ctx context.Context, empresa int, f FiltroReservas) ([]Reserva, error) {
+	if err := s.vencerTentativas(ctx, empresa); err != nil {
+		return nil, err
+	}
+	texto := strings.ToUpper(strings.TrimSpace(f.Texto))
+	rows, err := s.pool.Query(ctx, reservaSelect+` WHERE r.empresa_id=$1 AND r.salida > $2 AND r.llegada <= $3 AND ($4 = '' OR r.estado = $4)
+			AND ($5 = '' OR upper(r.cliente_nombre) LIKE '%' || $5 || '%' OR r.cliente_doc = $5 OR 'R-' || lpad(r.numero::text, 6, '0') = $5)
+		ORDER BY r.llegada, r.numero LIMIT 500`, empresa, f.Desde, f.Hasta, f.Estado, texto)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, scanReserva)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].Lineas, err = s.lineasReserva(ctx, list[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return list, nil
+}
+
+// vencerTentativas cancels the tentative bookings not confirmed in the days
+// the setup gives.
+func (s *Service) vencerTentativas(ctx context.Context, empresa int) error {
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil || cfg.DiasTentativa == 0 {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='cancelada', motivo='Venció sin confirmarse', modificado=now()
+		WHERE empresa_id=$1 AND estado='tentativa' AND creado < now() - make_interval(days => $2)`, empresa, cfg.DiasTentativa)
+	return err
+}
+
+// reservaEnHabitacion is the code of another booking that holds a room
+// some night between llegada and salida (salida not included), or "".
+func (s *Service) reservaEnHabitacion(ctx context.Context, empresa, habitacion int, llegada, salida time.Time, salvo int64) string {
+	var numero int
+	err := s.pool.QueryRow(ctx, `SELECT r.numero FROM hot_reserva_habitaciones l JOIN hot_reservas r ON r.id = l.reserva_id
+		WHERE r.empresa_id=$1 AND l.habitacion_id=$2 AND r.estado IN `+ocupa+` AND r.llegada < $4 AND r.salida > $3 AND r.id <> $5
+		ORDER BY r.llegada LIMIT 1`, empresa, habitacion, llegada, salida, salvo).Scan(&numero)
+	if err != nil {
+		return ""
+	}
+	return Reserva{Numero: numero}.Codigo()
+}
+
+// GuardarReserva creates a booking (ID 0) or changes one still tentative or
+// confirmed. A room assigned must be of its type, not blocked and free;
+// a type cannot take more rooms than it has free any night, unless
+// sobreventa (the hotel_sobreventa permission) allows it. A room with no
+// agreed price takes the rates' suggestion.
+func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Reserva, sobreventa bool) (int64, error) {
+	r.ClienteDoc, r.ClienteNombre = strings.ToUpper(strings.TrimSpace(r.ClienteDoc)), strings.TrimSpace(r.ClienteNombre)
+	r.Telefono, r.Correo, r.Observaciones = strings.TrimSpace(r.Telefono), strings.TrimSpace(r.Correo), strings.TrimSpace(r.Observaciones)
+	if r.Canal == "" {
+		r.Canal = "directo"
+	}
+	var errs contab.ValidationError
+	if r.ClienteNombre == "" {
+		errs = append(errs, "indique el nombre del cliente")
+	}
+	if r.Llegada.IsZero() || r.Salida.IsZero() || !r.Llegada.Before(r.Salida) {
+		errs = append(errs, "indique la llegada y la salida, después de la llegada")
+	}
+	if NombreCanal[r.Canal] == "" {
+		errs = append(errs, "canal no válido")
+	}
+	estado := Tentativa
+	var ant Reserva
+	if r.ID != 0 {
+		var err error
+		ant, err = s.Reserva(ctx, empresa, r.ID)
+		if err != nil {
+			return 0, err
+		}
+		if !ant.Editable() {
+			return 0, contab.ValidationError{"la reserva está " + strings.ToLower(NombreEstado[ant.Estado]) + ": ya no se cambia"}
+		}
+		estado = ant.Estado
+	}
+	if len(errs) > 0 {
+		return 0, errs
+	}
+	tipos, err := s.Tipos(ctx, empresa, true)
+	if err != nil {
+		return 0, err
+	}
+	porID := map[int]Tipo{}
+	for _, t := range tipos {
+		porID[t.ID] = t
+	}
+	habs, err := s.Habitaciones(ctx, empresa, true)
+	if err != nil {
+		return 0, err
+	}
+	habPorID := map[int]Habitacion{}
+	for _, h := range habs {
+		habPorID[h.ID] = h
+	}
+	var lineas []LineaReserva
+	usadas := map[int]bool{}
+	for _, l := range r.Lineas {
+		if l.TipoID == 0 && l.HabitacionID == 0 {
+			continue
+		}
+		n := fmt.Sprintf("habitación %d: ", len(lineas)+1)
+		if h, ok := habPorID[l.HabitacionID]; l.HabitacionID != 0 && ok && l.TipoID == 0 {
+			l.TipoID = h.TipoID
+		}
+		t, ok := porID[l.TipoID]
+		if !ok {
+			errs = append(errs, n+"elija el tipo de habitación")
+			continue
+		}
+		if l.Adultos < 1 {
+			l.Adultos = 1
+		}
+		if l.Adultos > t.Adultos || l.Ninos > t.Ninos {
+			errs = append(errs, fmt.Sprintf("%s%s admite %d adultos y %d niños", n, t.Descripcion, t.Adultos, t.Ninos))
+		}
+		if l.Precio < 0 {
+			errs = append(errs, n+"el precio no puede ser negativo")
+		}
+		if l.Precio == 0 {
+			c, err := s.Cotizar(ctx, empresa, t.ID, r.Llegada, r.Salida)
+			if err != nil {
+				return 0, err
+			}
+			l.Precio = c.Promedio
+		}
+		if l.HabitacionID != 0 {
+			h, ok := habPorID[l.HabitacionID]
+			switch {
+			case !ok:
+				errs = append(errs, n+"la habitación no existe o no está activa")
+			case h.TipoID != t.ID:
+				errs = append(errs, fmt.Sprintf("%sla habitación %s no es del tipo %s", n, h.Numero, t.Codigo))
+			case usadas[h.ID]:
+				errs = append(errs, n+"la habitación "+h.Numero+" se repite")
+			default:
+				usadas[h.ID] = true
+				for d := r.Llegada; d.Before(r.Salida); d = d.AddDate(0, 0, 1) {
+					if h.Bloqueada(d) {
+						errs = append(errs, fmt.Sprintf("%sla habitación %s está bloqueada el %s (%s)", n, h.Numero, fecha(d), h.BloqueoMotivo))
+						break
+					}
+				}
+				if otra := s.reservaEnHabitacion(ctx, empresa, h.ID, r.Llegada, r.Salida, r.ID); otra != "" {
+					errs = append(errs, fmt.Sprintf("%sla habitación %s ya tiene la reserva %s en esas fechas", n, h.Numero, otra))
+				}
+			}
+		}
+		l.Huesped = strings.TrimSpace(l.Huesped)
+		l.Linea = len(lineas) + 1
+		lineas = append(lineas, l)
+	}
+	if len(lineas) == 0 && len(errs) == 0 {
+		errs = append(errs, "agregue al menos una habitación")
+	}
+	if len(errs) > 0 {
+		return 0, errs
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	// one booking at a time per company, so availability holds
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7150, $1)`, empresa); err != nil {
+		return 0, err
+	}
+	if !sobreventa {
+		pide := map[int]int{}
+		for _, l := range lineas {
+			pide[l.TipoID]++
+		}
+		d, err := s.disponibles(ctx, tx, empresa, r.Llegada, r.Salida, r.ID)
+		if err != nil {
+			return 0, err
+		}
+		// what the booking held before stays its own: only what it adds
+		// needs free rooms
+		tenia := func(tipo int, noche time.Time) int {
+			if noche.Before(ant.Llegada) || !noche.Before(ant.Salida) {
+				return 0
+			}
+			n := 0
+			for _, l := range ant.Lineas {
+				if l.TipoID == tipo {
+					n++
+				}
+			}
+			return n
+		}
+		for tipo, n := range pide {
+			for i, libres := range d[tipo] {
+				if libres < n && n > tenia(tipo, r.Llegada.AddDate(0, 0, i)) {
+					return 0, contab.ValidationError{fmt.Sprintf("no hay %d habitaciones %s libres la noche del %s (quedan %d)", n, porID[tipo].Codigo,
+						fecha(r.Llegada.AddDate(0, 0, i)), max(libres, 0))}
+				}
+			}
+		}
+	}
+	id := r.ID
+	if id == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO hot_reservas (empresa_id, numero, cliente_doc, cliente_nombre, telefono, correo, llegada, salida, canal, estado,
+				observaciones, usuario_id)
+			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, 0) FROM hot_reservas WHERE empresa_id=$1
+			RETURNING id`, empresa, r.ClienteDoc, r.ClienteNombre, r.Telefono, r.Correo, r.Llegada, r.Salida, r.Canal, estado, r.Observaciones,
+			usuario).Scan(&id)
+	} else {
+		_, err = tx.Exec(ctx, `UPDATE hot_reservas SET cliente_doc=$3, cliente_nombre=$4, telefono=$5, correo=$6, llegada=$7, salida=$8, canal=$9,
+				observaciones=$10, modificado=now() WHERE id=$1 AND empresa_id=$2`, id, empresa, r.ClienteDoc, r.ClienteNombre, r.Telefono, r.Correo,
+			r.Llegada, r.Salida, r.Canal, r.Observaciones)
+		if err == nil {
+			_, err = tx.Exec(ctx, `DELETE FROM hot_reserva_habitaciones WHERE reserva_id=$1`, id)
+		}
+	}
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range lineas {
+		var hab *int
+		if l.HabitacionID != 0 {
+			hab = &l.HabitacionID
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_habitaciones (reserva_id, linea, tipo_id, habitacion_id, adultos, ninos, precio, huesped)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, l.Linea, l.TipoID, hab, l.Adultos, l.Ninos, l.Precio, l.Huesped); err != nil {
+			return 0, err
+		}
+	}
+	return id, tx.Commit(ctx)
+}
+
+// Confirmar confirms a tentative booking.
+func (s *Service) Confirmar(ctx context.Context, empresa int, id int64) error {
+	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='confirmada', modificado=now() WHERE id=$1 AND empresa_id=$2 AND estado='tentativa'`,
+		id, empresa)
+	if err == nil && t.RowsAffected() == 0 {
+		return contab.ValidationError{"solo se confirma una reserva tentativa"}
+	}
+	return err
+}
+
+// Cancelar cancels a booking not checked in yet, with its reason.
+func (s *Service) Cancelar(ctx context.Context, empresa int, id int64, motivo string) error {
+	motivo = strings.TrimSpace(motivo)
+	if motivo == "" {
+		return contab.ValidationError{"indique el motivo de la cancelación"}
+	}
+	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='cancelada', motivo=$3, modificado=now()
+		WHERE id=$1 AND empresa_id=$2 AND estado IN ('tentativa', 'confirmada')`, id, empresa, motivo)
+	if err == nil && t.RowsAffected() == 0 {
+		return contab.ValidationError{"solo se cancela una reserva tentativa o confirmada"}
+	}
+	return err
+}
+
+// ---- disponibilidad y calendario ----
+
+type consultor interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// disponibles counts, by type and night from llegada to salida (not
+// included), the rooms not blocked and not held by a booking other than
+// salvo.
+func (s *Service) disponibles(ctx context.Context, q consultor, empresa int, llegada, salida time.Time, salvo int64) (map[int][]int, error) {
+	rows, err := q.Query(ctx, `WITH noches AS (SELECT generate_series($2::date, $3::date - 1, '1 day')::date AS d)
+		SELECT t.id, n.d,
+			(SELECT count(*) FROM hot_habitaciones h WHERE h.tipo_id = t.id AND h.activo
+				AND NOT (h.bloqueo_desde IS NOT NULL AND n.d BETWEEN h.bloqueo_desde AND h.bloqueo_hasta))
+			- (SELECT count(*) FROM hot_reserva_habitaciones l JOIN hot_reservas r ON r.id = l.reserva_id
+				WHERE l.tipo_id = t.id AND r.estado IN `+ocupa+` AND r.llegada <= n.d AND r.salida > n.d AND r.id <> $4)
+		FROM hot_tipos t CROSS JOIN noches n WHERE t.empresa_id=$1 AND t.activo ORDER BY t.id, n.d`, empresa, llegada, salida, salvo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int][]int{}
+	for rows.Next() {
+		var tipo, libres int
+		var d time.Time
+		if err := rows.Scan(&tipo, &d, &libres); err != nil {
+			return nil, err
+		}
+		out[tipo] = append(out[tipo], libres)
+	}
+	return out, rows.Err()
+}
+
+// Celda is a night of a room in the calendar.
+type Celda struct {
+	ReservaID int64
+	Codigo    string // the booking's
+	Cliente   string
+	Estado    string
+	Inicio    bool // the booking's first night shown
+	Bloqueo   string
+}
+
+// FilaCalendario is a room and its nights.
+type FilaCalendario struct {
+	Habitacion Habitacion
+	Celdas     []Celda
+}
+
+// DisponibilidadTipo is how many rooms of a type are free each night.
+type DisponibilidadTipo struct {
+	Tipo   Tipo
+	Libres []int
+}
+
+// Calendario is the rooms by night over some days, the rooms free by type,
+// and the bookings in those days with rooms not assigned yet.
+type Calendario struct {
+	Dias       []time.Time
+	Filas      []FilaCalendario
+	Tipos      []DisponibilidadTipo
+	SinAsignar []Reserva
+}
+
+func (s *Service) Calendario(ctx context.Context, empresa int, desde time.Time, dias int) (Calendario, error) {
+	if dias < 1 || dias > 62 {
+		dias = 14
+	}
+	hasta := desde.AddDate(0, 0, dias)
+	var c Calendario
+	for d := desde; d.Before(hasta); d = d.AddDate(0, 0, 1) {
+		c.Dias = append(c.Dias, d)
+	}
+	if err := s.vencerTentativas(ctx, empresa); err != nil {
+		return c, err
+	}
+	habs, err := s.Habitaciones(ctx, empresa, true)
+	if err != nil {
+		return c, err
+	}
+	fila := map[int]int{}
+	for i, h := range habs {
+		f := FilaCalendario{Habitacion: h, Celdas: make([]Celda, dias)}
+		for j, d := range c.Dias {
+			if h.Bloqueada(d) {
+				f.Celdas[j].Bloqueo = h.BloqueoMotivo
+			}
+		}
+		c.Filas = append(c.Filas, f)
+		fila[h.ID] = i
+	}
+	reservas, err := s.Reservas(ctx, empresa, FiltroReservas{Desde: desde, Hasta: hasta.AddDate(0, 0, -1)})
+	if err != nil {
+		return c, err
+	}
+	for _, r := range reservas {
+		if r.Estado != Tentativa && r.Estado != Confirmada && r.Estado != EnCasa {
+			continue
+		}
+		sinAsignar := false
+		for _, l := range r.Lineas {
+			i, ok := fila[l.HabitacionID]
+			if !ok {
+				sinAsignar = true
+				continue
+			}
+			for j, d := range c.Dias {
+				if !d.Before(r.Llegada) && d.Before(r.Salida) {
+					c.Filas[i].Celdas[j] = Celda{ReservaID: r.ID, Codigo: r.Codigo(), Cliente: r.ClienteNombre, Estado: r.Estado,
+						Inicio: d.Equal(r.Llegada) || j == 0, Bloqueo: c.Filas[i].Celdas[j].Bloqueo}
+				}
+			}
+		}
+		if sinAsignar {
+			c.SinAsignar = append(c.SinAsignar, r)
+		}
+	}
+	tipos, err := s.Tipos(ctx, empresa, true)
+	if err != nil {
+		return c, err
+	}
+	d, err := s.disponibles(ctx, s.pool, empresa, desde, hasta, 0)
+	if err != nil {
+		return c, err
+	}
+	for _, t := range tipos {
+		c.Tipos = append(c.Tipos, DisponibilidadTipo{Tipo: t, Libres: d[t.ID]})
+	}
+	return c, nil
+}

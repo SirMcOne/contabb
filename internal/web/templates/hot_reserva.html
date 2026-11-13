@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}{{$r := $d.R}}{{$csrf := .S.CSRF}}{{$edita := or (eq $r.ID 0) $r.Editable}}
+<div class="titlebar">
+  <h1>{{if $r.ID}}Reserva {{$r.Codigo}} · {{index $d.NombreEstado $r.Estado}}{{else}}Nueva reserva{{end}}</h1>
+  <div class="actions-inline"><a class="button" href="/hotel/calendario?desde={{$r.Llegada.Format "2006-01-02"}}">Calendario</a></div>
+</div>
+{{if $r.ID}}<p class="muted">Creada el {{fechahora $r.Creado}}{{with $r.Usuario}} por {{.}}{{end}}{{with $r.Motivo}} · motivo: {{.}}{{end}} ·
+  {{$r.Noches}} noches · total S/ {{amt0 $r.Total}}</p>{{end}}
+<form method="post" action="/hotel/reservas" class="stack" data-hot-reserva>
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{if $r.ID}}{{$r.ID}}{{end}}">
+  <fieldset {{if not $edita}}disabled{{end}}>
+  <div class="form-grid">
+    <label>DNI, RUC o pasaporte <input name="cliente_doc" value="{{$r.ClienteDoc}}" autocomplete="off" data-buscar-cliente="/api/hotel/cliente"
+      data-buscar-nombre="cliente_nombre" data-buscar-correo="correo"> <small class="muted" data-buscar-info></small></label>
+    <label class="wide">Cliente <input name="cliente_nombre" value="{{$r.ClienteNombre}}" required></label>
+    <label>Teléfono <input name="telefono" value="{{$r.Telefono}}" inputmode="tel"></label>
+    <label>Correo <input name="correo" type="email" value="{{$r.Correo}}"></label>
+    <label>Llegada <input type="date" name="llegada" value="{{$r.Llegada.Format "2006-01-02"}}" required></label>
+    <label>Salida <input type="date" name="salida" value="{{$r.Salida.Format "2006-01-02"}}" required></label>
+    <label>Canal <select name="canal">{{range $d.Canales}}<option value="{{.}}" {{if eq . $r.Canal}}selected{{end}}>{{index $d.NombreCanal .}}</option>{{end}}</select></label>
+  </div>
+  <h2>Habitaciones</h2>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Tipo</th><th>Habitación</th><th class="num">Adultos</th><th class="num">Niños</th><th class="num">Precio por noche</th><th>Huésped</th></tr></thead>
+    <tbody>
+    {{range $d.Filas}}{{$l := .}}<tr data-hot-linea>
+      <td><select name="tipo" aria-label="Tipo"><option value="">—</option>{{range $d.Tipos}}<option value="{{.ID}}" {{if eq .ID $l.TipoID}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></td>
+      <td><select name="habitacion" aria-label="Habitación"><option value="">Asignar después</option>{{range $d.Habitaciones}}<option value="{{.ID}}" data-tipo="{{.TipoID}}" {{if eq .ID $l.HabitacionID}}selected{{end}}>{{.Numero}} ({{.Tipo}})</option>{{end}}</select></td>
+      <td><input name="adultos" value="{{if $l.Adultos}}{{$l.Adultos}}{{end}}" inputmode="numeric" class="num" size="3" placeholder="1" aria-label="Adultos"></td>
+      <td><input name="ninos" value="{{if $l.Ninos}}{{$l.Ninos}}{{end}}" inputmode="numeric" class="num" size="3" placeholder="0" aria-label="Niños"></td>
+      <td><input name="precio" value="{{if $l.Precio}}{{$l.Precio.String}}{{end}}" inputmode="decimal" class="num" size="8" placeholder="según tarifa" aria-label="Precio por noche" data-hot-precio></td>
+      <td><input name="huesped" value="{{$l.Huesped}}" placeholder="el cliente" aria-label="Huésped"></td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Sin precio, la reserva toma el promedio de las tarifas de cada noche (temporadas y días de la semana); el sugerido aparece al
+    elegir el tipo. La habitación puede asignarse después: mientras tanto la reserva descuenta la disponibilidad de su tipo.</p>
+  <label>Observaciones <textarea name="observaciones" rows="2">{{$r.Observaciones}}</textarea></label>
+  {{if $edita}}<div class="actions"><button class="primary">Guardar reserva</button></div>{{end}}
+  </fieldset>
+</form>
+{{if and $r.ID (eq $r.Estado "tentativa")}}<form method="post" action="/hotel/reservas/{{$r.ID}}/confirmar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <button>Confirmar reserva</button></form>{{end}}
+{{if and $r.ID $r.Editable}}<form method="post" action="/hotel/reservas/{{$r.ID}}/cancelar" class="inline" data-confirm="¿Cancelar la reserva {{$r.Codigo}}?">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input name="motivo" placeholder="Motivo de la cancelación" required aria-label="Motivo">
+  <button class="danger">Cancelar reserva</button></form>{{end}}
+{{end}}

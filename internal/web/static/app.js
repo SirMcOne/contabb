@@ -31,6 +31,63 @@
 
   // Point of sale: each row's price and amount, the total and the change.
   // The server computes the voucher; this is only a guide for the cashier.
+  // a document typed fills the customer: registered, or SUNAT's or RENIEC's
+  document.querySelectorAll("input[data-buscar-cliente]").forEach(function (input) {
+    var info = input.parentNode.querySelector("[data-buscar-info]"), buscado = "";
+    var poner = function (campo, valor) {
+      var el = campo && input.form.querySelector("[name=" + campo + "]");
+      if (el && valor && (el.value === "" || el.dataset.auto === "1")) { el.value = valor; el.dataset.auto = "1"; }
+    };
+    var buscar = function () {
+      var n = input.value.trim();
+      if (n === buscado || !/^(\d{8}|\d{11})$/.test(n)) return;
+      buscado = n;
+      if (info) { info.className = "muted"; info.textContent = "buscando…"; }
+      fetch(input.dataset.buscarCliente + "?doc=" + encodeURIComponent(n))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { if (info) { info.className = "warn"; info.textContent = j.error; } return; }
+          poner(input.dataset.buscarNombre, j.nombre);
+          poner(input.dataset.buscarCorreo, j.email);
+          if (info) { info.className = "muted"; info.textContent = j.origen === "registrado" ? "cliente registrado" : "datos de " + j.origen; }
+        })
+        .catch(function () { if (info) { info.className = "warn"; info.textContent = "no se pudo consultar"; } });
+    };
+    input.addEventListener("input", buscar);
+    input.addEventListener("change", buscar);
+  });
+
+  // a booking suggests each room's price from the rates, and offers the
+  // rooms of its type
+  document.querySelectorAll("form[data-hot-reserva]").forEach(function (f) {
+    var sugerir = function (tr) {
+      var tipo = tr.querySelector("[name=tipo]").value, precio = tr.querySelector("[data-hot-precio]");
+      var hab = tr.querySelector("[name=habitacion]");
+      hab.querySelectorAll("option[data-tipo]").forEach(function (o) { o.hidden = tipo !== "" && o.dataset.tipo !== tipo; });
+      var ll = f.querySelector("[name=llegada]").value, sa = f.querySelector("[name=salida]").value;
+      if (!tipo || !ll || !sa) { precio.placeholder = "según tarifa"; return; }
+      fetch("/api/hotel/cotizar?tipo=" + tipo + "&llegada=" + ll + "&salida=" + sa)
+        .then(function (r) { return r.json(); })
+        .then(function (j) { precio.placeholder = j.error ? "según tarifa" : j.promedio + " (" + j.noches + " noches: " + j.total + ")"; });
+    };
+    f.querySelectorAll("[data-hot-linea]").forEach(function (tr) {
+      tr.querySelector("[name=tipo]").addEventListener("change", function () { sugerir(tr); });
+      // a room chosen first sets its type
+      tr.querySelector("[name=habitacion]").addEventListener("change", function (e) {
+        var o = e.target.selectedOptions[0];
+        if (o && o.dataset.tipo) { tr.querySelector("[name=tipo]").value = o.dataset.tipo; sugerir(tr); }
+      });
+      var o = tr.querySelector("[name=habitacion]").selectedOptions[0];
+      if (o && o.dataset.tipo && !tr.querySelector("[name=tipo]").value) tr.querySelector("[name=tipo]").value = o.dataset.tipo;
+      if (tr.querySelector("[name=tipo]").value) sugerir(tr);
+    });
+    ["llegada", "salida"].forEach(function (k) {
+      f.querySelector("[name=" + k + "]").addEventListener("change", function () {
+        f.querySelectorAll("[data-hot-linea]").forEach(sugerir);
+      });
+    });
+  });
+
   // the kitchen screen reloads itself; a round's tickets print themselves
   // (silently in a kiosk-mode browser)
   document.querySelectorAll("[data-recargar]").forEach(function (el) {

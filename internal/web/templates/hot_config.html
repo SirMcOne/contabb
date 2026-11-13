@@ -1,0 +1,86 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Cfg}}{{$csrf := .S.CSRF}}
+<h1>Configuración del hotel</h1>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="config">
+  <label>Hora de check-in <input name="hora_checkin" value="{{$c.HoraCheckin}}" placeholder="14:00"></label>
+  <label>Hora de check-out <input name="hora_checkout" value="{{$c.HoraCheckout}}" placeholder="12:00"></label>
+  <label>Producto del alojamiento <input name="producto_alojamiento" value="{{$c.ProductoAlojamiento}}" placeholder="Código de un servicio"></label>
+  <label>Días para confirmar una reserva tentativa <input name="dias_tentativa" value="{{$c.DiasTentativa}}" inputmode="numeric" class="num"></label>
+  <p class="wide muted">Las noches se facturan con el producto del alojamiento (un servicio del catálogo) o con el de cada tipo de habitación. Una
+    reserva tentativa que no se confirma en esos días se cancela sola (0: nunca).</p>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+
+<h2>Tipos de habitación</h2>
+{{if $d.Tipos}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th class="num">Adultos</th><th class="num">Niños</th><th>Camas</th><th class="num">Tarifa base</th><th class="num">Habitaciones</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Tipos}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Descripcion}}</td><td class="num">{{.Adultos}}</td>
+    <td class="num">{{.Ninos}}</td><td>{{.Camas}}</td><td class="num">{{amt0 .Precio}}</td><td class="num">{{.Habitaciones}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details {{if not $d.Tipos}}open{{end}}><summary>Crear o cambiar un tipo</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="tipo">
+  <label>Código <input name="codigo" required placeholder="MAT"></label>
+  <label>Descripción <input name="descripcion" required placeholder="Matrimonial"></label>
+  <label>Adultos <input name="adultos" value="2" inputmode="numeric" class="num"></label>
+  <label>Niños <input name="ninos" value="0" inputmode="numeric" class="num"></label>
+  <label>Camas <input name="camas" placeholder="1 queen"></label>
+  <label>Tarifa base por noche (con IGV) <input name="precio" inputmode="decimal" class="num"></label>
+  <label>Producto propio <input name="producto" placeholder="el de la configuración"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
+  <p class="wide muted">Escriba el código de un tipo existente para cambiarlo.</p>
+  <div class="actions wide"><button>Guardar tipo</button></div>
+</form>
+</details>
+
+<h2>Habitaciones</h2>
+{{if $d.Habitaciones}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Número</th><th>Piso</th><th>Tipo</th><th>Bloqueo</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Habitaciones}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Numero}}</td><td>{{.Piso}}</td><td>{{.Tipo}}</td>
+    <td>{{if .BloqueoDesde}}{{fecha .BloqueoDesde}} a {{fecha .BloqueoHasta}}: {{.BloqueoMotivo}}{{end}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details {{if and $d.Tipos (not $d.Habitaciones)}}open{{end}}><summary>Crear o cambiar una habitación</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="habitacion">
+  <label>Número <input name="numero" required placeholder="101"></label>
+  <label>Piso <input name="piso"></label>
+  <label>Tipo <select name="tipo">{{range $d.Tipos}}<option value="{{.ID}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <label>Bloqueada desde <input type="date" name="bloqueo_desde"></label>
+  <label>hasta <input type="date" name="bloqueo_hasta"></label>
+  <label class="wide">Motivo del bloqueo <input name="bloqueo_motivo" placeholder="Mantenimiento, pintura…"></label>
+  <p class="wide muted">Escriba el número de una habitación existente para cambiarla. Una habitación bloqueada no se reserva esos días.</p>
+  <div class="actions wide"><button>Guardar habitación</button></div>
+</form>
+</details>
+
+<h2>Tarifas por temporada</h2>
+{{if $d.Tarifas}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Tipo</th><th>Tarifa</th><th>Desde</th><th>Hasta</th><th>Días</th><th class="num">Precio</th><th class="num">Estancia mínima</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Tarifas}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Tipo}}</td><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td>{{fecha .Hasta}}</td>
+    <td class="code">{{.Dias}}</td><td class="num">{{amt0 .Precio}}</td><td class="num">{{.EstanciaMinima}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear una tarifa</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="tarifa">
+  <label>Tipo <select name="tipo">{{range $d.Tipos}}<option value="{{.ID}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Nombre <input name="nombre" required placeholder="Temporada alta, fin de semana…"></label>
+  <label>Desde <input type="date" name="desde" required></label>
+  <label>Hasta <input type="date" name="hasta" required></label>
+  <fieldset class="wide"><legend>Días de la semana</legend>{{range $d.Dias}}<label class="check"><input type="checkbox" name="dias" value="{{.Codigo}}" checked> {{.Nombre}}</label> {{end}}</fieldset>
+  <label>Precio por noche (con IGV) <input name="precio" inputmode="decimal" class="num" required></label>
+  <label>Estancia mínima (noches) <input name="estancia_minima" value="1" inputmode="numeric" class="num"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <p class="wide muted">Cada noche toma la tarifa más específica que la cubre (la temporada más corta; si empatan, la más barata) cuando la
+    estancia cumple su mínimo; si ninguna, la tarifa base del tipo.</p>
+  <div class="actions wide"><button>Guardar tarifa</button></div>
+</form>
+</details>
+{{end}}

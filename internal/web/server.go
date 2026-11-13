@@ -31,6 +31,7 @@ import (
 	"contabb/internal/decolecta"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
+	"contabb/internal/hotel"
 	"contabb/internal/ia"
 	"contabb/internal/inventario"
 	"contabb/internal/letras"
@@ -72,6 +73,7 @@ type Server struct {
 	pre   *presupuesto.Service
 	pos   *pos.Service
 	prod  *produccion.Service
+	hot   *hotel.Service
 	cron  *cumplimiento.Cronograma // SUNAT's schedule, loaded from the console
 	ia    *ia.Service              // optional: questions in natural language
 
@@ -309,6 +311,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.pre = presupuesto.New(pool)
 	s.pos = pos.New(pool, s.svc, s.fac, s.crm, s.inv)
 	s.prod = produccion.New(pool, s.inv)
+	s.hot = hotel.New(pool)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
 	s.leg = planilla.New(pool, nil, nil)
@@ -744,6 +747,17 @@ func (s *Server) routes() {
 	s.handle("GET /pos/reportes/areas", s.poReporteAreas, "pos")
 	s.handle("GET /pos/ventas/{id}/ticket", s.poTicket, "pos")
 	s.handle("GET /api/pos/cliente", s.apiPosCliente, "pos")
+	s.handle("GET /hotel", s.hotCalendario, "hotel")
+	s.handle("GET /hotel/calendario", s.hotCalendario, "hotel")
+	s.handle("GET /hotel/reservas", s.hotReservas, "hotel")
+	s.handle("GET /hotel/reservas/nueva", s.hotReserva, "hotel")
+	s.handle("GET /hotel/reservas/{id}", s.hotReserva, "hotel")
+	s.handle("POST /hotel/reservas", s.hotReservaGuardar, "hotel")
+	s.handle("POST /hotel/reservas/{id}/{accion}", s.hotReservaAccion, "hotel")
+	s.handle("GET /api/hotel/cotizar", s.apiHotCotizar, "hotel")
+	s.handle("GET /api/hotel/cliente", s.apiHotCliente, "hotel")
+	s.handle("GET /hotel/config", s.hotConfig, "hotel_config")
+	s.handle("POST /hotel/config", s.hotConfig, "hotel_config")
 	// the dining room: waiters (pos_pedidos) and cashiers; each handler checks
 	s.handle("GET /pos/turnos/{id}/salon", s.poSalon, accesoLibre)
 	s.handle("POST /pos/turnos/{id}/pedidos", s.poNuevoPedido, accesoLibre)

@@ -5,7 +5,7 @@ Guía para cualquier agente que trabaje en este repositorio. Tiene cuatro partes
 - **Parte A:** reglas permanentes del proyecto.
 - **Parte B:** el ERP completo: arquitectura, módulos, tablas, rutas, permisos y cómo se conectan.
 - **Parte C:** el proyecto **POS multirrubro**, detallado por fases (terminado y desplegado).
-- **Parte D:** el proyecto siguiente, **módulo de hoteles**: plan por revisar.
+- **Parte D:** el proyecto en curso, **módulo de hoteles**, por fases.
 
 Léala entera antes de tocar código. Si algo de aquí contradice al código, manda el código: verifíquelo y corrija este archivo.
 
@@ -27,7 +27,7 @@ ERP para empresas del Perú (contabb.com). Un solo binario Go que sirve HTML ren
 | Ruta | Contenido |
 | --- | --- |
 | `cmd/contabb` | El binario y sus subcomandos (`usuario`, etc.) |
-| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `051_pos_envio.sql`; la siguiente es **052** |
+| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `052_hoteles.sql`; la siguiente es **053** |
 | `internal/contab` | Plan de cuentas, comprobantes contables (`contab.Save`), `contab.ValidationError` |
 | `internal/money` | `money.Amount`: **int64 en céntimos**. Nunca `float64` para dinero |
 | `internal/localization/pe/cpe` | Estructura del comprobante electrónico (`cpe.Comprobante`, `cpe.Item`), `Calcular`, `Validar` |
@@ -186,6 +186,11 @@ Ver la Parte C, sección C.3.
 - **Recetas** (`recetas` + `receta_insumos`; órdenes en `produccion_ordenes` + `produccion_consumos`): producto que se elabora, rendimiento por lote, materiales con merma, mano de obra e indirectos por lote; `CostoEstandar`.
 - **Órdenes:** `NuevaOrden` (planificada), `Terminar` (movimiento 10 de salida de materiales y 19 de entrada del producto, documento OP), `Recalcular`, `Anular`.
 - **Permiso:** `produccion`. **Manual:** 24.
+
+### B.3.8b Hotel (`internal/hotel`)
+
+- **Migración:** 052 (fase H1). Tipos de habitación, habitaciones con bloqueo por fechas, tarifas por temporada, reservas con disponibilidad y calendario. Las fases siguientes (estadías, folio, check-out, cargos desde el POS, limpieza, reportes) están en la Parte D.
+- **Permisos:** `hotel`, `hotel_config`, `hotel_sobreventa`. **Manual:** 25.
 
 ### B.3.9 Tesorería (`internal/tesoreria`) y presupuestos (`internal/presupuesto`)
 
@@ -598,7 +603,7 @@ Actualice esta tabla al terminar cada fase.
 
 # Parte D. Proyecto: módulo de hoteles
 
-Estado: **plan para revisar con el usuario; nada programado.** Las decisiones marcadas «propuesta» esperan su visto bueno (D.9).
+Estado: **en curso.** El usuario aceptó las propuestas por defecto de D.9. Avance en D.10.
 
 ## D.1 Objetivo y alcance
 
@@ -774,4 +779,5 @@ Cada fase sigue las reglas de C.7: migración propia, pruebas de dominio y de vi
 | Fase | Estado | Commit | Notas |
 | --- | --- | --- | --- |
 | Medios de pago extensibles (preparación) | Desplegada | (mismo commit que el envío por caja) | `pos.MediosPago` (código, nombre, en pantalla, con cobranza, cuenta); `Medios`, `NombreMedio` y la lista SQL de medios sin cobranza salen de la tabla |
-| H1 a H5 | Pendiente | — | — |
+| H1. Maestros, reservas y calendario | Desplegada | (ver git log) | Migración 052 (`hot_config`, `hot_tipos`, `hot_habitaciones` con bloqueo por fechas y `estado_limpieza` para H4, `hot_tarifas`, `hot_reservas`, `hot_reserva_habitaciones`). Paquete `internal/hotel`: `Config`, `Tipos`, `Habitaciones`, `Tarifas`, `Cotizar` (tarifa más específica por noche con estancia mínima, si no la base), `GuardarReserva` (sin choque de habitación ni bloqueo, capacidad del tipo, disponibilidad por tipo y noche bajo bloqueo consultivo, al editar solo se exige lo que se agrega, precio vacío = promedio cotizado), `Confirmar`, `Cancelar`, vencimiento de tentativas, `Calendario`. Web `internal/web/hotel.go`: `/hotel/calendario`, `/hotel/reservas`, `/hotel/reservas/{id}`, `/hotel/config`, `/api/hotel/cotizar`, `/api/hotel/cliente`; permisos `hotel`, `hotel_config`, `hotel_sobreventa`; manual 25. Pruebas: `hotel/hotel_test.go`, `TestHotelRender`. Decisiones de D.9 aplicadas por defecto (aceptadas por el usuario) |
+| H2 a H5 | Pendiente | — | — |

@@ -15,6 +15,7 @@ import (
 	"contabb/internal/cumplimiento"
 	"contabb/internal/etiquetas"
 	"contabb/internal/facturacion"
+	"contabb/internal/hotel"
 	"contabb/internal/inventario"
 	"contabb/internal/letras"
 	"contabb/internal/localization/pe/cpe"
@@ -1052,5 +1053,57 @@ func TestSalonRender(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "/salon") || strings.Contains(buf.String(), "/vender") {
 		t.Error("the waiter's start page")
+	}
+}
+
+func TestHotelRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := func(v string) time.Time { x, _ := time.Parse("2006-01-02", v); return x }
+	tipo := hotel.Tipo{ID: 1, Codigo: "MAT", Descripcion: "Matrimonial", Adultos: 2, Precio: 15000, Activo: true, Habitaciones: 2}
+	hab := hotel.Habitacion{ID: 3, Numero: "101", Piso: "1", TipoID: 1, Tipo: "MAT", Activo: true}
+	bloq := d("2026-12-04")
+	hab2 := hotel.Habitacion{ID: 4, Numero: "102", TipoID: 1, Tipo: "MAT", Activo: true, BloqueoDesde: &bloq, BloqueoHasta: &bloq, BloqueoMotivo: "Pintura"}
+	res := hotel.Reserva{ID: 9, Numero: 9, ClienteNombre: "ANA PEREZ", ClienteDoc: "12345678", Llegada: d("2026-12-03"), Salida: d("2026-12-05"),
+		Canal: "directo", Estado: hotel.Tentativa, Creado: d("2026-11-13"),
+		Lineas: []hotel.LineaReserva{{Linea: 1, TipoID: 1, Tipo: "MAT", HabitacionID: 3, Habitacion: "101", Adultos: 2, Precio: 17000}}}
+	cal := hotel.Calendario{Dias: []time.Time{d("2026-12-03"), d("2026-12-04"), d("2026-12-05")},
+		Filas: []hotel.FilaCalendario{{Habitacion: hab, Celdas: []hotel.Celda{{ReservaID: 9, Codigo: "R-000009", Cliente: "ANA PEREZ", Estado: "tentativa",
+			Inicio: true}, {ReservaID: 9, Codigo: "R-000009", Cliente: "ANA PEREZ", Estado: "tentativa"}, {}}},
+			{Habitacion: hab2, Celdas: []hotel.Celda{{}, {Bloqueo: "Pintura"}, {}}}},
+		Tipos:      []hotel.DisponibilidadTipo{{Tipo: tipo, Libres: []int{1, 0, 2}}},
+		SinAsignar: []hotel.Reserva{res}}
+	paginas := map[string]map[string]any{
+		"hot_calendario": {"C": cal, "Desde": d("2026-12-03"), "Antes": d("2026-11-30"), "Despues": d("2026-12-06"), "Dias": 3, "Hoy": d("2026-12-03"),
+			"NombreEstado": hotel.NombreEstado},
+		"hot_reservas": {"Lista": []hotel.Reserva{res}, "F": hotel.FiltroReservas{Desde: d("2026-12-01"), Hasta: d("2026-12-31")},
+			"NombreEstado": hotel.NombreEstado, "Estados": []string{"tentativa", "confirmada"}},
+		"hot_reserva": {"R": res, "Filas": append(res.Lineas, hotel.LineaReserva{}), "Tipos": []hotel.Tipo{tipo}, "Habitaciones": []hotel.Habitacion{hab, hab2},
+			"Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal, "NombreEstado": hotel.NombreEstado},
+		"hot_config": {"Cfg": hotel.Config{HoraCheckin: "14:00", HoraCheckout: "12:00", ProductoAlojamiento: "ALOJ", DiasTentativa: 2},
+			"Tipos": []hotel.Tipo{tipo}, "Habitaciones": []hotel.Habitacion{hab, hab2},
+			"Tarifas": []hotel.Tarifa{{ID: 1, TipoID: 1, Tipo: "MAT", Nombre: "Fin de semana", Desde: d("2026-01-01"), Hasta: d("2026-12-31"), Dias: "56",
+				Precio: 18000, EstanciaMinima: 2, Activo: true}},
+			"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"7", "Do"}}},
+	}
+	want := map[string][]string{
+		"hot_calendario": {`href="/hotel/reservas/9"`, "ANA PEREZ", "Bloqueada: Pintura", "MAT · libres", `class="num lleno"`, "nueva?habitacion=4&amp;llegada=2026-12-03",
+			"R-000009", "desde=2026-12-06"},
+		"hot_reservas": {"R-000009", "ANA PEREZ", "MAT 101", "340.00", "Tentativa"},
+		"hot_reserva":  {"Reserva R-000009 · Tentativa", `value="12345678"`, `data-buscar-cliente="/api/hotel/cliente"`, `value="3" data-tipo="1" selected`, `value="170.00"`, "/hotel/reservas/9/confirmar", "/hotel/reservas/9/cancelar", "data-hot-reserva"},
+		"hot_config":   {`name="hora_checkin" value="14:00"`, "Matrimonial", "04/12/2026 a 04/12/2026: Pintura", "Fin de semana", "180.00", `name="que" value="tarifa"`},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{S: &session{EsAdmin: true}, Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
 	}
 }

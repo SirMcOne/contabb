@@ -424,3 +424,18 @@ table.presupuesto select { max-width: 12rem; }
 .pos-comanda header { display: flex; flex-direction: column; margin-bottom: .4rem; }
 .pos-comanda ul { margin: 0 0 .5rem; padding-left: 1rem; font-size: 1.1rem; }
 .pos-comanda li.void { text-decoration: line-through; opacity: .6; }
+/* hotel calendar */
+.hot-calendario th, .hot-calendario td { padding: .2rem .3rem; text-align: center; white-space: nowrap; min-width: 2.4rem; }
+.hot-calendario tbody th { text-align: left; }
+.hot-calendario .finde { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.hot-calendario .hoy { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hot-calendario .hot-libres td { font-size: .85rem; }
+.hot-calendario .lleno { color: var(--danger, #b42318); font-weight: 600; }
+/* the customer's name runs over the booking's nights without widening the day */
+.hot-calendario .hot-ocupada { background: color-mix(in srgb, var(--accent) 22%, transparent); position: relative; height: 1.6rem; }
+.hot-calendario .hot-ocupada a { position: absolute; left: .3rem; top: .2rem; z-index: 1; white-space: nowrap; }
+.hot-calendario .estado-tentativa { background: color-mix(in srgb, var(--warn, #b54708) 18%, transparent); }
+.hot-calendario .estado-en_casa { background: color-mix(in srgb, var(--ok, #1a7f37) 22%, transparent); }
+.hot-calendario .hot-bloqueo { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(0, 0, 0, .12) 4px 8px); }
+.hot-calendario .hot-libre { display: block; color: transparent; text-decoration: none; }
+.hot-calendario td:hover .hot-libre { color: var(--accent); }

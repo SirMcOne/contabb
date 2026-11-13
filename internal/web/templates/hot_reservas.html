@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$d := .Data}}{{$f := $d.F}}
+<div class="titlebar">
+  <h1>Reservas</h1>
+  <div class="actions-inline"><a class="button primary" href="/hotel/reservas/nueva">Nueva reserva</a> <a class="button" href="/hotel/calendario">Calendario</a></div>
+</div>
+<form method="get" action="/hotel/reservas" class="form-grid filters">
+  <label>Desde <input type="date" name="desde" value="{{$f.Desde.Format "2006-01-02"}}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{$f.Hasta.Format "2006-01-02"}}"></label>
+  <label>Estado <select name="estado"><option value="">Todos</option>{{range $d.Estados}}<option value="{{.}}" {{if eq . $f.Estado}}selected{{end}}>{{index $d.NombreEstado .}}</option>{{end}}</select></label>
+  <label>Cliente, documento o número <input name="q" value="{{$f.Texto}}"></label>
+  <div class="actions"><button>Buscar</button></div>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Reserva</th><th>Cliente</th><th>Llegada</th><th>Salida</th><th class="num">Noches</th><th>Habitaciones</th><th class="num">Total</th><th>Estado</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr {{if or (eq .Estado "cancelada") (eq .Estado "no_show")}}class="void"{{end}}><td class="code"><a href="/hotel/reservas/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.ClienteNombre}}{{with .Telefono}} <small class="muted">{{.}}</small>{{end}}</td><td>{{fecha .Llegada}}</td><td>{{fecha .Salida}}</td>
+    <td class="num">{{.Noches}}</td><td>{{range $i, $l := .Lineas}}{{if $i}}, {{end}}{{$l.Tipo}}{{with $l.Habitacion}} {{.}}{{end}}{{end}}</td>
+    <td class="num">{{amt0 .Total}}</td><td>{{index $d.NombreEstado .Estado}}</td></tr>
+  {{else}}<tr><td colspan="8" class="empty">No hay reservas en esas fechas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

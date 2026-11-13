@@ -68,6 +68,9 @@ Para cada usuario se indica:
 | Crédito en el punto de venta | Vender al crédito y dejar notas de venta por pagar, dentro de la línea de crédito del cliente |
 | Pedidos del punto de venta | Mozos: tomar pedidos de mesas, para llevar y delivery, enviarlos a cocina y dar la precuenta, sin cobrar |
 | Anular en el punto de venta | Anular productos de un pedido ya enviados a cocina, con su motivo |
+| Hotel | Reservas, calendario de habitaciones y disponibilidad |
+| Configurar el hotel | Tipos de habitación, habitaciones, tarifas por temporada y configuración |
+| Sobreventa del hotel | Reservar aunque el tipo de habitación no tenga disponibilidad |
 | Producción | Recetas y órdenes de producción: consumo de materiales e ingreso del producto terminado |
 | Presupuestos | Crear presupuestos, cambiar los borradores y ver la ejecución presupuestal |
 | Aprobar presupuestos | Aprobar y reabrir presupuestos |

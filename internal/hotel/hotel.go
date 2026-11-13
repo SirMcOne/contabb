@@ -1,0 +1,371 @@
+// Package hotel runs a lodging establishment: room types and rooms, rates
+// by season, bookings with their availability and, in later phases, the
+// stays with their guests and folio. What is charged is invoiced through
+// sales orders and vouchers, as the rest of the ERP does.
+package hotel
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"contabb/internal/contab"
+	"contabb/internal/money"
+)
+
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+var peru = time.FixedZone("PET", -5*3600)
+
+// Hoy is today's date in Peru.
+func Hoy() time.Time {
+	t := time.Now().In(peru)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// ---- configuración ----
+
+// Config is a company's hotel setup.
+type Config struct {
+	HoraCheckin, HoraCheckout string
+	ProductoAlojamiento       string // the service the nights are invoiced with
+	DiasTentativa             int    // a tentative booking lapses after these days unless confirmed
+}
+
+func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
+	c := Config{HoraCheckin: "14:00", HoraCheckout: "12:00", DiasTentativa: 2}
+	err := s.pool.QueryRow(ctx, `SELECT hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa FROM hot_config WHERE empresa_id=$1`,
+		empresa).Scan(&c.HoraCheckin, &c.HoraCheckout, &c.ProductoAlojamiento, &c.DiasTentativa)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, nil
+	}
+	return c, err
+}
+
+func horaValida(h string) bool {
+	_, err := time.Parse("15:04", h)
+	return err == nil
+}
+
+func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) error {
+	c.HoraCheckin, c.HoraCheckout = strings.TrimSpace(c.HoraCheckin), strings.TrimSpace(c.HoraCheckout)
+	c.ProductoAlojamiento = strings.ToUpper(strings.TrimSpace(c.ProductoAlojamiento))
+	var errs contab.ValidationError
+	if !horaValida(c.HoraCheckin) || !horaValida(c.HoraCheckout) {
+		errs = append(errs, "las horas de check-in y check-out van como 14:00")
+	}
+	if c.DiasTentativa < 0 {
+		errs = append(errs, "los días de una reserva tentativa no pueden ser negativos")
+	}
+	if m := s.servicio(ctx, empresa, c.ProductoAlojamiento); m != "" {
+		errs = append(errs, m)
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	_, err := s.pool.Exec(ctx, `INSERT INTO hot_config (empresa_id, hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa)
+		VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (empresa_id) DO UPDATE SET hora_checkin=EXCLUDED.hora_checkin, hora_checkout=EXCLUDED.hora_checkout,
+			producto_alojamiento=EXCLUDED.producto_alojamiento, dias_tentativa=EXCLUDED.dias_tentativa`,
+		empresa, c.HoraCheckin, c.HoraCheckout, c.ProductoAlojamiento, c.DiasTentativa)
+	return err
+}
+
+// servicio checks the lodging service of the catalogue, when given.
+func (s *Service) servicio(ctx context.Context, empresa int, codigo string) string {
+	if codigo == "" {
+		return ""
+	}
+	var tipo string
+	var activo bool
+	if err := s.pool.QueryRow(ctx, `SELECT tipo, activo FROM productos WHERE empresa_id=$1 AND codigo=$2`, empresa, codigo).Scan(&tipo, &activo); err != nil {
+		return "el producto " + codigo + " no existe"
+	}
+	if tipo != "S" || !activo {
+		return "el alojamiento se factura con un servicio activo del catálogo: " + codigo + " no lo es"
+	}
+	return ""
+}
+
+// ---- tipos de habitación ----
+
+// Tipo is a room type: who fits and its rack rate.
+type Tipo struct {
+	ID                  int
+	Codigo, Descripcion string
+	Adultos, Ninos      int
+	Camas               string
+	Precio              money.Amount // rack rate per night, with IGV
+	Producto            string       // its own lodging service; empty: the setup's
+	Activo              bool
+	Habitaciones        int
+}
+
+func (s *Service) Tipos(ctx context.Context, empresa int, soloActivos bool) ([]Tipo, error) {
+	rows, err := s.pool.Query(ctx, `SELECT t.id, t.codigo, t.descripcion, t.adultos, t.ninos, t.camas, t.precio, t.producto, t.activo,
+			(SELECT count(*) FROM hot_habitaciones h WHERE h.tipo_id = t.id AND h.activo)::int
+		FROM hot_tipos t WHERE t.empresa_id=$1 AND (t.activo OR NOT $2) ORDER BY t.codigo`, empresa, soloActivos)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Tipo])
+}
+
+// GuardarTipo creates a type (ID 0, or a code not used yet) or changes one.
+func (s *Service) GuardarTipo(ctx context.Context, empresa int, t Tipo) error {
+	t.Codigo, t.Descripcion, t.Camas = strings.ToUpper(strings.TrimSpace(t.Codigo)), strings.TrimSpace(t.Descripcion), strings.TrimSpace(t.Camas)
+	t.Producto = strings.ToUpper(strings.TrimSpace(t.Producto))
+	var errs contab.ValidationError
+	if t.Codigo == "" || t.Descripcion == "" {
+		errs = append(errs, "indique el código y la descripción del tipo de habitación")
+	}
+	if t.Adultos < 1 || t.Ninos < 0 {
+		errs = append(errs, "el tipo admite al menos un adulto")
+	}
+	if t.Precio < 0 {
+		errs = append(errs, "la tarifa no puede ser negativa")
+	}
+	if m := s.servicio(ctx, empresa, t.Producto); m != "" {
+		errs = append(errs, m)
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	var err error
+	if t.ID == 0 {
+		_, err = s.pool.Exec(ctx, `INSERT INTO hot_tipos (empresa_id, codigo, descripcion, adultos, ninos, camas, precio, producto, activo)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			ON CONFLICT (empresa_id, codigo) DO UPDATE SET descripcion=EXCLUDED.descripcion, adultos=EXCLUDED.adultos, ninos=EXCLUDED.ninos,
+				camas=EXCLUDED.camas, precio=EXCLUDED.precio, producto=EXCLUDED.producto, activo=EXCLUDED.activo`,
+			empresa, t.Codigo, t.Descripcion, t.Adultos, t.Ninos, t.Camas, t.Precio, t.Producto, t.Activo)
+	} else {
+		_, err = s.pool.Exec(ctx, `UPDATE hot_tipos SET codigo=$3, descripcion=$4, adultos=$5, ninos=$6, camas=$7, precio=$8, producto=$9, activo=$10
+			WHERE id=$1 AND empresa_id=$2`, t.ID, empresa, t.Codigo, t.Descripcion, t.Adultos, t.Ninos, t.Camas, t.Precio, t.Producto, t.Activo)
+	}
+	if err != nil && strings.Contains(err.Error(), "hot_tipos_empresa_id_codigo_key") {
+		return contab.ValidationError{"ya hay un tipo con el código " + t.Codigo}
+	}
+	return err
+}
+
+// ---- habitaciones ----
+
+// Habitacion is a room, with its cleaning state and an out-of-order block.
+type Habitacion struct {
+	ID                         int
+	Numero, Piso               string
+	TipoID                     int
+	Tipo                       string // the type's code
+	EstadoLimpieza             string
+	BloqueoDesde, BloqueoHasta *time.Time
+	BloqueoMotivo              string
+	Activo                     bool
+}
+
+// Bloqueada tells whether the room is out of order on a date.
+func (h Habitacion) Bloqueada(d time.Time) bool {
+	return h.BloqueoDesde != nil && h.BloqueoHasta != nil && !d.Before(*h.BloqueoDesde) && !d.After(*h.BloqueoHasta)
+}
+
+const habitacionSelect = `SELECT h.id, h.numero, h.piso, h.tipo_id, t.codigo, h.estado_limpieza, h.bloqueo_desde, h.bloqueo_hasta, h.bloqueo_motivo,
+		h.activo
+	FROM hot_habitaciones h JOIN hot_tipos t ON t.id = h.tipo_id`
+
+// Habitaciones lists the rooms by type and number.
+func (s *Service) Habitaciones(ctx context.Context, empresa int, soloActivas bool) ([]Habitacion, error) {
+	rows, err := s.pool.Query(ctx, habitacionSelect+` WHERE h.empresa_id=$1 AND (h.activo OR NOT $2) ORDER BY t.codigo, h.piso, h.numero`,
+		empresa, soloActivas)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Habitacion])
+}
+
+// GuardarHabitacion creates a room (ID 0, or a number not used yet) or
+// changes one.
+func (s *Service) GuardarHabitacion(ctx context.Context, empresa int, h Habitacion) error {
+	h.Numero, h.Piso, h.BloqueoMotivo = strings.ToUpper(strings.TrimSpace(h.Numero)), strings.TrimSpace(h.Piso), strings.TrimSpace(h.BloqueoMotivo)
+	var errs contab.ValidationError
+	if h.Numero == "" {
+		errs = append(errs, "indique el número de la habitación")
+	}
+	var ok bool
+	s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hot_tipos WHERE id=$1 AND empresa_id=$2)`, h.TipoID, empresa).Scan(&ok)
+	if !ok {
+		errs = append(errs, "elija el tipo de habitación")
+	}
+	switch {
+	case (h.BloqueoDesde == nil) != (h.BloqueoHasta == nil):
+		errs = append(errs, "un bloqueo necesita la fecha de inicio y la de fin")
+	case h.BloqueoDesde != nil && h.BloqueoHasta.Before(*h.BloqueoDesde):
+		errs = append(errs, "el bloqueo termina antes de empezar")
+	case h.BloqueoDesde != nil && h.BloqueoMotivo == "":
+		errs = append(errs, "indique el motivo del bloqueo")
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	if h.BloqueoDesde != nil {
+		if r := s.reservaEnHabitacion(ctx, empresa, h.ID, *h.BloqueoDesde, h.BloqueoHasta.AddDate(0, 0, 1), 0); r != "" && h.ID != 0 {
+			return contab.ValidationError{"la habitación tiene la reserva " + r + " en esas fechas: reasígnela antes de bloquearla"}
+		}
+	} else {
+		h.BloqueoMotivo = ""
+	}
+	var err error
+	if h.ID == 0 {
+		_, err = s.pool.Exec(ctx, `INSERT INTO hot_habitaciones (empresa_id, numero, piso, tipo_id, bloqueo_desde, bloqueo_hasta, bloqueo_motivo, activo)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			ON CONFLICT (empresa_id, numero) DO UPDATE SET piso=EXCLUDED.piso, tipo_id=EXCLUDED.tipo_id, bloqueo_desde=EXCLUDED.bloqueo_desde,
+				bloqueo_hasta=EXCLUDED.bloqueo_hasta, bloqueo_motivo=EXCLUDED.bloqueo_motivo, activo=EXCLUDED.activo`,
+			empresa, h.Numero, h.Piso, h.TipoID, h.BloqueoDesde, h.BloqueoHasta, h.BloqueoMotivo, h.Activo)
+	} else {
+		_, err = s.pool.Exec(ctx, `UPDATE hot_habitaciones SET numero=$3, piso=$4, tipo_id=$5, bloqueo_desde=$6, bloqueo_hasta=$7, bloqueo_motivo=$8,
+			activo=$9 WHERE id=$1 AND empresa_id=$2`, h.ID, empresa, h.Numero, h.Piso, h.TipoID, h.BloqueoDesde, h.BloqueoHasta, h.BloqueoMotivo, h.Activo)
+	}
+	if err != nil && strings.Contains(err.Error(), "hot_habitaciones_empresa_id_numero_key") {
+		return contab.ValidationError{"ya hay una habitación " + h.Numero}
+	}
+	return err
+}
+
+// ---- tarifas ----
+
+// Tarifa is a rate of a room type for a season and some weekdays.
+type Tarifa struct {
+	ID             int
+	TipoID         int
+	Tipo           string
+	Nombre         string
+	Desde, Hasta   time.Time
+	Dias           string // ISO weekdays, 1 Monday … 7 Sunday
+	Precio         money.Amount
+	EstanciaMinima int
+	Activo         bool
+}
+
+// Aplica tells whether the rate covers a night (the date it starts).
+func (t Tarifa) Aplica(noche time.Time) bool {
+	if !t.Activo || noche.Before(t.Desde) || noche.After(t.Hasta) {
+		return false
+	}
+	d := int(noche.Weekday())
+	if d == 0 {
+		d = 7
+	}
+	return strings.ContainsRune(t.Dias, rune('0'+d))
+}
+
+func (s *Service) Tarifas(ctx context.Context, empresa int) ([]Tarifa, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.id, r.tipo_id, t.codigo, r.nombre, r.desde, r.hasta, r.dias, r.precio, r.estancia_minima, r.activo
+		FROM hot_tarifas r JOIN hot_tipos t ON t.id = r.tipo_id WHERE r.empresa_id=$1 ORDER BY t.codigo, r.desde, r.nombre`, empresa)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Tarifa])
+}
+
+// GuardarTarifa creates a rate (ID 0) or changes one.
+func (s *Service) GuardarTarifa(ctx context.Context, empresa int, t Tarifa) error {
+	t.Nombre = strings.TrimSpace(t.Nombre)
+	var dias strings.Builder
+	for _, c := range "1234567" {
+		if strings.ContainsRune(t.Dias, c) {
+			dias.WriteRune(c)
+		}
+	}
+	t.Dias = dias.String()
+	var errs contab.ValidationError
+	var ok bool
+	s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hot_tipos WHERE id=$1 AND empresa_id=$2)`, t.TipoID, empresa).Scan(&ok)
+	switch {
+	case !ok:
+		errs = append(errs, "elija el tipo de habitación")
+	case t.Nombre == "":
+		errs = append(errs, "indique el nombre de la tarifa")
+	case t.Desde.IsZero() || t.Hasta.IsZero() || t.Hasta.Before(t.Desde):
+		errs = append(errs, "indique las fechas de la temporada, la de fin no antes que la de inicio")
+	case t.Dias == "":
+		errs = append(errs, "elija al menos un día de la semana")
+	case t.Precio < 0:
+		errs = append(errs, "el precio no puede ser negativo")
+	}
+	if t.EstanciaMinima < 1 {
+		t.EstanciaMinima = 1
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	var err error
+	if t.ID == 0 {
+		_, err = s.pool.Exec(ctx, `INSERT INTO hot_tarifas (empresa_id, tipo_id, nombre, desde, hasta, dias, precio, estancia_minima, activo)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, empresa, t.TipoID, t.Nombre, t.Desde, t.Hasta, t.Dias, t.Precio, t.EstanciaMinima, t.Activo)
+	} else {
+		_, err = s.pool.Exec(ctx, `UPDATE hot_tarifas SET tipo_id=$3, nombre=$4, desde=$5, hasta=$6, dias=$7, precio=$8, estancia_minima=$9, activo=$10
+			WHERE id=$1 AND empresa_id=$2`, t.ID, empresa, t.TipoID, t.Nombre, t.Desde, t.Hasta, t.Dias, t.Precio, t.EstanciaMinima, t.Activo)
+	}
+	return err
+}
+
+// Noche is the price of one night of a stay and the rate it comes from.
+type Noche struct {
+	Fecha  time.Time
+	Tarifa string // "" for the type's rack rate
+	Precio money.Amount
+}
+
+// Cotizacion prices each night of a stay of a room type: the most specific
+// rate that covers it (the shortest season; a tie, the cheapest) whose
+// minimum stay the stay meets, else the type's rack rate. Promedio is the
+// price per night it suggests for the booking.
+type Cotizacion struct {
+	Noches   []Noche
+	Total    money.Amount
+	Promedio money.Amount
+}
+
+func (s *Service) Cotizar(ctx context.Context, empresa, tipo int, llegada, salida time.Time) (Cotizacion, error) {
+	var c Cotizacion
+	if !llegada.Before(salida) {
+		return c, contab.ValidationError{"la salida debe ser después de la llegada"}
+	}
+	var rack money.Amount
+	if err := s.pool.QueryRow(ctx, `SELECT precio FROM hot_tipos WHERE id=$1 AND empresa_id=$2`, tipo, empresa).Scan(&rack); err != nil {
+		return c, contab.ValidationError{"elija el tipo de habitación"}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT r.id, r.tipo_id, '', r.nombre, r.desde, r.hasta, r.dias, r.precio, r.estancia_minima, r.activo
+		FROM hot_tarifas r WHERE r.empresa_id=$1 AND r.tipo_id=$2 AND r.activo AND r.desde < $4 AND r.hasta >= $3
+		ORDER BY r.hasta - r.desde, r.precio`, empresa, tipo, llegada, salida)
+	if err != nil {
+		return c, err
+	}
+	tarifas, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Tarifa])
+	if err != nil {
+		return c, err
+	}
+	noches := int(salida.Sub(llegada).Hours() / 24)
+	for d := llegada; d.Before(salida); d = d.AddDate(0, 0, 1) {
+		n := Noche{Fecha: d, Precio: rack}
+		for _, t := range tarifas {
+			if t.Aplica(d) && noches >= t.EstanciaMinima {
+				n.Tarifa, n.Precio = t.Nombre, t.Precio
+				break
+			}
+		}
+		c.Noches = append(c.Noches, n)
+		c.Total += n.Precio
+	}
+	c.Promedio = money.Amount((int64(c.Total) + int64(noches)/2) / int64(noches))
+	return c, nil
+}
+
+// fecha writes a date as the screens show it.
+func fecha(t time.Time) string { return t.Format("02/01/2006") }

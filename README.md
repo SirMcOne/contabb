@@ -161,6 +161,10 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   la pantalla de cocina), anulación con motivo, mover y unir mesas, precuenta y cuenta dividida por productos o en partes
   iguales; perfil de mozo que toma pedidos sin cobrar. Descargo de insumos por receta al cerrar el turno (platos no
   inventariables con receta, por almacén del área, con merma), idempotente y recalculable.
+- Hotel (Perú), primera etapa: tipos de habitación con su capacidad y tarifa base, habitaciones con bloqueos por fechas,
+  tarifas por temporada y día de la semana con estancia mínima (cada noche toma la más específica), reservas de una o varias
+  habitaciones con precio sugerido, asignación de habitación al reservar o después, sin sobreventa salvo permiso, tentativas que
+  vencen si no se confirman, y calendario de habitaciones con la disponibilidad por tipo.
 - Producción (Perú): recetas con materiales por lote, merma, mano de obra y costos indirectos, y su costo estándar;
   órdenes de producción que, al terminarse, sacan los materiales a su costo promedio (operación 10) e ingresan el
   producto terminado a su costo real (operación 19), con lote y vencimiento; recálculo del costo y anulación; el
@@ -328,6 +332,7 @@ internal/series/              números de serie: su estado se calcula de los doc
 internal/cumplimiento/        obligaciones, recurrencias, órdenes con checklist y evidencias, aprobación, inmutabilidad y avisos
 internal/pos/                 punto de venta: cajas, turnos, ventas, arqueo y cobros
 internal/produccion/          recetas y órdenes de producción con su costo
+internal/hotel/               hotel: tipos de habitación, habitaciones, tarifas, reservas, disponibilidad y calendario
 internal/presupuesto/         presupuestos por cuenta, centro de costo y mes, y su ejecución
 internal/tesoreria/           extractos bancarios, conciliación, flujo de caja proyectado y real
 internal/asistencia/          horarios, marcaciones, cálculo diario, solicitudes, horas extra, portal del trabajador y paso a planilla
