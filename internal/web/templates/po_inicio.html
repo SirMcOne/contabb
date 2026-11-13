@@ -1,5 +1,5 @@
 {{define "content"}}
-{{$csrf := .S.CSRF}}
+{{$csrf := .S.CSRF}}{{$cobra := .S.Puede "pos"}}
 <div class="titlebar">
   <h1>Punto de venta</h1>
   <div class="actions-inline"><a class="button" href="/pos/turnos">Turnos</a></div>
@@ -10,11 +10,13 @@
   <tbody>
   {{range .Data.Cajas}}<tr><td><strong>{{.Codigo}}</strong> · {{.Nombre}}</td><td class="code">{{.SerieBoleta}}{{with .SerieFactura}} · {{.}}{{end}}</td>
     {{if .Turno}}<td><span class="badge">turno abierto</span></td>
-    <td><a class="button primary" href="/pos/turnos/{{.Turno}}/vender">Vender</a> <a class="button" href="/pos/turnos/{{.Turno}}">Arqueo y cierre</a></td>
+    <td>{{if $cobra}}<a class="button primary" href="/pos/turnos/{{.Turno}}/vender">Vender</a>{{end}}
+      {{if or (.Ofrece "salon") (.Ofrece "llevar") (.Ofrece "delivery")}}<a class="button" href="/pos/turnos/{{.Turno}}/salon">Mesas y pedidos</a>{{end}}
+      {{if $cobra}}<a class="button" href="/pos/turnos/{{.Turno}}">Arqueo y cierre</a>{{end}}</td>
     {{else}}<td class="muted">cerrada</td>
-    <td><form method="post" action="/pos/cajas/{{.ID}}/abrir" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+    <td>{{if $cobra}}<form method="post" action="/pos/cajas/{{.ID}}/abrir" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
       <label>Fondo de caja <input name="fondo" inputmode="decimal" class="num" size="8" placeholder="0.00"></label>
-      <button class="primary">Abrir turno</button></form></td>{{end}}</tr>
+      <button class="primary">Abrir turno</button></form>{{else}}<span class="muted">El cajero debe abrir el turno.</span>{{end}}</td>{{end}}</tr>
   {{else}}<tr><td colspan="4" class="empty">No hay cajas. Créelas en la <a href="/pos/config">configuración del punto de venta</a>.</td></tr>{{end}}
   </tbody>
 </table>

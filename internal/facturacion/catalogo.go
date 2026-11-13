@@ -511,7 +511,7 @@ func (s *Service) GuardarPrecios(ctx context.Context, empresa int, lista string,
 // columnasProductoCSV are the columns of the catalogue's spreadsheet.
 var columnasProductoCSV = []string{"codigo", "descripcion", "tipo", "unidad", "categoria", "marca", "valor_venta", "valor_compra", "moneda",
 	"tipo_igv", "codigo_sunat", "cuenta_ventas", "cuenta_compras", "inventariable", "tipo_existencia", "detraccion", "activo",
-	"stock_minimo", "lotes", "series"}
+	"stock_minimo", "lotes", "series", "codigo_barras", "area", "almacen_venta"}
 
 var aliasProducto = map[string]string{"producto": "codigo", "codigo_producto": "codigo", "nombre": "descripcion", "unidad_medida": "unidad",
 	"precio_venta": "valor_venta", "valor_unitario": "valor_venta", "precio_compra": "valor_compra", "costo": "valor_compra",
@@ -521,7 +521,7 @@ var aliasProducto = map[string]string{"producto": "codigo", "codigo_producto": "
 func PlantillaProductos() []byte {
 	return contab.HojaCSV([][]string{columnasProductoCSV,
 		{"P001", "BORRE ESTA FILA - PRODUCTO DE EJEMPLO", "B", "NIU", "", "", "100.00", "70.00", "PEN", "1", "", "", "", "N", "01", "", "S",
-			"0", "N", "N"}})
+			"0", "N", "N", "", "", ""}})
 }
 
 // CatalogoCSV is the catalogue as a spreadsheet, to change and import back.
@@ -535,7 +535,7 @@ func (s *Service) CatalogoCSV(ctx context.Context, empresa int) ([]byte, error) 
 	for _, p := range list {
 		filas = append(filas, []string{p.Codigo, p.Descripcion, p.Tipo, p.Unidad, p.Categoria, p.Marca, p.ValorUnitario, p.ValorCompra,
 			p.Moneda, fmt.Sprint(p.TipoIGV), p.CodigoSunat, p.CuentaVentas, p.CuentaCompras, sn[p.Inventariable], p.TipoExistencia,
-			p.Detraccion, sn[p.Activo], p.StockMinimo, sn[p.Lotes], sn[p.Series]})
+			p.Detraccion, sn[p.Activo], p.StockMinimo, sn[p.Lotes], sn[p.Series], p.CodigoBarras, p.Area, p.AlmacenVenta})
 	}
 	return contab.HojaCSV(filas), nil
 }
@@ -559,9 +559,21 @@ func (s *Service) ImportarProductos(ctx context.Context, empresa int, filas [][]
 	if err != nil {
 		return 0, nil, err
 	}
+	// the point-of-sale columns change only when the file has them, so an
+	// older spreadsheet keeps what each item had
+	tiene := map[string]bool{}
+	for _, m := range datos {
+		for _, k := range []string{"codigo_barras", "area", "almacen_venta"} {
+			if _, ok := m[k]; ok {
+				tiene[k] = true
+			}
+		}
+	}
+	pos := tiene["codigo_barras"] || tiene["area"] || tiene["almacen_venta"]
 	var malas []contab.ErrorFila
 	prods := make([]Producto, len(datos))
 	vistos := map[string]int{}
+	barras := map[string]int{}
 	for i, m := range datos {
 		p := Producto{Codigo: m["codigo"], Descripcion: m["descripcion"], Tipo: strings.ToUpper(m["tipo"]), Unidad: m["unidad"],
 			Categoria: m["categoria"], Marca: m["marca"], ValorUnitario: contab.NumeroImportado(m["valor_venta"]),
@@ -583,6 +595,24 @@ func (s *Service) ImportarProductos(ctx context.Context, empresa int, filas [][]
 			errs = append(errs, "la moneda es PEN, USD, EUR o GBP")
 		}
 		errs = append(errs, p.normalizar(r)...)
+		if pos {
+			actual, _ := s.Producto(ctx, empresa, p.Codigo)
+			p.CodigoBarras, p.Area, p.AlmacenVenta = actual.CodigoBarras, actual.Area, actual.AlmacenVenta
+			if tiene["codigo_barras"] {
+				p.CodigoBarras = m["codigo_barras"]
+			}
+			if tiene["area"] {
+				p.Area = m["area"]
+			}
+			if tiene["almacen_venta"] {
+				p.AlmacenVenta = m["almacen_venta"]
+			}
+			errs = append(errs, s.validarVentaPOS(ctx, empresa, &p)...)
+			if j, ok := barras[p.CodigoBarras]; ok && p.CodigoBarras != "" {
+				errs = append(errs, fmt.Sprintf("el código de barras se repite en la fila %d", numeros[j]))
+			}
+			barras[p.CodigoBarras] = i
+		}
 		if j, ok := vistos[p.Codigo]; ok && p.Codigo != "" {
 			errs = append(errs, fmt.Sprintf("el código se repite en la fila %d", numeros[j]))
 		}
@@ -603,6 +633,24 @@ func (s *Service) ImportarProductos(ctx context.Context, empresa int, filas [][]
 	for _, p := range prods {
 		if _, err := tx.Exec(ctx, productoUpsert, productoArgs(empresa, p)...); err != nil {
 			return 0, nil, err
+		}
+	}
+	if pos {
+		// barcodes move between items in one go: clear them first
+		for _, p := range prods {
+			if _, err := tx.Exec(ctx, `UPDATE productos SET codigo_barras='' WHERE empresa_id=$1 AND codigo=$2`, empresa, p.Codigo); err != nil {
+				return 0, nil, err
+			}
+		}
+		for _, p := range prods {
+			_, err := tx.Exec(ctx, `UPDATE productos SET area=$3, almacen_venta=$4, codigo_barras=$5 WHERE empresa_id=$1 AND codigo=$2`,
+				empresa, p.Codigo, p.Area, p.AlmacenVenta, p.CodigoBarras)
+			if err != nil && strings.Contains(err.Error(), "productos_codigo_barras") {
+				return 0, nil, contab.ValidationError{"el código de barras " + p.CodigoBarras + " ya es de otro producto"}
+			}
+			if err != nil {
+				return 0, nil, err
+			}
 		}
 	}
 	return len(prods), nil, tx.Commit(ctx)

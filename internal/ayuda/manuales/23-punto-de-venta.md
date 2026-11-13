@@ -14,7 +14,9 @@ Cada venta es un comprobante electrónico como los de **Facturación**, así que
 - el comprobante aparece en el **registro de ventas**.
 
 Requiere el permiso **pos** para vender y **pos_config** para configurar. El permiso **pos_almacen** deja elegir, al vender, el almacén
-del que sale cada producto.
+del que sale cada producto; **pos_precios**, otra lista de precios que la de la caja; **pos_credito**, vender al crédito y dejar
+notas de venta por pagar; y **pos_anular**, anular productos ya enviados a cocina. Los mozos llevan **pos_pedidos**: toman pedidos de mesas,
+para llevar y delivery, los envían a cocina y dan la precuenta, pero no cobran ni abren turnos.
 
 ## Configuración
 
@@ -25,10 +27,18 @@ En **Punto de venta → Configuración**:
    - la serie de boletas, y la de facturas si la caja las emite (deben estar habilitadas en Facturación → Configuración);
    - la **lista de precios**, si la caja no vende al precio del producto;
    - el **almacén** del que salen sus ventas, si la empresa lleva inventarios (si no se indica, el de la configuración de inventarios);
+   - la **pantalla de venta**: lista, pensada para el lector de código de barras, o **cuadrícula** con un botón por producto agrupados por
+     categoría, pensada para pantallas táctiles;
+   - el **ancho del ticket**: 80 o 58 mm, según la impresora térmica;
+   - qué **atiende**: mostrador, para llevar, delivery y mesas;
    - la **cuenta del efectivo** (por ejemplo, 101101).
 3. Indique las cuentas de la **diferencia de caja**: la de faltantes (un gasto 659, o una cuenta por cobrar al cajero 141) y la de sobrantes (759).
 4. Elija qué hacer con la **venta sin stock**: venderla igual, venderla y avisar, o no venderla.
-5. Si quiere ver las ventas por sector del negocio, cree las **áreas** (ver abajo).
+5. Si las cajas emiten **notas de venta**, márquelo e indique la **cuenta de anticipos de clientes** (por ejemplo 122101).
+6. Si quiere ver las ventas por sector del negocio, cree las **áreas** (ver abajo).
+7. Si vende platos con receta, elija **Descargar al cerrar el turno** en «Insumos de las recetas» (ver abajo).
+8. Para restaurantes, cree las **mesas** (código, nombre, zona y capacidad) y, si cobra delivery, indique el **producto del recargo de
+   delivery** (un servicio del catálogo).
 
 Los recibos de cobranza del cierre y el asiento de la diferencia de caja usan el **subdiario de cobranzas** de la configuración de ventas.
 
@@ -74,11 +84,111 @@ Una caja tiene un solo turno abierto a la vez.
    - Con **tarjeta**, **Yape / Plin** o **transferencia**, el importe y la referencia (el número del voucher u operación).
    - Se puede combinar: parte con tarjeta y el resto en efectivo.
    - Si no se escribe ningún pago, se cobra el total en efectivo exacto.
-4. **Cobrar y emitir** registra la venta y envía el comprobante. Después, **Último comprobante** lo abre para imprimir el ticket en PDF.
+4. **Cobrar y emitir** registra la venta y envía el comprobante. Después, **Imprimir ticket** lo abre en el ancho de la impresora térmica,
+   con el código QR, y **Último comprobante** muestra el comprobante completo.
+
+En la vista de **cuadrícula**, cada toque en un producto agrega una unidad: en su fila si ya está en la venta, o en la primera fila
+libre. Las pestañas de arriba cambian de categoría. El lector y el buscador siguen funcionando en la misma pantalla.
+
+Atajos de teclado: **F2** cobra, **F4** pone la venta en espera y **Esc** borra el campo donde está el cursor.
+
+Con el permiso **pos_precios**, el cajero puede elegir otra **lista de precios** para esa venta, por ejemplo la de mayoristas. El comprobante
+sale con los precios de esa lista.
 
 No se venden en el punto de venta los productos con precio en dólares ni los que se controlan por número de serie: véndalos desde Facturación.
 
 Si el comprobante no se puede enviar (por ejemplo, sin conexión), la venta queda registrada con su comprobante en borrador. Envíelo después desde **Facturación → Pendientes de envío**.
+
+### Nota de venta
+
+Con las notas de venta activadas, el cajero puede elegir **Nota de venta** en lugar de boleta o factura. La nota de venta es una **orden de
+venta** de contabb: lleva la cuenta del cliente y el comprobante electrónico se emite después, por canje. Mientras tanto:
+
+- no va a SUNAT ni genera asiento de venta;
+- **descuenta el stock** al emitirse (el comprobante que la canjea ya no lo vuelve a descontar);
+- aparece en **Facturación → Órdenes de venta**, desde donde se canjea, una o varias del mismo cliente, por su boleta o factura;
+- cuenta como crédito usado en la línea de crédito del cliente.
+
+Se puede cobrar en el momento o dejar **a cuenta** (ver venta al crédito). Al cerrar el turno:
+
+- la opción **Emitir la boleta o factura de las notas de venta pagadas completas** las canjea de inmediato, con la serie de la caja, y su
+  cobro va directo al comprobante;
+- las notas pagadas que no se canjean registran su cobro como **anticipo** (cargo a la caja, abono a la cuenta de anticipos con el cliente
+  como anexo y el documento OV). Cuando la nota se canjea y el comprobante es aceptado, **Aplicar los canjeados** en el turno (o el siguiente
+  registro de cobros del turno) aplica el anticipo a la cuenta por cobrar del comprobante.
+
+### Venta al crédito
+
+Con el permiso **pos_credito**, el campo **Crédito** del pago es lo que el cliente queda debiendo. Requiere:
+
+- el DNI o RUC del cliente;
+- que el cliente tenga **línea de crédito** en **Ventas y CRM → Clientes y crédito**, no bloqueada;
+- que la venta quepa en la línea disponible (si la configuración de ventas solo avisa, la venta sale con el aviso).
+
+Con boleta o factura, el comprobante sale **al crédito**, con una cuota que vence en los días de la línea del cliente (30 si no tiene días),
+y queda en las cuentas por cobrar: el cierre del turno no registra cobro por esa parte. Se puede combinar: parte en efectivo y el resto al
+crédito. Con nota de venta, lo que queda a cuenta se cobra cuando se canjea. El turno muestra el total al crédito aparte del efectivo.
+
+### Cuentas en espera
+
+Cuando un cliente se demora (fue a traer algo, espera su pedido), **Poner en espera** guarda lo digitado con una referencia («señora del polo
+rojo») y deja la caja libre para el siguiente cliente. Las cuentas en espera se ven arriba de la pantalla de venta:
+
+- un clic en la cuenta la **recupera** para seguir agregando productos o cobrarla;
+- **Guardar y seguir en espera** guarda los cambios sin cobrar;
+- la **×** la anula.
+
+El precio no se guarda en la cuenta: se toma de la lista de precios al cobrar. Las cuentas son de la caja, no del turno: al cerrar el turno
+con cuentas en espera, contabb pide cobrarlas, anularlas o marcar **Dejar las cuentas en espera para el siguiente turno de la caja**.
+
+### Ticket
+
+El ticket es la representación impresa del comprobante en 80 o 58 mm: datos de la empresa, cliente, productos, totales, importe en letras,
+código QR y hash. Se imprime desde el navegador; elija la impresora térmica en el diálogo de impresión. Para imprimir sin el diálogo, el
+navegador del equipo de caja puede abrirse en modo quiosco (en Chrome, con la opción `--kiosk-printing`) con la impresora térmica como
+predeterminada.
+
+## Restaurante: mesas, para llevar y delivery
+
+En una caja que atiende mesas, para llevar o delivery, **Mesas y pedidos** muestra el plano:
+
+- las mesas **libres**, que se abren con el número de personas;
+- las mesas **ocupadas**, con sus personas, productos y la hora en que se abrieron;
+- los pedidos **para llevar** (con el nombre del cliente) y **delivery** (con nombre, teléfono y dirección). El delivery lleva el recargo
+  configurado como primera línea.
+
+### El pedido
+
+En el pedido se **agregan** productos con su cantidad y una **nota para cocina** («sin hielo», «término medio»). Los productos nuevos quedan
+**por enviar** hasta que se pulsa **Enviar a cocina** (o **Agregar y enviar a cocina**): forman una **ronda** y generan una **comanda por
+área** que imprime comandas. Los productos de áreas sin comanda (por ejemplo, el mostrador) se marcan como enviados sin comanda; los que no
+tienen área van a una comanda general.
+
+- Un producto aún no enviado se **quita** sin más.
+- Uno ya enviado solo se **anula** con el permiso **pos_anular** y un motivo; queda registrado y la cocina lo ve tachado.
+- **Mover** pasa el pedido a otra mesa libre; **Unir** pasa sus productos y comandas a otro pedido abierto de la caja.
+
+### Comandas y cocina
+
+Al enviar una ronda se abre la página de sus comandas, que se imprime sola. En el diálogo de impresión elija la impresora de cocina. Para que
+se imprima sin diálogo, abra el navegador de ese equipo en modo quiosco (en Chrome, `--kiosk-printing`) con la impresora de cocina como
+predeterminada.
+
+También se puede trabajar sin impresora: **Punto de venta → Cocina** muestra las comandas pendientes de cada área, la más antigua primero,
+se actualiza cada 20 segundos y cada comanda se marca **Listo**.
+
+### Precuenta y cobro
+
+**Precuenta** imprime lo que falta cobrar del pedido con los precios de hoy, rotulado «No es comprobante de pago». **Cobrar** lleva el pedido a
+la pantalla de venta, donde se elige boleta, factura o nota de venta y el pago. La **cuenta dividida** se cobra de dos formas:
+
+- **por productos**: en la pantalla de venta deje solo lo que paga cada cliente (o baje las cantidades) y cobre; lo demás sigue pendiente en el
+  pedido para el siguiente cobro;
+- **en partes iguales**: desde la precuenta, **Cobrar dividida en N partes**. Cada cobro lleva la fracción de cada producto y la pantalla pasa
+  sola a la siguiente parte; la última se lleva el resto, así las partes suman el total (con diferencias de redondeo de céntimos).
+
+El pedido queda cobrado y la mesa libre cuando no le queda nada por cobrar. Un turno no se cierra con pedidos abiertos, salvo que se marquen para
+el siguiente turno.
 
 ### Ingresos y retiros de efectivo
 
@@ -116,6 +226,23 @@ El turno muestra además el **desglose de las ventas**:
 
 Con **Vender y avisar** o **No vender**, cada venta revisa el stock de sus bienes inventariables en el almacén del que salen. El disponible es
 el del kardex menos lo vendido en comprobantes de caja que aún no se aceptan, porque el kardex solo descuenta los comprobantes aceptados.
+
+## Descargo de insumos por receta
+
+Un plato o una bebida preparada no se guarda en el almacén: se registra en el catálogo como bien **no inventariable** y se le hace una
+**receta** en **Producción → Recetas** (cuánto rinde y qué materiales lleva, con su merma). Con el descargo activado, al cerrar el turno:
+
+- por cada plato vendido en comprobantes aceptados y en notas de venta, se calculan sus materiales: cantidad vendida × material ÷ rendimiento ÷
+  (1 − merma);
+- los materiales salen del almacén del **área** del plato o, si el área no tiene, del de la caja o de la configuración de inventarios;
+- se registra una **salida de inventario** (operación 10, documento TC y el número del turno) por almacén.
+
+El turno muestra **Insumos de recetas descargados** con sus movimientos. **Recalcular descargo** anula esos movimientos y los vuelve a crear:
+úselo cuando un comprobante del turno se acepte después del cierre, se anule una venta o se corrija una receta. Si el descargo no se pudo
+registrar (por ejemplo, un material no es inventariable), el turno se cierra igual y el aviso lo indica.
+
+El costeo mensual contabiliza la operación 10 contra la **cuenta del consumo en producción** de la configuración de inventarios: para un
+restaurante, use allí su cuenta de costo de ventas o de consumo de insumos.
 
 ## Ventas por área
 

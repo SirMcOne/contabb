@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>Cocina{{range $d.Areas}}{{if eq .Codigo $d.Area}} · {{.Descripcion}}{{end}}{{end}}</h1>
+  <div class="actions-inline">
+    <a class="button {{if not $d.Area}}primary{{end}}" href="/pos/cocina">Todas</a>
+    {{range $d.Areas}}{{if .Comanda}}<a class="button {{if eq .Codigo $d.Area}}primary{{end}}" href="/pos/cocina?area={{.Codigo}}">{{.Descripcion}}</a>{{end}}{{end}}
+  </div>
+</div>
+<p class="muted" data-recargar="20">Comandas pendientes, la más antigua primero. La pantalla se actualiza cada 20 segundos.</p>
+<div class="pos-cocina">
+{{range $d.Lista}}<article class="pos-comanda">
+  <header><strong>{{with .Pedido.Mesa}}{{.}}{{else}}{{index $d.NombreModalidad .Pedido.Modalidad}}{{with .Pedido.Referencia}} · {{.}}{{end}}{{end}}</strong>
+    <small>{{.Pedido.Codigo}} · ronda {{.Ronda}} · {{or .AreaDesc "General"}} · {{hora .Creado}}</small></header>
+  <ul>{{range .Lineas}}<li {{if .Anulada}}class="void"{{end}}><strong>{{.Cantidad}}</strong> {{.Descripcion}}{{with .Nota}} <em>» {{.}}</em>{{end}}{{if .Anulada}} — ANULADO{{end}}</li>{{end}}</ul>
+  <form method="post" action="/pos/comandas/{{.ID}}/lista"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="area" value="{{$d.Area}}">
+    <button class="primary">Listo</button></form>
+</article>
+{{else}}<p class="empty">No hay comandas pendientes.</p>{{end}}
+</div>
+{{end}}

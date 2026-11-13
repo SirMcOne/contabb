@@ -152,7 +152,15 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   comprobante, y al cerrar los pagos se registran como recibos de cobranza por medio de pago. Almacén por caja, por área
   o por producto (y por línea con permiso), código de barras, áreas de venta (cocina, bar, mostrador) con su centro de
   costo en el asiento, control de stock al vender, diferencia de arqueo contabilizada, desglose del turno por documento,
-  almacén y área, y reporte de ventas por área.
+  almacén y área, y reporte de ventas por área. Cuentas en espera que se recuperan y cobran después (o pasan al siguiente
+  turno), pantalla en cuadrícula por categoría para pantallas táctiles, lista de precios elegida al vender, atajos de
+  teclado y ticket de 80 o 58 mm con QR para impresoras térmicas. Notas de venta (órdenes de venta que llevan la cuenta del
+  cliente, descuentan el stock y se canjean después, en lote al cierre o desde órdenes de venta; cobradas antes del canje
+  van a anticipos y se aplican al comprobante) y venta al crédito con la línea de crédito del CRM. Restaurante: plano de mesas,
+  pedidos para llevar y delivery (con recargo), rondas con notas que se envían a cocina como comandas por área (impresas o en
+  la pantalla de cocina), anulación con motivo, mover y unir mesas, precuenta y cuenta dividida por productos o en partes
+  iguales; perfil de mozo que toma pedidos sin cobrar. Descargo de insumos por receta al cerrar el turno (platos no
+  inventariables con receta, por almacén del área, con merma), idempotente y recalculable.
 - Producción (Perú): recetas con materiales por lote, merma, mano de obra y costos indirectos, y su costo estándar;
   órdenes de producción que, al terminarse, sacan los materiales a su costo promedio (operación 10) e ingresan el
   producto terminado a su costo real (operación 19), con lote y vencimiento; recálculo del costo y anulación; el

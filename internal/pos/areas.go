@@ -276,12 +276,12 @@ type Desglose struct {
 }
 
 var nombreDocumento = map[string]string{cpe.Factura: "Facturas", cpe.Boleta: "Boletas", cpe.NotaCredito: "Notas de crédito",
-	cpe.NotaDebito: "Notas de débito"}
+	cpe.NotaDebito: "Notas de débito", "OV": "Notas de venta"}
 
 // desglosar fills the shift's sales by kind of document, by warehouse and
 // by area.
 func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error {
-	rows, err := s.pool.Query(ctx, `SELECT c.tipo, count(*)::int, sum(v.total) FROM pos_ventas v JOIN cpe c ON c.id = v.cpe_id
+	rows, err := s.pool.Query(ctx, `SELECT COALESCE(c.tipo, 'OV'), count(*)::int, sum(v.total) FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id
 		WHERE v.turno_id=$1 GROUP BY 1 ORDER BY 1`, r.ID)
 	if err != nil {
 		return err
@@ -301,7 +301,8 @@ func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error 
 	lineas := `SELECT CASE WHEN p.inventariable THEN COALESCE(NULLIF(it.x->>'almacen', ''),
 				(SELECT almacen FROM inventario_config WHERE empresa_id=$2), '') ELSE '' END AS almacen,
 			COALESCE(it.x->>'area', '') AS area, (it.x->>'total')::numeric AS total
-		FROM pos_ventas v JOIN cpe c ON c.id = v.cpe_id CROSS JOIN LATERAL jsonb_array_elements(c.datos->'items') it(x)
+		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
+			CROSS JOIN LATERAL jsonb_array_elements(COALESCE(c.datos, o.datos)->'items') it(x)
 			LEFT JOIN productos p ON p.empresa_id = $2 AND p.codigo = upper(it.x->>'producto')
 		WHERE v.turno_id=$1`
 	for _, g := range []struct {
@@ -345,14 +346,22 @@ type VentaArea struct {
 	Total                     money.Amount // sales value, before taxes
 }
 
-// VentasPorArea sums the lines of the till vouchers accepted between two
-// dates by area and cost centre; credit notes subtract.
+// VentasPorArea sums the lines of the till vouchers accepted and the
+// sales orders issued at the tills between two dates (their own vouchers
+// are left out) by area and cost centre; credit notes subtract.
 func (s *Service) VentasPorArea(ctx context.Context, empresa int, desde, hasta time.Time) ([]VentaArea, error) {
-	rows, err := s.pool.Query(ctx, `SELECT COALESCE(it.x->>'area', ''), COALESCE(a.descripcion, ''), COALESCE(it.x->>'centro_costo', ''),
-			count(*)::int, round(sum(CASE WHEN c.tipo = '07' THEN -1 ELSE 1 END * (it.x->>'subtotal')::numeric), 2)::text
-		FROM pos_ventas v JOIN cpe c ON c.id = v.cpe_id CROSS JOIN LATERAL jsonb_array_elements(c.datos->'items') it(x)
-			LEFT JOIN pos_areas a ON a.empresa_id = v.empresa_id AND a.codigo = it.x->>'area'
-		WHERE v.empresa_id=$1 AND c.estado IN ('aceptado', 'baja_pendiente') AND c.fecha_emision BETWEEN $2 AND $3
+	rows, err := s.pool.Query(ctx, `WITH l AS (
+			SELECT CASE WHEN c.tipo = '07' THEN -1 ELSE 1 END AS signo, it.x
+			FROM pos_ventas v JOIN cpe c ON c.id = v.cpe_id CROSS JOIN LATERAL jsonb_array_elements(c.datos->'items') it(x)
+			WHERE v.empresa_id=$1 AND c.estado IN ('aceptado', 'baja_pendiente') AND c.fecha_emision BETWEEN $2 AND $3
+			UNION ALL
+			SELECT 1, it.x
+			FROM pos_ventas v JOIN ordenes_venta o ON o.id = v.orden_id CROSS JOIN LATERAL jsonb_array_elements(o.datos->'items') it(x)
+			WHERE v.empresa_id=$1 AND NOT o.anulada AND o.fecha BETWEEN $2 AND $3
+		)
+		SELECT COALESCE(l.x->>'area', ''), COALESCE(a.descripcion, ''), COALESCE(l.x->>'centro_costo', ''),
+			count(*)::int, round(sum(l.signo * (l.x->>'subtotal')::numeric), 2)::text
+		FROM l LEFT JOIN pos_areas a ON a.empresa_id = $1 AND a.codigo = l.x->>'area'
 		GROUP BY 1, 2, 3 ORDER BY 1, 3`, empresa, desde, hasta)
 	if err != nil {
 		return nil, err

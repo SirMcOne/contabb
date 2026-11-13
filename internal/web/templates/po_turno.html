@@ -41,6 +41,11 @@
   <input type="hidden" name="csrf" value="{{$csrf}}">
   <label>Efectivo contado <input name="contado" inputmode="decimal" class="num" required></label>
   <label class="wide">Observaciones <input name="observaciones"></label>
+  {{with $d.Pedidos}}<p class="wide"><span class="badge void">{{len .}} cuentas en espera</span>
+    {{range .}}<a href="/pos/turnos/{{$t.ID}}/vender?pedido={{.ID}}">{{.Codigo}}{{with .Referencia}} · {{.}}{{end}}</a> {{end}}</p>
+  <label class="check wide"><input type="checkbox" name="dejar_pedidos"> Dejar las cuentas en espera para el siguiente turno de la caja</label>{{end}}
+  {{range $t.PorDocumento}}{{if eq .Clave "OV"}}<label class="check wide"><input type="checkbox" name="canjear_notas" checked>
+    Emitir la boleta o factura de las notas de venta pagadas completas</label>{{end}}{{end}}
   <p class="wide muted">Al cerrar, los pagos de las ventas se registran como recibos de cobranza: uno por medio de pago, contra la cuenta de la caja
     o la de cada medio en la configuración.</p>
   <div class="actions wide"><button class="primary">Cerrar turno</button></div>
@@ -49,6 +54,13 @@
 {{with $t.Observaciones}}<p>{{.}}</p>{{end}}
 {{if $t.PorContabilizar}}<form method="post" action="/pos/turnos/{{$t.ID}}/contabilizar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
   <span class="badge void">{{$t.PorContabilizar}} ventas sin cobro registrado</span> <button>Registrar cobros pendientes</button></form>{{end}}
+{{if $t.Descargos}}<form method="post" action="/pos/turnos/{{$t.ID}}/descargo" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <span class="badge">Insumos de recetas descargados ({{$t.Descargos}} {{if eq $t.Descargos 1}}movimiento{{else}}movimientos{{end}})</span>
+  <a href="/inventario/movimientos">ver</a> <button>Recalcular descargo</button></form>
+{{else if $d.Descargo}}<form method="post" action="/pos/turnos/{{$t.ID}}/descargo" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <span class="badge void">Insumos de recetas sin descargar</span> <button>Descargar insumos</button></form>{{end}}
+{{if $t.PorAplicar}}<form method="post" action="/pos/turnos/{{$t.ID}}/contabilizar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <span class="badge">{{$t.PorAplicar}} anticipos de notas de venta por aplicar</span> <button>Aplicar los canjeados</button></form>{{end}}
 {{end}}
 {{if $t.Movimientos}}<h2>Ingresos y retiros</h2>
 <div class="table-wrap">
@@ -62,7 +74,7 @@
 <table class="grid">
   <thead><tr><th>Hora</th><th>Comprobante</th><th>Cliente</th><th>Pago</th><th>Estado</th><th class="num">Total</th></tr></thead>
   <tbody>
-  {{range $t.Ventas}}<tr><td>{{hora .Creado}}</td><td class="code"><a href="/cpe/{{.CpeID}}">{{.Documento}}</a></td><td>{{.Cliente}}</td>
+  {{range $t.Ventas}}<tr><td>{{hora .Creado}}</td><td class="code">{{if .OrdenID}}<a href="/ordenes/{{.OrdenID}}">{{.Documento}}</a>{{else}}<a href="/cpe/{{.CpeID}}">{{.Documento}}</a>{{end}}</td><td>{{.Cliente}}</td>
     <td>{{.Pagos}}{{if not .Cobrado}} <span class="muted">(cobro por registrar)</span>{{end}}</td><td>{{.Estado}}</td><td class="num">{{amt0 .Total}}</td></tr>
   {{else}}<tr><td colspan="6" class="empty">Aún no hay ventas.</td></tr>{{end}}
   </tbody>

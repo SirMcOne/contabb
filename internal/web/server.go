@@ -717,7 +717,7 @@ func (s *Server) routes() {
 	s.handle("GET /presupuestos/{id}", s.prVer, "presupuestos")
 	s.handle("POST /presupuestos/{id}/{accion}", s.prAccion, "presupuestos")
 
-	s.handle("GET /pos", s.poInicio, "pos")
+	s.handle("GET /pos", s.poInicio, accesoLibre) // cashiers and waiters
 	s.handle("POST /pos/cajas/{id}/abrir", s.poAbrir, "pos")
 	s.handle("GET /pos/turnos", s.poTurnos, "pos")
 	s.handle("GET /pos/turnos/{id}", s.poTurno, "pos")
@@ -727,6 +727,16 @@ func (s *Server) routes() {
 	s.handle("GET /pos/config", s.poConfig, "pos_config")
 	s.handle("POST /pos/config", s.poConfig, "pos_config")
 	s.handle("GET /pos/reportes/areas", s.poReporteAreas, "pos")
+	s.handle("GET /pos/ventas/{id}/ticket", s.poTicket, "pos")
+	// the dining room: waiters (pos_pedidos) and cashiers; each handler checks
+	s.handle("GET /pos/turnos/{id}/salon", s.poSalon, accesoLibre)
+	s.handle("POST /pos/turnos/{id}/pedidos", s.poNuevoPedido, accesoLibre)
+	s.handle("GET /pos/pedidos/{pid}", s.poPedido, accesoLibre)
+	s.handle("POST /pos/pedidos/{pid}/{accion}", s.poPedidoAccion, accesoLibre)
+	s.handle("GET /pos/pedidos/{pid}/precuenta", s.poPrecuenta, accesoLibre)
+	s.handle("GET /pos/pedidos/{pid}/comandas", s.poComandas, accesoLibre)
+	s.handle("GET /pos/cocina", s.poCocina, accesoLibre)
+	s.handle("POST /pos/comandas/{cid}/lista", s.poCocina, accesoLibre)
 
 	s.handle("GET /produccion", s.prodOrdenes, "produccion")
 	s.handle("POST /produccion/ordenes", s.prodOrdenCrear, "produccion")

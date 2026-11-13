@@ -132,11 +132,20 @@ func (s *Service) producto(ctx context.Context, empresa int, codigo string) stri
 	return ""
 }
 
+// esServicio tells whether an item is a service, which takes no recipe.
+func (s *Service) esServicio(ctx context.Context, empresa int, codigo string) bool {
+	var tipo string
+	s.pool.QueryRow(ctx, `SELECT tipo FROM productos WHERE empresa_id=$1 AND codigo=$2`, empresa, codigo).Scan(&tipo)
+	return tipo == "S"
+}
+
 // GuardarReceta creates a recipe (ID 0) or replaces one.
 func (s *Service) GuardarReceta(ctx context.Context, empresa int, x Receta) (int64, error) {
 	x.Producto, x.Nombre, x.Notas = strings.ToUpper(strings.TrimSpace(x.Producto)), strings.TrimSpace(x.Nombre), strings.TrimSpace(x.Notas)
 	var errs contab.ValidationError
-	if m := s.producto(ctx, empresa, x.Producto); m != "" {
+	// a dish sold at the till may have a recipe though it is not stocked:
+	// its materials leave with the sales (see the point of sale)
+	if m := s.producto(ctx, empresa, x.Producto); m != "" && (!strings.HasSuffix(m, "no es inventariable") || s.esServicio(ctx, empresa, x.Producto)) {
 		errs = append(errs, m)
 	}
 	if x.Nombre == "" {
@@ -344,6 +353,8 @@ func (s *Service) NuevaOrden(ctx context.Context, empresa, usuario int, o Orden)
 		errs = append(errs, "elija la receta")
 	} else if !x.Activo {
 		errs = append(errs, "la receta no está activa")
+	} else if m := s.producto(ctx, empresa, x.Producto); m != "" {
+		errs = append(errs, m+": su receta descarga los materiales con las ventas del punto de venta, no con órdenes de producción")
 	}
 	if o.Fecha.IsZero() {
 		errs = append(errs, "indique la fecha")

@@ -1,0 +1,14 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}
+<div class="no-print actions-inline"><button data-print>Imprimir comandas</button> <a href="/pos/pedidos/{{$p.ID}}">← Volver al pedido</a></div>
+<div {{if $d.Imprimir}}data-autoimprimir{{end}}>
+{{range $d.Lista}}<article class="ticket ticket-{{$d.Ancho}} comanda">
+  <p class="ticket-doc"><strong>COMANDA · {{or .AreaDesc "GENERAL"}}<br>{{with $p.Mesa}}{{.}}{{else}}{{index $d.NombreModalidad $p.Modalidad}}{{with $p.Referencia}} · {{.}}{{end}}{{end}}</strong></p>
+  <p>{{$p.Codigo}} · ronda {{.Ronda}} · {{hora .Creado}}{{with $p.Usuario}} · {{.}}{{end}}</p>
+  <table>
+    <tbody>{{range .Lineas}}<tr {{if .Anulada}}class="void"{{end}}><td class="num"><strong>{{.Cantidad}}</strong></td><td>{{.Descripcion}}{{with .Nota}}<br><strong>» {{.}}</strong>{{end}}{{if .Anulada}}<br>ANULADO: {{.Motivo}}{{end}}</td></tr>{{end}}</tbody>
+  </table>
+</article>
+{{else}}<p class="empty">Esta ronda no tiene comandas: sus productos no pasan por cocina.</p>{{end}}
+</div>
+{{end}}

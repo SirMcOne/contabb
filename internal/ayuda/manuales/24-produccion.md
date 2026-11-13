@@ -17,6 +17,10 @@ Sirve para un tostador de café, una panadería, una confección o una planta de
 
 Los productos que se controlan por número de serie no se manejan en producción.
 
+Un **plato** o una bebida que se vende en el punto de venta sin guardarse en el almacén (un bien no inventariable) también puede tener receta.
+Esa receta no lleva órdenes de producción: sus materiales salen del inventario con las ventas, al cerrar el turno de caja (ver el manual del
+punto de venta).
+
 ## Recetas
 
 Una receta dice cuánto **rinde un lote** y qué lleva:

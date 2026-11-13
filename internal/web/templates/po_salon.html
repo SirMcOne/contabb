@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.T}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>Mesas y pedidos · {{$d.Caja.Nombre}}</h1>
+  <div class="actions-inline">
+    {{if .S.Puede "pos"}}<a class="button" href="/pos/turnos/{{$t.ID}}/vender">Vender en mostrador</a>{{end}}
+    <a class="button" href="/pos/cocina">Cocina</a>
+  </div>
+</div>
+{{if $d.Caja.Ofrece "salon"}}
+<h2>Mesas</h2>
+<div class="pos-mesas">
+{{range $d.Mesas}}{{if .Ocupada}}<a class="pos-mesa ocupada" href="/pos/pedidos/{{.PedidoID}}">
+    <strong>{{.Nombre}}</strong>{{with .Zona}}<small>{{.}}</small>{{end}}
+    <span>{{with .Personas}}{{.}} pers. · {{end}}{{.Lineas}} productos</span>{{with .Desde}}<small>desde {{hora .}}</small>{{end}}</a>
+  {{else}}<form method="post" action="/pos/turnos/{{$t.ID}}/pedidos" class="pos-mesa libre">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="modalidad" value="salon"><input type="hidden" name="mesa" value="{{.ID}}">
+    <strong>{{.Nombre}}</strong>{{with .Zona}}<small>{{.}}</small>{{end}}
+    <label>Personas <input name="personas" inputmode="numeric" class="num" size="2" placeholder="{{if .Capacidad}}{{.Capacidad}}{{end}}"></label>
+    <button>Abrir mesa</button></form>{{end}}
+{{else}}<p class="empty">No hay mesas. Créelas en la <a href="/pos/config">configuración del punto de venta</a>.</p>{{end}}
+</div>
+{{end}}
+{{if or ($d.Caja.Ofrece "llevar") ($d.Caja.Ofrece "delivery")}}
+<h2>Para llevar y delivery</h2>
+{{if $d.Otros}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Pedido</th><th>Tipo</th><th>Cliente</th><th>Teléfono y dirección</th><th>Desde</th><th class="num">Productos</th></tr></thead>
+  <tbody>{{range $d.Otros}}<tr><td class="code"><a href="/pos/pedidos/{{.ID}}">{{.Codigo}}</a></td><td>{{index $d.NombreModalidad .Modalidad}}</td>
+    <td>{{.Referencia}}</td><td>{{.Telefono}}{{with .Direccion}} · {{.}}{{end}}</td><td>{{hora .Creado}}</td><td class="num">{{len .Lineas}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<form method="post" action="/pos/turnos/{{$t.ID}}/pedidos" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Tipo <select name="modalidad">{{if $d.Caja.Ofrece "llevar"}}<option value="llevar">Para llevar</option>{{end}}{{if $d.Caja.Ofrece "delivery"}}<option value="delivery">Delivery</option>{{end}}</select></label>
+  <label>Cliente <input name="referencia" required></label>
+  <label>Teléfono <input name="telefono" inputmode="tel"></label>
+  <label class="wide">Dirección (delivery) <input name="direccion"></label>
+  <div class="actions wide"><button class="primary">Nuevo pedido</button></div>
+</form>
+{{end}}
+{{end}}

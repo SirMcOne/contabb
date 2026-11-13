@@ -65,6 +65,22 @@ func TestCatalogo(t *testing.T) {
 	if p, _ = s.Producto(ctx, emp, "CAJA"); p.Descripcion != "CAJA DE CARTÓN GRANDE" || p.ValorCompra != "3.5" {
 		t.Fatalf("updated item: %+v", p)
 	}
+	// the point-of-sale columns: a barcode imported, then kept by a file without the column
+	barras := [][]string{{"codigo", "descripcion", "codigo_barras"}, {"CAJA", "CAJA DE CARTÓN GRANDE", "7750000000017"},
+		{"SERV1", "MANTENIMIENTO", "7750000000017"}}
+	if _, malas, err := s.ImportarProductos(ctx, emp, barras); err != nil || len(malas) != 1 {
+		t.Fatalf("a barcode twice in the file: %v %+v", err, malas)
+	}
+	barras[2][2] = ""
+	if n, malas, err := s.ImportarProductos(ctx, emp, barras); err != nil || n != 2 || len(malas) != 0 {
+		t.Fatalf("barcodes: %v %d %+v", err, n, malas)
+	}
+	if _, _, err := s.ImportarProductos(ctx, emp, filas); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = s.Producto(ctx, emp, "CAJA"); p.CodigoBarras != "7750000000017" {
+		t.Fatalf("the barcode was lost by an import without the column: %+v", p)
+	}
 
 	// a price list replaces the catalogue's value
 	if err := s.GuardarListaPrecios(ctx, emp, ListaPrecios{Codigo: "may", Descripcion: "MAYORISTAS", Activo: true}); err != nil {

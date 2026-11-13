@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,7 +52,12 @@ func nullUsuario(id int) *int {
 // Medios are the ways a customer pays, in the order the screen shows them.
 var Medios = []string{"efectivo", "tarjeta", "billetera", "transferencia"}
 
-var NombreMedio = map[string]string{"efectivo": "Efectivo", "tarjeta": "Tarjeta", "billetera": "Yape / Plin", "transferencia": "Transferencia"}
+var NombreMedio = map[string]string{"efectivo": "Efectivo", "tarjeta": "Tarjeta", "billetera": "Yape / Plin", "transferencia": "Transferencia",
+	MedioCredito: "Crédito"}
+
+// MedioCredito is what the customer owes: it needs the pos_credito
+// permission and a credit line, and has no receipt at the close.
+const MedioCredito = "credito"
 
 // ---- configuración y cajas ----
 
@@ -62,6 +68,10 @@ type Config struct {
 	AnexoTarjeta, AnexoBilletera, AnexoTransferencia string // when the account asks for one
 	CtaFaltante, CtaSobrante                         string // cash short (659 or 141) and over (759) at the count
 	Stock                                            string // StockPermitir, StockAvisar or StockBloquear
+	CtaAnticipos                                     string // advances from customers (122): sales orders paid before their voucher
+	NotasVenta                                       bool   // the tills may issue sales orders instead of vouchers
+	ProductoRecargo                                  string // a service added to delivery orders
+	Descargo                                         string // DescargoNo or DescargoCierre: recipes discharged at the close
 }
 
 // How a sale treats a stocked good it leaves below zero.
@@ -72,12 +82,12 @@ const (
 )
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
-	c := Config{Stock: StockPermitir}
+	c := Config{Stock: StockPermitir, Descargo: DescargoNo}
 	err := s.pool.QueryRow(ctx, `SELECT cta_tarjeta, cta_billetera, cta_transferencia, anexo_tarjeta, anexo_billetera, anexo_transferencia,
-			cta_faltante, cta_sobrante, stock
+			cta_faltante, cta_sobrante, stock, cta_anticipos, notas_venta, producto_recargo, descargo_recetas
 		FROM pos_config WHERE empresa_id=$1`, empresa).
 		Scan(&c.CtaTarjeta, &c.CtaBilletera, &c.CtaTransferencia, &c.AnexoTarjeta, &c.AnexoBilletera, &c.AnexoTransferencia,
-			&c.CtaFaltante, &c.CtaSobrante, &c.Stock)
+			&c.CtaFaltante, &c.CtaSobrante, &c.Stock, &c.CtaAnticipos, &c.NotasVenta, &c.ProductoRecargo, &c.Descargo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -106,13 +116,24 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 		}
 	}
 	c.CtaFaltante, c.CtaSobrante = strings.TrimSpace(c.CtaFaltante), strings.TrimSpace(c.CtaSobrante)
-	for _, x := range [][2]string{{c.CtaFaltante, "faltante"}, {c.CtaSobrante, "sobrante"}} {
+	c.CtaAnticipos = strings.TrimSpace(c.CtaAnticipos)
+	for _, x := range [][2]string{{c.CtaFaltante, "faltante"}, {c.CtaSobrante, "sobrante"}, {c.CtaAnticipos, "anticipos"}} {
 		if m := s.cuentaImputable(ctx, empresa, x[0], x[1]); m != "" {
 			errs = append(errs, m)
 		}
 	}
 	if c.Stock == "" {
 		c.Stock = StockPermitir
+	}
+	if c.ProductoRecargo = strings.ToUpper(strings.TrimSpace(c.ProductoRecargo)); c.ProductoRecargo != "" {
+		var ok bool
+		s.pool.QueryRow(ctx, `SELECT activo FROM productos WHERE empresa_id=$1 AND codigo=$2`, empresa, c.ProductoRecargo).Scan(&ok)
+		if !ok {
+			errs = append(errs, "el producto del recargo de delivery "+c.ProductoRecargo+" no existe o no está activo")
+		}
+	}
+	if c.Descargo != DescargoCierre {
+		c.Descargo = DescargoNo
 	}
 	if c.Stock != StockPermitir && c.Stock != StockAvisar && c.Stock != StockBloquear {
 		errs = append(errs, "elija cómo tratar la venta sin stock")
@@ -121,13 +142,15 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 		return errs
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO pos_config (empresa_id, cta_tarjeta, cta_billetera, cta_transferencia, anexo_tarjeta, anexo_billetera,
-			anexo_transferencia, cta_faltante, cta_sobrante, stock) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+			anexo_transferencia, cta_faltante, cta_sobrante, stock, cta_anticipos, notas_venta, producto_recargo, descargo_recetas)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		ON CONFLICT (empresa_id) DO UPDATE SET cta_tarjeta=EXCLUDED.cta_tarjeta, cta_billetera=EXCLUDED.cta_billetera,
 			cta_transferencia=EXCLUDED.cta_transferencia, anexo_tarjeta=EXCLUDED.anexo_tarjeta, anexo_billetera=EXCLUDED.anexo_billetera,
 			anexo_transferencia=EXCLUDED.anexo_transferencia, cta_faltante=EXCLUDED.cta_faltante, cta_sobrante=EXCLUDED.cta_sobrante,
-			stock=EXCLUDED.stock`, empresa, c.CtaTarjeta, c.CtaBilletera, c.CtaTransferencia,
+			stock=EXCLUDED.stock, cta_anticipos=EXCLUDED.cta_anticipos, notas_venta=EXCLUDED.notas_venta,
+			producto_recargo=EXCLUDED.producto_recargo, descargo_recetas=EXCLUDED.descargo_recetas`, empresa, c.CtaTarjeta, c.CtaBilletera, c.CtaTransferencia,
 		strings.ToUpper(strings.TrimSpace(c.AnexoTarjeta)), strings.ToUpper(strings.TrimSpace(c.AnexoBilletera)),
-		strings.ToUpper(strings.TrimSpace(c.AnexoTransferencia)), c.CtaFaltante, c.CtaSobrante, c.Stock)
+		strings.ToUpper(strings.TrimSpace(c.AnexoTransferencia)), c.CtaFaltante, c.CtaSobrante, c.Stock, c.CtaAnticipos, c.NotasVenta, c.ProductoRecargo, c.Descargo)
 	return err
 }
 
@@ -138,12 +161,15 @@ type Caja struct {
 	SerieBoleta, SerieFactura  string
 	Lista                      string // price list
 	CtaEfectivo, AnexoEfectivo string
-	Almacen                    string // where its stocked goods leave from; empty: the inventory setup's
+	Almacen                    string   // where its stocked goods leave from; empty: the inventory setup's
+	Vista                      string   // VistaLista or VistaCuadricula
+	AnchoTicket                int      // 80 or 58 mm
+	Modalidades                []string // what it offers: directa, llevar, delivery, salon
 	Activo                     bool
 	Turno                      int64 // the shift open, if any
 }
 
-const cajaSelect = `SELECT c.id, c.codigo, c.nombre, c.serie_boleta, c.serie_factura, c.lista, c.cta_efectivo, c.anexo_efectivo, c.almacen, c.activo,
+const cajaSelect = `SELECT c.id, c.codigo, c.nombre, c.serie_boleta, c.serie_factura, c.lista, c.cta_efectivo, c.anexo_efectivo, c.almacen, c.vista, c.ancho_ticket, c.modalidades, c.activo,
 		COALESCE((SELECT t.id FROM pos_turnos t WHERE t.caja_id = c.id AND t.cerrado IS NULL), 0)
 	FROM pos_cajas c`
 
@@ -179,6 +205,22 @@ func (s *Service) GuardarCaja(ctx context.Context, empresa int, c Caja) (int, er
 	c.SerieBoleta, c.SerieFactura = strings.ToUpper(strings.TrimSpace(c.SerieBoleta)), strings.ToUpper(strings.TrimSpace(c.SerieFactura))
 	c.CtaEfectivo, c.Lista, c.AnexoEfectivo = strings.TrimSpace(c.CtaEfectivo), strings.TrimSpace(c.Lista), strings.ToUpper(strings.TrimSpace(c.AnexoEfectivo))
 	c.Almacen = strings.ToUpper(strings.TrimSpace(c.Almacen))
+	if c.Vista != VistaCuadricula {
+		c.Vista = VistaLista
+	}
+	if c.AnchoTicket != 58 {
+		c.AnchoTicket = 80
+	}
+	var mods []string
+	for _, m := range Modalidades {
+		if slices.Contains(c.Modalidades, m) {
+			mods = append(mods, m)
+		}
+	}
+	if len(mods) == 0 {
+		mods = []string{ModalidadDirecta}
+	}
+	c.Modalidades = mods
 	var errs contab.ValidationError
 	if c.Codigo == "" || c.Nombre == "" {
 		errs = append(errs, "indique el código y el nombre de la caja")
@@ -203,13 +245,14 @@ func (s *Service) GuardarCaja(ctx context.Context, empresa int, c Caja) (int, er
 	var err error
 	if c.ID == 0 {
 		err = s.pool.QueryRow(ctx, `INSERT INTO pos_cajas (empresa_id, codigo, nombre, serie_boleta, serie_factura, lista, cta_efectivo, anexo_efectivo,
-				activo, almacen)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista, c.CtaEfectivo,
-			c.AnexoEfectivo, c.Activo, c.Almacen).Scan(&c.ID)
+				activo, almacen, vista, ancho_ticket, modalidades)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista,
+			c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen, c.Vista, c.AnchoTicket, c.Modalidades).Scan(&c.ID)
 	} else {
 		_, err = s.pool.Exec(ctx, `UPDATE pos_cajas SET codigo=$3, nombre=$4, serie_boleta=$5, serie_factura=$6, lista=$7, cta_efectivo=$8,
-			anexo_efectivo=$9, activo=$10, almacen=$11 WHERE id=$1 AND empresa_id=$2`, c.ID, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura,
-			c.Lista, c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen)
+			anexo_efectivo=$9, activo=$10, almacen=$11, vista=$12, ancho_ticket=$13, modalidades=$14 WHERE id=$1 AND empresa_id=$2`, c.ID, empresa,
+			c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista, c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen, c.Vista, c.AnchoTicket,
+			c.Modalidades)
 	}
 	if err != nil && strings.Contains(err.Error(), "pos_cajas_empresa_id_codigo_key") {
 		return 0, contab.ValidationError{"ya hay una caja con el código " + c.Codigo}
@@ -256,7 +299,9 @@ type Turno struct {
 	Ventas            int
 	Total             money.Amount
 	PorContabilizar   int    // sales whose payments are not posted yet
+	PorAplicar        int    // payments of sales orders posted as advances, not applied to their voucher yet
 	AsientoDiferencia *int64 // the entry of the cash short or over, once posted
+	Descargos         int    // inventory movements of the recipes discharged, not voided
 }
 
 func (t Turno) Abierta() bool { return t.Cerrado == nil }
@@ -264,8 +309,11 @@ func (t Turno) Abierta() bool { return t.Cerrado == nil }
 const turnoSelect = `SELECT t.id, t.caja_id, c.nombre, c.codigo, COALESCE(u.alias, ''), t.abierto, t.fondo, t.cerrado, t.contado, t.observaciones,
 		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id)::int,
 		COALESCE((SELECT sum(v.total) FROM pos_ventas v WHERE v.turno_id = t.id), 0),
-		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.cobranza_id IS NULL))::int,
-		t.diferencia_comprobante_id
+		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND ` + pagoPorRegistrar + `))::int,
+		(SELECT count(*) FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id WHERE v.turno_id = t.id AND p.anticipo_id IS NOT NULL
+			AND p.aplicacion_id IS NULL)::int,
+		t.diferencia_comprobante_id,
+		(SELECT count(*) FROM pos_descargos d JOIN inventario_movimientos m ON m.id = d.movimiento_id WHERE d.turno_id = t.id AND NOT m.anulado)::int
 	FROM pos_turnos t JOIN pos_cajas c ON c.id = t.caja_id LEFT JOIN usuarios u ON u.id = t.usuario_id`
 
 func (s *Service) Turnos(ctx context.Context, empresa, limite int) ([]Turno, error) {
@@ -276,12 +324,17 @@ func (s *Service) Turnos(ctx context.Context, empresa, limite int) ([]Turno, err
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Turno])
 }
 
-// VentaFila is a sale of a shift.
+// pagoPorRegistrar is a payment with no receipt and no advance posted yet;
+// what is owed on credit has neither.
+const pagoPorRegistrar = `p.cobranza_id IS NULL AND p.anticipo_id IS NULL AND p.medio <> 'credito'`
+
+// VentaFila is a sale of a shift: a voucher or a sales order.
 type VentaFila struct {
 	ID, CpeID int64
+	OrdenID   int64
 	Documento string
 	Cliente   string
-	Estado    string // of the voucher
+	Estado    string // of the voucher or the order
 	Total     money.Amount
 	Recibido  money.Amount
 	Creado    time.Time
@@ -350,11 +403,15 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 		r.PorMedio[m] = a
 	}
 	rows.Close()
-	rows, err = s.pool.Query(ctx, `SELECT v.id, v.cpe_id, c.serie || '-' || COALESCE(c.numero::text, '(borrador)'), c.cliente_nombre, c.estado,
+	rows, err = s.pool.Query(ctx, `SELECT v.id, COALESCE(v.cpe_id, 0), COALESCE(v.orden_id, 0),
+			CASE WHEN v.orden_id IS NULL THEN c.serie || '-' || COALESCE(c.numero::text, '(borrador)') ELSE 'OV-' || lpad(o.numero::text, 6, '0') END,
+			COALESCE(c.cliente_nombre, o.cliente_nombre), CASE WHEN v.orden_id IS NULL THEN c.estado WHEN o.anulada THEN 'anulada'
+				WHEN EXISTS (SELECT 1 FROM ordenes_venta_canjes k WHERE k.orden_id = o.id) THEN 'canjeada' ELSE 'nota de venta' END,
 			v.total, v.recibido, v.creado,
 			(SELECT string_agg(p.medio, ', ' ORDER BY p.medio) FROM pos_pagos p WHERE p.venta_id = v.id),
-			NOT EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.cobranza_id IS NULL)
-		FROM pos_ventas v JOIN cpe c ON c.id = v.cpe_id WHERE v.turno_id=$1 ORDER BY v.id DESC`, id)
+			NOT EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND `+pagoPorRegistrar+`)
+		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
+		WHERE v.turno_id=$1 ORDER BY v.id DESC`, id)
 	if err != nil {
 		return r, err
 	}
@@ -422,6 +479,7 @@ type ItemVenta struct {
 	Producto string
 	Cantidad string
 	Almacen  string // chosen by a cashier allowed to; empty: the usual one
+	Linea    int    // the line of the order it charges, if any
 }
 
 // Pago is what the customer pays by one means.
@@ -438,7 +496,40 @@ type Venta struct {
 	ClienteDireccion, ClienteEmail string
 	Items                          []ItemVenta
 	Pagos                          []Pago // the cash one is what the customer handed over
+	Lista                          string // a price list other than the till's, chosen by a cashier allowed to
+	PedidoID                       int64  // the order on hold it charges, if any
+	Referencia                     string // who an order on hold is for
+	Documento                      string // DocComprobante or DocNota
+	PuedeCredito                   bool   // the cashier may sell on credit or leave a sales order unpaid
 }
+
+// What a sale issues.
+const (
+	DocComprobante = ""     // a boleta or factura, sent right away
+	DocNota        = "nota" // a sales order, exchanged later for its voucher
+)
+
+// Modalidades are the ways a till serves, in the order the screens show them.
+var Modalidades = []string{ModalidadDirecta, ModalidadLlevar, ModalidadDelivery, ModalidadSalon}
+
+const (
+	ModalidadDirecta  = "directa"  // at the counter, charged right away
+	ModalidadLlevar   = "llevar"   // to take away, with the customer's name
+	ModalidadDelivery = "delivery" // sent to the customer's address
+	ModalidadSalon    = "salon"    // at a table
+)
+
+var NombreModalidad = map[string]string{ModalidadDirecta: "Mostrador", ModalidadLlevar: "Para llevar", ModalidadDelivery: "Delivery",
+	ModalidadSalon: "Mesas"}
+
+// Ofrece tells whether the till serves in a way.
+func (c Caja) Ofrece(modalidad string) bool { return slices.Contains(c.Modalidades, modalidad) }
+
+// Views of the sale screen.
+const (
+	VistaLista      = "lista"
+	VistaCuadricula = "cuadricula"
+)
 
 // Preparar builds the voucher of a sale with the till's series and price
 // list, computed.
@@ -491,13 +582,22 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 	if err != nil {
 		return comp, err
 	}
+	lista := c.Lista
+	if v.Lista = strings.ToUpper(strings.TrimSpace(v.Lista)); v.Lista != "" && v.Lista != c.Lista {
+		var ok bool
+		s.pool.QueryRow(ctx, `SELECT activo FROM listas_precios WHERE empresa_id=$1 AND codigo=$2`, empresa, v.Lista).Scan(&ok)
+		if !ok {
+			return comp, contab.ValidationError{"la lista de precios " + v.Lista + " no existe o no está activa"}
+		}
+		lista = v.Lista
+	}
 	for i, it := range v.Items {
 		codigo := strings.ToUpper(strings.TrimSpace(it.Producto))
 		if codigo == "" {
 			continue
 		}
 		n := fmt.Sprintf("ítem %d: ", i+1)
-		ps, err := s.fac.ProductosParaVender(ctx, empresa, codigo, c.Lista)
+		ps, err := s.fac.ProductosParaVender(ctx, empresa, codigo, lista)
 		if err != nil {
 			return comp, err
 		}
@@ -604,13 +704,14 @@ func Cobro(total money.Amount, pagos []Pago) (aplicado []Pago, recibido, vuelto 
 // Resultado is what the till shows after a sale.
 type Resultado struct {
 	VentaID, CpeID int64
+	OrdenID        int64 // the sales order issued instead of a voucher
 	Total, Vuelto  money.Amount
 	Aviso          string
 }
 
-// Vender issues a sale of an open shift: the voucher is stored and sent
-// right away. If it cannot be sent, the sale stays with its voucher as a
-// draft, to send from invoicing.
+// Vender issues a sale of an open shift: a voucher stored and sent right
+// away (if it cannot be sent it stays as a draft, to send from invoicing)
+// or a sales order that keeps the customer's account until it is exchanged.
 func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64, v Venta) (Resultado, error) {
 	if err := s.abierto(ctx, empresa, turno); err != nil {
 		return Resultado{}, err
@@ -620,6 +721,25 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 	c, err := s.Caja(ctx, empresa, caja)
 	if err != nil {
 		return Resultado{}, err
+	}
+	if v.PedidoID != 0 {
+		if err := s.pedidoAbierto(ctx, empresa, c.ID, v.PedidoID); err != nil {
+			return Resultado{}, err
+		}
+		if err := s.cobroDePedido(ctx, empresa, v); err != nil {
+			return Resultado{}, err
+		}
+	}
+	nota := v.Documento == DocNota
+	if nota {
+		cfg, err := s.Config(ctx, empresa)
+		if err != nil {
+			return Resultado{}, err
+		}
+		if !cfg.NotasVenta {
+			return Resultado{}, contab.ValidationError{"el punto de venta no emite notas de venta: actívelas en su configuración"}
+		}
+		v.Tipo = cpe.Boleta // the voucher is chosen when the order is exchanged
 	}
 	comp, err := s.Preparar(ctx, empresa, c, v)
 	if err != nil {
@@ -634,24 +754,80 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 	if err != nil {
 		return Resultado{}, err
 	}
+	var credito money.Amount
 	for _, p := range pagos {
-		if p.Medio != "efectivo" {
+		switch p.Medio {
+		case "efectivo":
+		case MedioCredito:
+			credito = p.Importe
+		default:
 			comp.MedioPago = strings.ToUpper(NombreMedio[p.Medio])
 		}
 	}
-	id, err := s.fac.Guardar(ctx, empresa, usuario, 0, comp)
+	avisoCredito := ""
+	if credito > 0 {
+		dias, aviso, err := s.verificarCredito(ctx, empresa, comp, credito, v.PuedeCredito)
+		if err != nil {
+			return Resultado{}, err
+		}
+		avisoCredito = aviso
+		if !nota {
+			// the receivable falls due when the credit line says
+			comp.MedioPago = "CREDITO"
+			comp.Cuotas = []cpe.Cuota{{Fecha: hoy().AddDate(0, 0, dias).Format("2006-01-02"), Importe: credito.String()}}
+			if err := cpe.Validar(&comp); err != nil {
+				return Resultado{}, err
+			}
+		}
+	}
+	r := Resultado{Total: total, Vuelto: vuelto}
+	if nota {
+		r.OrdenID, err = s.fac.GuardarOrden(ctx, empresa, usuario, 0, comp, primero(v.Lista, c.Lista))
+	} else {
+		r.CpeID, err = s.fac.Guardar(ctx, empresa, usuario, 0, comp)
+	}
 	if err != nil {
 		return Resultado{}, err
 	}
-	r := Resultado{CpeID: id, Total: total, Vuelto: vuelto}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return r, err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-		empresa, turno, id, total, recibido).Scan(&r.VentaID); err != nil {
+	var pedido, cpeID, ordenID *int64
+	if v.PedidoID != 0 {
+		pedido = &v.PedidoID
+	}
+	if r.CpeID != 0 {
+		cpeID = &r.CpeID
+	}
+	if r.OrdenID != 0 {
+		ordenID = &r.OrdenID
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, orden_id, total, recibido, pedido_id, lista)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, empresa, turno, cpeID, ordenID, total, recibido, pedido, v.Lista).Scan(&r.VentaID); err != nil {
 		return r, err
+	}
+	if pedido != nil {
+		// each item that comes from a line of the order charges part of it;
+		// the order is charged once nothing is left
+		k := 0
+		for _, it := range v.Items {
+			if strings.TrimSpace(it.Producto) == "" {
+				continue
+			}
+			if it.Linea != 0 && k < len(comp.Items) {
+				if _, err := tx.Exec(ctx, `UPDATE pos_pedido_lineas SET cobrada = cobrada + $3 WHERE pedido_id=$1 AND linea=$2`,
+					v.PedidoID, it.Linea, comp.Items[k].Cantidad); err != nil {
+					return r, err
+				}
+			}
+			k++
+		}
+		if _, err := tx.Exec(ctx, `UPDATE pos_pedidos SET estado='cobrado', cerrado=now() WHERE id=$1 AND empresa_id=$2
+			AND NOT EXISTS (SELECT 1 FROM pos_pedido_lineas WHERE pedido_id=$1 AND NOT anulada AND cobrada < cantidad)`, v.PedidoID, empresa); err != nil {
+			return r, err
+		}
 	}
 	for _, p := range pagos {
 		if _, err := tx.Exec(ctx, `INSERT INTO pos_pagos (venta_id, medio, importe, referencia) VALUES ($1,$2,$3,$4)`,
@@ -662,29 +838,52 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 	if err := tx.Commit(ctx); err != nil {
 		return r, err
 	}
-	aviso, err := s.fac.Emitir(ctx, empresa, usuario, id)
+	avisos := strings.TrimSpace(sinStock + " " + avisoCredito)
+	if nota {
+		o, _ := s.fac.Orden(ctx, empresa, r.OrdenID)
+		r.Aviso = strings.TrimSpace(avisos + " Nota de venta " + o.Codigo() + ": se canjea después por su boleta o factura.")
+		return r, nil
+	}
+	aviso, err := s.fac.Emitir(ctx, empresa, usuario, r.CpeID)
 	if err != nil {
 		m := err.Error()
 		var ve contab.ValidationError
 		if errors.As(err, &ve) {
 			m = ve.Error()
 		}
-		r.Aviso = strings.TrimSpace(sinStock + " El comprobante quedó en borrador; envíelo desde Facturación → Pendientes de envío: " + m)
+		r.Aviso = strings.TrimSpace(avisos + " El comprobante quedó en borrador; envíelo desde Facturación → Pendientes de envío: " + m)
 		return r, nil
 	}
-	r.Aviso = strings.TrimSpace(sinStock + " " + aviso)
+	r.Aviso = strings.TrimSpace(avisos + " " + aviso)
 	return r, nil
 }
 
 // ---- cierre ----
 
+// Cierre is what the cashier says when closing a shift.
+type Cierre struct {
+	Contado       money.Amount
+	Observaciones string
+	DejarPedidos  bool // leave the orders on hold for the next shift of the till
+	CanjearNotas  bool // issue now the boleta or factura of the sales orders paid in full
+}
+
 // CerrarTurno closes a shift with the cash counted and posts its payments.
-func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno int64, contado money.Amount, obs string) (string, error) {
+// The orders on hold belong to the till: they stop the closing unless the
+// cashier leaves them for the next shift.
+func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno int64, k Cierre) (string, error) {
+	contado, obs, dejarPedidos := k.Contado, k.Observaciones, k.DejarPedidos
 	if err := s.abierto(ctx, empresa, turno); err != nil {
 		return "", err
 	}
 	if contado < 0 {
 		return "", contab.ValidationError{"el efectivo contado no puede ser negativo"}
+	}
+	var enEspera int
+	s.pool.QueryRow(ctx, `SELECT count(*) FROM pos_pedidos p JOIN pos_turnos t ON t.caja_id = p.caja_id
+		WHERE t.id=$1 AND p.estado = 'abierto'`, turno).Scan(&enEspera)
+	if enEspera > 0 && !dejarPedidos {
+		return "", contab.ValidationError{fmt.Sprintf("la caja tiene %d cuentas en espera: cóbrelas, anúlelas o márquelas para dejarlas al siguiente turno", enEspera)}
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE pos_turnos SET cerrado=now(), cerrado_por=$3, contado=$4, observaciones=$5 WHERE id=$1 AND empresa_id=$2`,
 		turno, empresa, nullUsuario(usuario), contado, strings.TrimSpace(obs)); err != nil {
@@ -694,7 +893,20 @@ func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno i
 	if err != nil {
 		return "", err
 	}
+	if k.CanjearNotas {
+		// before the receipts, so they go straight to the new vouchers
+		canje, err := s.CanjearNotas(ctx, empresa, usuario, turno)
+		if err != nil {
+			return "", err
+		}
+		dif = strings.TrimSpace(canje + " " + dif)
+	}
 	n, pendientes, err := s.Contabilizar(ctx, empresa, usuario, turno)
+	descargo, errD := s.DescargarRecetas(ctx, empresa, usuario, turno)
+	if errD != nil {
+		return "", errD
+	}
+	dif = strings.TrimSpace(dif + " " + descargo)
 	aviso := ""
 	switch {
 	case n == 1:
@@ -718,101 +930,4 @@ func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno i
 		}
 	}
 	return aviso, nil
-}
-
-// pagoPendiente is a payment of a sale not posted yet, with the receivable
-// line of its voucher.
-type pagoPendiente struct {
-	venta                          int64
-	medio                          string
-	importe                        money.Amount
-	fecha                          time.Time
-	cuenta, anexo, tipoDoc, numDoc string
-}
-
-// Contabilizar posts the payments of a closed shift not posted yet: one
-// receipt per means of payment and day, against the receivable of each
-// voucher. Sales whose voucher has no sales entry yet (not accepted) wait.
-func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno int64) (recibos, pendientes int, err error) {
-	var cerrado *time.Time
-	var cajaCta, cajaAnexo, cajaCodigo string
-	if err := s.pool.QueryRow(ctx, `SELECT t.cerrado, c.cta_efectivo, c.anexo_efectivo, c.codigo FROM pos_turnos t JOIN pos_cajas c ON c.id = t.caja_id
-		WHERE t.id=$1 AND t.empresa_id=$2`, turno, empresa).Scan(&cerrado, &cajaCta, &cajaAnexo, &cajaCodigo); err != nil {
-		return 0, 0, contab.ValidationError{"el turno no existe"}
-	}
-	if cerrado == nil {
-		return 0, 0, contab.ValidationError{"cierre el turno antes de registrar sus cobros"}
-	}
-	cfg, err := s.Config(ctx, empresa)
-	if err != nil {
-		return 0, 0, err
-	}
-	cuentas := map[string][2]string{"efectivo": {cajaCta, cajaAnexo}, "tarjeta": {cfg.CtaTarjeta, cfg.AnexoTarjeta},
-		"billetera": {cfg.CtaBilletera, cfg.AnexoBilletera}, "transferencia": {cfg.CtaTransferencia, cfg.AnexoTransferencia}}
-	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, c.fecha_emision, COALESCE(l.cuenta, ''), COALESCE(l.anexo_codigo, ''),
-			COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, '')
-		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id JOIN cpe c ON c.id = v.cpe_id
-		LEFT JOIN LATERAL (SELECT x.cuenta, x.anexo_codigo, x.tipo_doc, x.num_doc FROM comprobante_lineas x JOIN comprobantes k ON k.id = x.comprobante_id
-			WHERE x.comprobante_id = c.comprobante_id AND k.estado = 'V' ORDER BY x.secuencia LIMIT 1) l ON true
-		WHERE v.turno_id=$1 AND p.cobranza_id IS NULL ORDER BY v.id`, turno)
-	if err != nil {
-		return 0, 0, err
-	}
-	var pend []pagoPendiente
-	for rows.Next() {
-		var p pagoPendiente
-		if err := rows.Scan(&p.venta, &p.medio, &p.importe, &p.fecha, &p.cuenta, &p.anexo, &p.tipoDoc, &p.numDoc); err != nil {
-			rows.Close()
-			return 0, 0, err
-		}
-		pend = append(pend, p)
-	}
-	rows.Close()
-	// a receipt per means of payment and day
-	type clave struct {
-		medio string
-		fecha time.Time
-	}
-	grupos := map[clave][]pagoPendiente{}
-	var orden []clave
-	sinAsiento := map[int64]bool{}
-	for _, p := range pend {
-		if p.cuenta == "" {
-			sinAsiento[p.venta] = true
-			continue
-		}
-		k := clave{p.medio, p.fecha}
-		if _, ok := grupos[k]; !ok {
-			orden = append(orden, k)
-		}
-		grupos[k] = append(grupos[k], p)
-	}
-	for _, k := range orden {
-		cuenta, anexo := cuentas[k.medio][0], cuentas[k.medio][1]
-		if cuenta == "" {
-			return recibos, len(sinAsiento), contab.ValidationError{"indique la cuenta de " + strings.ToLower(NombreMedio[k.medio]) +
-				" en la configuración del punto de venta"}
-		}
-		if anexo == "" {
-			// the anexo last used with the account
-			s.pool.QueryRow(ctx, `SELECT anexo_codigo FROM comprobante_lineas WHERE empresa_id=$1 AND cuenta=$2 AND anexo_codigo <> ''
-				ORDER BY comprobante_id DESC LIMIT 1`, empresa, cuenta).Scan(&anexo)
-		}
-		c := crm.Cobranza{Fecha: k.fecha, Moneda: "MN", CuentaCaja: cuenta, AnexoCaja: anexo,
-			Referencia: fmt.Sprintf("Caja %s · turno %d · %s", cajaCodigo, turno, strings.ToLower(NombreMedio[k.medio]))}
-		for _, p := range grupos[k] {
-			c.Lineas = append(c.Lineas, crm.CobroLinea{Cuenta: p.cuenta, Anexo: p.anexo, TipoDoc: p.tipoDoc, NumDoc: p.numDoc, Importe: p.importe})
-		}
-		id, _, err := s.crm.Cobrar(ctx, empresa, usuario, c)
-		if err != nil {
-			return recibos, len(sinAsiento), err
-		}
-		recibos++
-		for _, p := range grupos[k] {
-			if _, err := s.pool.Exec(ctx, `UPDATE pos_pagos SET cobranza_id=$3 WHERE venta_id=$1 AND medio=$2`, p.venta, p.medio, id); err != nil {
-				return recibos, len(sinAsiento), err
-			}
-		}
-	}
-	return recibos, len(sinAsiento), nil
 }

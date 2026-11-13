@@ -12,6 +12,8 @@
       title="Energía, depreciación de máquinas, supervisión… prorrateados al lote"></label>
     <label class="check"><input type="checkbox" name="activo" {{if $r.Activo}}checked{{end}}> Activa</label>
   </div>
+  <p class="muted">Un plato que no se almacena (un bien no inventariable) también puede tener receta: no lleva órdenes de producción y sus materiales
+    salen del inventario con las ventas del punto de venta, al cerrar el turno.</p>
   <h2>Materiales por lote</h2>
   <div class="table-wrap">
   <table class="grid">

@@ -17,6 +17,17 @@
   <label>Cuenta de sobrantes <input name="cta_sobrante" value="{{$c.CtaSobrante}}" inputmode="numeric" placeholder="759901"></label>
   <p class="wide muted">Al cerrar un turno, lo que falta o sobra en el arqueo se contabiliza contra la cuenta del efectivo de la caja, en el subdiario de
     cobranzas. El faltante puede ir a un gasto (659) o a una cuenta por cobrar al cajero (141). Sin cuenta, la diferencia solo se muestra.</p>
+  <h2 class="wide">Notas de venta y crédito</h2>
+  <label class="check"><input type="checkbox" name="notas_venta" {{if $c.NotasVenta}}checked{{end}}> Las cajas emiten notas de venta</label>
+  <label>Cuenta de anticipos de clientes <input name="cta_anticipos" value="{{$c.CtaAnticipos}}" inputmode="numeric" placeholder="122101"></label>
+  <p class="wide muted">Una nota de venta es una orden de venta: lleva la cuenta del cliente, descuenta el stock y se canjea después por su boleta o
+    factura. Si se cobra antes del canje, el cierre del turno registra el cobro como anticipo (122) y lo aplica al comprobante cuando este es
+    aceptado. La venta al crédito y la nota de venta por pagar usan la línea de crédito del cliente (Ventas y CRM → Clientes y crédito).</p>
+  <label>Recargo de delivery (producto) <input name="producto_recargo" value="{{$c.ProductoRecargo}}" placeholder="Código de un servicio"></label>
+  <label>Insumos de las recetas <select name="descargo_recetas"><option value="no">No descargar</option>
+    <option value="cierre" {{if eq $c.Descargo "cierre"}}selected{{end}}>Descargar al cerrar el turno</option></select></label>
+  <p class="wide muted">Con «Descargar al cerrar el turno», los platos vendidos que no son inventariables y tienen receta activa sacan sus insumos del
+    almacén de su área (o de la caja) con una salida de inventario (operación 10) por almacén.</p>
   <h2 class="wide">Venta sin stock</h2>
   <label>Si un producto inventariable no tiene stock en su almacén
     <select name="stock">
@@ -52,6 +63,26 @@
   <div class="actions wide"><button>Guardar área</button></div>
 </form>
 </details>
+<h2>Mesas</h2>
+{{if $d.Mesas}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Nombre</th><th>Zona</th><th class="num">Capacidad</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Mesas}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td>{{.Zona}}</td>
+    <td class="num">{{.Capacidad}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear o cambiar una mesa</summary>
+<form method="post" action="/pos/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="mesa">
+  <label>Código <input name="codigo" required placeholder="1"></label>
+  <label>Nombre <input name="nombre" placeholder="Mesa 1"></label>
+  <label>Zona <input name="zona" placeholder="Salón, terraza…"></label>
+  <label>Capacidad <input name="capacidad" inputmode="numeric" class="num"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <p class="wide muted">Escriba el código de una mesa existente para cambiarla. Las mesas se atienden en las cajas que ofrecen «Mesas».</p>
+  <div class="actions wide"><button>Guardar mesa</button></div>
+</form>
+</details>
 <h2>Cajas</h2>
 {{range $d.Cajas}}{{template "po_caja" (dict "C" . "D" $d "CSRF" $csrf)}}{{end}}
 <h3>Nueva caja</h3>
@@ -67,6 +98,11 @@
   <label>Serie de facturas <select name="serie_factura"><option value="">No emite facturas</option>{{range .D.Series}}{{if and .Activo (eq .Tipo "01")}}<option {{if and $c (eq .Serie $c.SerieFactura)}}selected{{end}}>{{.Serie}}</option>{{end}}{{end}}</select></label>
   <label>Lista de precios <select name="lista"><option value="">Precio del producto</option>{{range .D.Listas}}<option value="{{.Codigo}}" {{if and $c (eq .Codigo $c.Lista)}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
   {{if .D.Inventario}}<label>Almacén <select name="almacen"><option value="">El de la configuración de inventarios</option>{{range .D.Almacenes}}<option value="{{.Codigo}}" {{if and $c (eq .Codigo $c.Almacen)}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
+  <label>Pantalla de venta <select name="vista"><option value="lista">Lista (lector de código de barras)</option>
+    <option value="cuadricula" {{if and $c (eq $c.Vista "cuadricula")}}selected{{end}}>Cuadrícula de productos por categoría</option></select></label>
+  <fieldset class="wide"><legend>Atiende</legend>{{range .D.Modalidades}}<label class="check"><input type="checkbox" name="modalidades" value="{{.}}"
+    {{if $c}}{{if $c.Ofrece .}}checked{{end}}{{else}}{{if eq . "directa"}}checked{{end}}{{end}}> {{index $.D.NombreModalidad .}}</label> {{end}}</fieldset>
+  <label>Ancho del ticket <select name="ancho_ticket"><option value="80">80 mm</option><option value="58" {{if and $c (eq $c.AnchoTicket 58)}}selected{{end}}>58 mm</option></select></label>
   <label>Cuenta del efectivo <input name="cta_efectivo" value="{{if $c}}{{$c.CtaEfectivo}}{{end}}" inputmode="numeric" placeholder="101101" required></label>
   <label>Anexo de la cuenta <input name="anexo_efectivo" value="{{if $c}}{{$c.AnexoEfectivo}}{{end}}"></label>
   <label class="check"><input type="checkbox" name="activo" {{if or (not $c) $c.Activo}}checked{{end}}> Activa</label>

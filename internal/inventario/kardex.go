@@ -19,6 +19,7 @@ const (
 	OrigenVenta      = "V" // invoice or receipt sold with no sales guide
 	OrigenNota       = "N" // credit note returning goods
 	OrigenGuia       = "G" // sales dispatch guide
+	OrigenOrden      = "O" // sales order issued at a point-of-sale till
 )
 
 // Mov is a movement of one good, with its cost once the kardex is computed.
@@ -92,6 +93,8 @@ func (s *Service) movimientos(ctx context.Context, empresa int, hasta time.Time,
 				-- a voucher of a sales order delivered with guías: the guías move the stock
 				AND NOT EXISTS (SELECT 1 FROM ordenes_venta_canjes k JOIN guias g ON g.orden_id = k.orden_id
 					WHERE k.cpe_id = c.id AND g.estado = 'aceptado' AND g.datos->>'motivo' IN ('01', '03', '14'))
+				-- a voucher of a sales order issued at a till: the order moved the stock
+				AND NOT EXISTS (SELECT 1 FROM ordenes_venta_canjes k JOIN pos_ventas pv ON pv.orden_id = k.orden_id WHERE k.cpe_id = c.id)
 				OR c.tipo = '07' AND COALESCE((c.datos->>'tipo_nota_credito')::int, 0) IN (1, 6, 7))
 		UNION ALL
 		SELECT g.fecha_traslado, 'S', '01', 'G', g.id, it.n::int, cfg.almacen, '', inv.codigo, '', NULL::date,
@@ -100,6 +103,14 @@ func (s *Service) movimientos(ctx context.Context, empresa int, hasta time.Time,
 			JOIN inv ON inv.codigo = upper(it.x->>'codigo')
 		WHERE g.empresa_id=$1 AND g.estado = 'aceptado' AND g.ambiente <> 'beta' AND g.datos->>'motivo' IN ('01', '03', '14')
 			AND g.fecha_traslado >= cfg.desde AND g.fecha_traslado <= $2
+			AND NOT EXISTS (SELECT 1 FROM pos_ventas pv WHERE pv.orden_id = g.orden_id)
+		UNION ALL
+		-- a sales order issued at a till: the goods leave when it is issued
+		SELECT o.fecha, 'S', '01', 'O', o.id, it.n::int, COALESCE(NULLIF(it.x->>'almacen', ''), cfg.almacen), '', inv.codigo, '', NULL::date,
+			(it.x->>'cantidad')::float8, NULL::float8, '00', 'OV', lpad(o.numero::text, 6, '0'), o.cliente_nombre
+		FROM pos_ventas pv JOIN ordenes_venta o ON o.id = pv.orden_id CROSS JOIN cfg
+			CROSS JOIN LATERAL jsonb_array_elements(o.datos->'items') WITH ORDINALITY it(x, n) JOIN inv ON inv.codigo = upper(it.x->>'producto')
+		WHERE o.empresa_id=$1 AND NOT o.anulada AND o.fecha >= cfg.desde AND o.fecha <= $2
 		ORDER BY 1, 2, 4, 5, 6`, empresa, hasta, producto)
 	if err != nil {
 		return nil, err

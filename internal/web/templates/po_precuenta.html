@@ -1,0 +1,19 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$v := $d.V}}{{$t := $v.Totales}}{{$c := $d.C}}
+<div class="no-print actions-inline"><button data-print>Imprimir precuenta</button> <a href="/pos/pedidos/{{$p.ID}}">← Volver al pedido</a>
+  {{if and (.S.Puede "pos") $d.Turno}}· Cobrar dividida en {{range $d.Partes}}<a class="button" href="/pos/turnos/{{$d.Turno}}/vender?pedido={{$p.ID}}&amp;partes={{.}}">{{.}}</a> {{end}}partes iguales{{end}}</div>
+<article class="ticket ticket-{{$d.Ancho}}">
+  <header><strong>{{or $c.NombreComercial $c.RazonSocial}}</strong></header>
+  <p class="ticket-doc"><strong>PRECUENTA<br>{{$p.Codigo}}{{with $p.Mesa}} · {{.}}{{end}}</strong></p>
+  <p>{{with $p.Referencia}}{{.}}<br>{{end}}{{if $p.Personas}}{{$p.Personas}} personas<br>{{end}}{{$v.FechaEmision}}</p>
+  <table>
+    <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $v.Items}}<tr><td>{{.Descripcion}}<br><small>{{.PrecioUnitario}} c/u</small></td><td class="num">{{.Cantidad}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <dl>
+    <dt>IGV</dt><dd>{{$t.IGV}}</dd>
+    <dt><strong>Total S/</strong></dt><dd><strong>{{$t.Total}}</strong></dd>
+  </dl>
+  <p class="ticket-pie"><strong>No es comprobante de pago</strong><br>Pida su boleta o factura al pagar</p>
+</article>
+{{end}}

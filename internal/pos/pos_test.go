@@ -205,7 +205,7 @@ func TestTurno(t *testing.T) {
 	}
 
 	// closing: the cash is 0.60 short and the payments become receipts
-	aviso, err := s.CerrarTurno(ctx, emp, 0, turno, 11300, "")
+	aviso, err := s.CerrarTurno(ctx, emp, 0, turno, Cierre{Contado: 11300})
 	if err != nil || !strings.Contains(aviso, "2 recibos") {
 		t.Fatalf("closing %q %v", aviso, err)
 	}

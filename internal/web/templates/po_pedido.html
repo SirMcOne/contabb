@@ -1,0 +1,57 @@
+{{define "content"}}
+{{$d := .Data}}{{$p := $d.P}}{{$csrf := .S.CSRF}}{{$abierto := eq $p.Estado "abierto"}}
+<div class="titlebar">
+  <h1>{{$p.Codigo}} · {{with $p.Mesa}}{{.}}{{else}}{{index $d.NombreModalidad $p.Modalidad}}{{with $p.Referencia}} · {{.}}{{end}}{{end}}</h1>
+  <div class="actions-inline">
+    {{with $d.Caja.Turno}}<a class="button" href="/pos/turnos/{{.}}/salon">Mesas y pedidos</a>{{end}}
+    {{if $abierto}}<a class="button" href="/pos/pedidos/{{$p.ID}}/precuenta">Precuenta</a>
+    {{if and $d.Cobrar $d.Caja.Turno}}<a class="button primary" href="/pos/turnos/{{$d.Caja.Turno}}/vender?pedido={{$p.ID}}">Cobrar</a>{{end}}{{end}}
+  </div>
+</div>
+<p class="muted">{{if $p.Personas}}{{$p.Personas}} personas · {{end}}abierto a las {{hora $p.Creado}}{{with $p.Usuario}} por {{.}}{{end}}{{with $p.Telefono}} · tel. {{.}}{{end}}{{with $p.Direccion}} · {{.}}{{end}}
+  {{if not $abierto}} · <strong>{{$p.Estado}}</strong>{{end}}</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Ronda</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Cobrado</th><th>Nota</th><th></th></tr></thead>
+  <tbody>
+  {{range $p.Lineas}}<tr {{if .Anulada}}class="void"{{end}}><td>{{if .Ronda}}{{.Ronda}}{{else if .Enviado}}—{{else}}<span class="badge">por enviar</span>{{end}}</td>
+    <td>{{.Producto}} · {{.Descripcion}}</td><td class="num">{{.Cantidad}}</td><td class="num">{{if ne .Cobrada "0"}}{{.Cobrada}}{{end}}</td>
+    <td>{{.Nota}}{{if .Anulada}} <span class="muted">anulada: {{.Motivo}}</span>{{end}}</td>
+    <td>{{if and $abierto (not .Anulada) (eq .Cobrada "0")}}<form method="post" action="/pos/pedidos/{{$p.ID}}/anular" class="inline"
+      {{if .Enviado}}data-confirm="¿Anular {{.Producto}}? Ya se envió a cocina."{{end}}>
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="linea" value="{{.Linea}}">
+      {{if .Enviado}}{{if $d.Anular}}<input name="motivo" placeholder="Motivo" size="12" required aria-label="Motivo"> <button class="link">Anular</button>{{end}}
+      {{else}}<button class="link" aria-label="Quitar {{.Producto}}">Quitar</button>{{end}}</form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Aún no hay productos.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $abierto}}
+{{if $d.Nuevas}}<form method="post" action="/pos/pedidos/{{$p.ID}}/enviar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <button class="primary">Enviar a cocina</button> <span class="muted">imprime una comanda por área</span></form>{{end}}
+<h2>Agregar</h2>
+<datalist id="po-productos">{{range $d.Productos}}<option value="{{.Codigo}}">{{.Descripcion}} · S/ {{.Precio}}</option>{{with .Barras}}<option value="{{.}}"></option>{{end}}{{end}}</datalist>
+<form method="post" action="/pos/pedidos/{{$p.ID}}/agregar">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Producto</th><th class="num">Cantidad</th><th>Nota para cocina</th></tr></thead>
+    <tbody>{{range $d.Filas}}<tr><td><input name="producto" list="po-productos" autocomplete="off" aria-label="Producto"></td>
+      <td><input name="cantidad" inputmode="decimal" class="num" size="5" placeholder="1" aria-label="Cantidad"></td>
+      <td><input name="nota" placeholder="sin hielo, término medio…" aria-label="Nota"></td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <div class="actions"><button name="enviar" value="1" class="primary">Agregar y enviar a cocina</button> <button>Solo agregar</button></div>
+</form>
+{{if $p.MesaID}}<details><summary>Mover o unir</summary>
+<div class="form-grid">
+  <form method="post" action="/pos/pedidos/{{$p.ID}}/mover" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Mover a <select name="mesa">{{range $d.Mesas}}{{if not .Ocupada}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}{{end}}</select></label> <button>Mover</button></form>
+  {{with $d.Otros}}<form method="post" action="/pos/pedidos/{{$p.ID}}/unir" class="inline" data-confirm="¿Unir este pedido con el elegido? Sus productos pasan al otro.">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label>Unir con <select name="destino">{{range .}}<option value="{{.ID}}">{{.Codigo}}{{with .Mesa}} · {{.}}{{end}}{{with .Referencia}} · {{.}}{{end}}</option>{{end}}</select></label>
+    <button>Unir</button></form>{{end}}
+</div>
+</details>{{end}}
+{{end}}
+{{end}}

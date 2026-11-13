@@ -64,6 +64,10 @@ Para cada usuario se indica:
 | Punto de venta | Abrir turnos, vender, registrar ingresos y retiros de efectivo y cerrar con el arqueo |
 | Configurar el punto de venta | Cajas, áreas, cuentas de los medios de pago y de la diferencia de caja, y control de stock |
 | Elegir el almacén en el punto de venta | Al vender, cambiar el almacén del que sale cada producto |
+| Elegir la lista de precios en el punto de venta | Al vender, usar otra lista de precios que la de la caja |
+| Crédito en el punto de venta | Vender al crédito y dejar notas de venta por pagar, dentro de la línea de crédito del cliente |
+| Pedidos del punto de venta | Mozos: tomar pedidos de mesas, para llevar y delivery, enviarlos a cocina y dar la precuenta, sin cobrar |
+| Anular en el punto de venta | Anular productos de un pedido ya enviados a cocina, con su motivo |
 | Producción | Recetas y órdenes de producción: consumo de materiales e ingreso del producto terminado |
 | Presupuestos | Crear presupuestos, cambiar los borradores y ver la ejecución presupuestal |
 | Aprobar presupuestos | Aprobar y reabrir presupuestos |

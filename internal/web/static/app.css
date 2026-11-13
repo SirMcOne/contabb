@@ -387,3 +387,40 @@ table.presupuesto select { max-width: 12rem; }
 @media (max-width: 760px) { .pos-cuerpo { grid-template-columns: 1fr; } }
 .pos-desglose { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; align-items: start; }
 .pos-desglose caption { text-align: left; font-weight: 600; padding-bottom: .25rem; }
+.pos-espera { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: center; margin: .5rem 0; }
+.pos-espera-item { border: 1px solid var(--line, #ccc); border-radius: 4px; padding: .1rem .4rem; white-space: nowrap; }
+.pos-espera-item.actual { border-color: var(--accent); font-weight: 600; }
+.pos-grilla { margin-bottom: 1rem; }
+.pos-pestanas { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.pos-pestanas button[aria-selected="true"] { background: var(--accent); color: #fff; }
+.pos-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; }
+.pos-botones button { min-height: 4rem; display: flex; flex-direction: column; justify-content: center; text-align: center; white-space: normal; }
+.pos-botones small { opacity: .75; }
+.pos-botones[hidden] { display: none; }
+/* thermal tickets: a named page sets the roll width */
+.ticket { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.3; margin: 1rem auto; padding: .5rem;
+  background: #fff; color: #000; border: 1px dashed #999; }
+.ticket-80 { width: 72mm; page: ticket80; }
+.ticket-58 { width: 48mm; page: ticket58; font-size: 10px; }
+.ticket header, .ticket-doc, .ticket-pie { text-align: center; }
+.ticket table { width: 100%; border-collapse: collapse; margin: .4rem 0; }
+.ticket th, .ticket td { padding: .1rem 0; vertical-align: top; text-align: left; border-bottom: 1px dashed #999; background: none; }
+.ticket .num { text-align: right; }
+.ticket dl { display: grid; grid-template-columns: 1fr auto; gap: 0 .5rem; margin: .4rem 0; }
+.ticket dd { margin: 0; text-align: right; }
+.ticket-qr { display: block; width: 30mm; margin: .4rem auto; }
+@page ticket80 { size: 80mm 297mm; margin: 2mm; } /* the printer driver cuts the roll */
+@page ticket58 { size: 58mm 297mm; margin: 2mm; }
+@media print { .ticket { border: 0; margin: 0; padding: 0; } .comanda { break-after: page; } }
+/* dining room */
+.pos-mesas { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.pos-mesa { display: flex; flex-direction: column; gap: .3rem; padding: .6rem; border: 2px solid var(--line, #ccc); border-radius: 6px; min-height: 6rem;
+  text-decoration: none; color: inherit; }
+.pos-mesa.ocupada { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.pos-mesa small { opacity: .75; }
+.pos-mesa input { width: 3.5rem; }
+.pos-cocina { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .75rem; align-items: start; }
+.pos-comanda { border: 1px solid var(--line, #ccc); border-radius: 6px; padding: .6rem; }
+.pos-comanda header { display: flex; flex-direction: column; margin-bottom: .4rem; }
+.pos-comanda ul { margin: 0 0 .5rem; padding-left: 1rem; font-size: 1.1rem; }
+.pos-comanda li.void { text-decoration: line-through; opacity: .6; }

@@ -130,7 +130,7 @@ func TestAlmacenesYAreas(t *testing.T) {
 		t.Errorf("breakdowns %+v %+v %+v", res.PorDocumento, res.PorAlmacen, res.PorArea)
 	}
 	// closing 0.50 short: the shortage is posted against the till's cash
-	aviso, err := s.CerrarTurno(ctx, emp, 0, t1, res.EfectivoEsperado()-50, "")
+	aviso, err := s.CerrarTurno(ctx, emp, 0, t1, Cierre{Contado: res.EfectivoEsperado() - 50})
 	must(err)
 	res, _ = s.Turno(ctx, emp, t1)
 	if res.AsientoDiferencia == nil || !strings.Contains(aviso, "faltante") {
@@ -148,7 +148,7 @@ func TestAlmacenesYAreas(t *testing.T) {
 	// a surplus with no account is only a notice
 	must(s.GuardarConfig(ctx, emp, Config{CtaFaltante: falta, Stock: StockPermitir}))
 	res2, _ := s.Turno(ctx, emp, t2)
-	aviso, err = s.CerrarTurno(ctx, emp, 0, t2, res2.EfectivoEsperado()+100, "")
+	aviso, err = s.CerrarTurno(ctx, emp, 0, t2, Cierre{Contado: res2.EfectivoEsperado() + 100})
 	if err != nil || !strings.Contains(aviso, "sobrante") || !strings.Contains(aviso, "no se contabilizó") {
 		t.Errorf("surplus without account: %q %v", aviso, err)
 	}

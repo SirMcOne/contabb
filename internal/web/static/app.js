@@ -31,6 +31,12 @@
 
   // Point of sale: each row's price and amount, the total and the change.
   // The server computes the voucher; this is only a guide for the cashier.
+  // the kitchen screen reloads itself; a round's tickets print themselves
+  // (silently in a kiosk-mode browser)
+  document.querySelectorAll("[data-recargar]").forEach(function (el) {
+    setTimeout(function () { location.reload(); }, (parseInt(el.dataset.recargar, 10) || 30) * 1000);
+  });
+  if (document.querySelector("[data-autoimprimir]")) setTimeout(function () { window.print(); }, 300);
   document.querySelectorAll("form[data-pos]").forEach(function (f) {
     var precios = {};
     document.querySelectorAll("#po-productos option").forEach(function (o) { precios[o.value.toUpperCase()] = parseFloat(o.dataset.precio); });
@@ -64,6 +70,36 @@
       var tr = e.target.closest("[data-pos-fila]").nextElementSibling;
       var sig = tr && tr.querySelector("[name=producto]");
       if (sig) { sig.focus(); } else { var m = f.querySelector("[data-pos-medio]"); if (m) m.focus(); }
+    });
+    // product grid: a tap adds one unit, in the row of the product or the first empty one
+    f.querySelectorAll("[data-pos-pestana]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        f.querySelectorAll("[data-pos-pestana]").forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+        f.querySelectorAll("[data-pos-panel]").forEach(function (p) { p.hidden = p.dataset.posPanel !== b.dataset.posPestana; });
+      });
+    });
+    f.querySelectorAll("[data-pos-agregar]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var cod = b.dataset.posAgregar, libre = null, hecho = false;
+        f.querySelectorAll("[data-pos-fila]").forEach(function (tr) {
+          var p = tr.querySelector("[name=producto]"), c = tr.querySelector("[name=cantidad]");
+          if (hecho) return;
+          if (p.value.trim().toUpperCase() === cod) {
+            c.value = String((c.value.trim() === "" ? 1 : num(c.value)) + 1);
+            hecho = true;
+          } else if (!libre && p.value.trim() === "") {
+            libre = tr;
+          }
+        });
+        if (!hecho && libre) libre.querySelector("[name=producto]").value = cod;
+        calcular();
+      });
+    });
+    // F2 charges, F4 puts the sale on hold, Esc clears the field
+    document.addEventListener("keydown", function (e) {
+      var b = e.key === "F2" ? f.querySelector("[data-pos-cobrar]") : e.key === "F4" ? f.querySelector("[data-pos-espera]") : null;
+      if (b) { e.preventDefault(); b.click(); return; }
+      if (e.key === "Escape" && e.target.tagName === "INPUT" && f.contains(e.target)) { e.target.value = ""; calcular(); }
     });
     calcular();
     var primero = f.querySelector("[name=producto]");

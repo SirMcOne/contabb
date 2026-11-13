@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data.D}}{{$v := $d.Datos}}{{$t := $v.Totales}}{{$c := .Data.C}}
+<div class="no-print actions-inline"><button data-print>Imprimir ticket</button> <a href="/cpe/{{$d.ID}}">Ver el comprobante</a></div>
+<article class="ticket ticket-{{.Data.Ancho}}">
+  <header>
+    <strong>{{or $c.NombreComercial $c.RazonSocial}}</strong><br>
+    {{if $c.NombreComercial}}{{$c.RazonSocial}}<br>{{end}}RUC {{$c.RUC}}<br>{{$c.Direccion}}
+  </header>
+  <p class="ticket-doc"><strong>{{index .Data.Tipos $v.Tipo}} ELECTRÓNICA<br>{{$v.Serie}}-{{$v.Numero}}</strong></p>
+  <p>Fecha: {{$v.FechaEmision}}<br>
+    {{if eq $v.ClienteTipoDoc "6"}}RUC{{else if eq $v.ClienteTipoDoc "1"}}DNI{{else}}Doc.{{end}} {{$v.ClienteDoc}}<br>{{$v.ClienteNombre}}
+    {{with $v.ClienteDireccion}}<br>{{.}}{{end}}</p>
+  <table>
+    <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $v.Items}}<tr><td>{{.Descripcion}}<br><small>{{.PrecioUnitario}} c/u</small></td><td class="num">{{.Cantidad}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <dl>
+    {{if ne $t.Gravada "0.00"}}<dt>Op. gravadas</dt><dd>{{$t.Gravada}}</dd>{{end}}
+    {{if ne $t.Exonerada "0.00"}}<dt>Op. exoneradas</dt><dd>{{$t.Exonerada}}</dd>{{end}}
+    {{if ne $t.Inafecta "0.00"}}<dt>Op. inafectas</dt><dd>{{$t.Inafecta}}</dd>{{end}}
+    <dt>IGV</dt><dd>{{$t.IGV}}</dd>
+    {{if ne $t.Bolsas "0.00"}}<dt>ICBPER</dt><dd>{{$t.Bolsas}}</dd>{{end}}
+    <dt><strong>Total {{$v.Moneda}}</strong></dt><dd><strong>{{$t.Total}}</strong></dd>
+  </dl>
+  <p>SON: {{.Data.Letras}}<br>Pago: {{$v.MedioPago}}</p>
+  {{if .Data.QR}}<img src="{{.Data.QR}}" alt="Código QR del comprobante" class="ticket-qr">{{end}}
+  <p class="ticket-pie">Representación impresa de la {{index .Data.Tipos $v.Tipo}} electrónica{{with $d.Hash}}<br>Hash: {{.}}{{end}}<br>Consulte su validez en www.sunat.gob.pe</p>
+</article>
+{{end}}
