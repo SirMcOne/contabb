@@ -901,11 +901,12 @@ func TestPOSRender(t *testing.T) {
 			`href="/pos/ventas/3/ticket"`, `vender?pedido=5`, "P-000005 · ANA", `name="pedido" value="5"`, `value="MAY" selected`, `name="accion" value="espera"`,
 			"Guardar y seguir en espera", `name="tipo" value="nota"`, `name="credito"`, `name="partes" value="3"`, `name="linea"`, "Ver el pedido", "data-pos-cliente"},
 		"po_turno": {"113.60", "A la caja fuerte", "B001-1", "/pos/turnos/4/cerrar", "Yape / Plin", "Por almacén", "TIENDA", "BARRA", "Boletas",
-			"1 cuentas en espera", `name="dejar_pedidos"`, `href="/ordenes/6"`, "OV-000006", `name="canjear_notas"`},
+			"1 cuentas en espera", `name="dejar_pedidos"`, `href="/ordenes/6"`, "OV-000006", `name="canjear_notas"`,
+			`name="enviar_firmados" checked`},
 		"po_turnos": {"/pos/turnos/4", "1 sin cobro"},
 		"po_config": {`name="cta_tarjeta" value="104101"`, "C1 · Caja tienda", "Crear caja", "<option selected>B001</option>",
 			`name="cta_faltante" value="659901"`, `<option value="avisar" selected>`, "BARRA", `name="almacen"`, `value="TDA"`, `name="vista"`,
-			`name="ancho_ticket"`, `name="notas_venta"`, `name="cta_anticipos"`, `<option value="cierre" selected>`, `name="que" value="mesa"`},
+			`name="ancho_ticket"`, `name="notas_venta"`, `name="cta_anticipos"`, `<option value="cierre" selected>`, `name="que" value="mesa"`, `name="envio"`},
 		"po_areas": {"BARRA", "Sin área", "20.00", `value="2026-11-12"`},
 	}
 	for nombre, data := range paginas {
@@ -932,13 +933,15 @@ func TestPOSRender(t *testing.T) {
 	cerrado.AsientoDiferencia = &asiento
 	cerrado.PorAplicar = 2
 	cerrado.Descargos = 2
+	cerrado.PorEnviar = 3
 	buf.Reset()
 	if err := s.pages["po_turno"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: map[string]any{"T": cerrado, "Medios": pos.Medios,
 		"NombreMedio": pos.NombreMedio}}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), `href="/comprobantes/77"`) || strings.Contains(buf.String(), "/pos/turnos/4/diferencia") ||
-		!strings.Contains(buf.String(), "2 anticipos de notas de venta por aplicar") || !strings.Contains(buf.String(), "Recalcular descargo") {
+		!strings.Contains(buf.String(), "2 anticipos de notas de venta por aplicar") || !strings.Contains(buf.String(), "Recalcular descargo") ||
+		!strings.Contains(buf.String(), "/pos/turnos/4/enviar") {
 		t.Error("the posted difference does not link its entry")
 	}
 }

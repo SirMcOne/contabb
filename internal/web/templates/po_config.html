@@ -102,6 +102,8 @@
     <option value="cuadricula" {{if and $c (eq $c.Vista "cuadricula")}}selected{{end}}>Cuadrícula de productos por categoría</option></select></label>
   <fieldset class="wide"><legend>Atiende</legend>{{range .D.Modalidades}}<label class="check"><input type="checkbox" name="modalidades" value="{{.}}"
     {{if $c}}{{if $c.Ofrece .}}checked{{end}}{{else}}{{if eq . "directa"}}checked{{end}}{{end}}> {{index $.D.NombreModalidad .}}</label> {{end}}</fieldset>
+  <label>Comprobantes <select name="envio"><option value="firmar">Solo firmar al cobrar; enviar al cerrar el turno</option>
+    <option value="enviar" {{if and $c (eq $c.Envio "enviar")}}selected{{end}}>Firmar y enviar a SUNAT al cobrar</option></select></label>
   <label>Ancho del ticket <select name="ancho_ticket"><option value="80">80 mm</option><option value="58" {{if and $c (eq $c.AnchoTicket 58)}}selected{{end}}>58 mm</option></select></label>
   <label>Cuenta del efectivo <input name="cta_efectivo" value="{{if $c}}{{$c.CtaEfectivo}}{{end}}" inputmode="numeric" placeholder="101101" required></label>
   <label>Anexo de la cuenta <input name="anexo_efectivo" value="{{if $c}}{{$c.AnexoEfectivo}}{{end}}"></label>

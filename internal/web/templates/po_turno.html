@@ -44,6 +44,7 @@
   {{with $d.Pedidos}}<p class="wide"><span class="badge void">{{len .}} cuentas en espera</span>
     {{range .}}<a href="/pos/turnos/{{$t.ID}}/vender?pedido={{.ID}}">{{.Codigo}}{{with .Referencia}} · {{.}}{{end}}</a> {{end}}</p>
   <label class="check wide"><input type="checkbox" name="dejar_pedidos"> Dejar las cuentas en espera para el siguiente turno de la caja</label>{{end}}
+  <label class="check wide"><input type="checkbox" name="enviar_firmados" checked> Enviar a SUNAT los comprobantes firmados del turno{{with $t.PorEnviar}} ({{.}}){{end}}</label>
   {{range $t.PorDocumento}}{{if eq .Clave "OV"}}<label class="check wide"><input type="checkbox" name="canjear_notas" checked>
     Emitir la boleta o factura de las notas de venta pagadas completas</label>{{end}}{{end}}
   <p class="wide muted">Al cerrar, los pagos de las ventas se registran como recibos de cobranza: uno por medio de pago, contra la cuenta de la caja
@@ -54,6 +55,8 @@
 {{with $t.Observaciones}}<p>{{.}}</p>{{end}}
 {{if $t.PorContabilizar}}<form method="post" action="/pos/turnos/{{$t.ID}}/contabilizar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
   <span class="badge void">{{$t.PorContabilizar}} ventas sin cobro registrado</span> <button>Registrar cobros pendientes</button></form>{{end}}
+{{if $t.PorEnviar}}<form method="post" action="/pos/turnos/{{$t.ID}}/enviar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <span class="badge void">{{$t.PorEnviar}} comprobantes firmados sin enviar</span> <button>Enviar a SUNAT</button></form>{{end}}
 {{if $t.Descargos}}<form method="post" action="/pos/turnos/{{$t.ID}}/descargo" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
   <span class="badge">Insumos de recetas descargados ({{$t.Descargos}} {{if eq $t.Descargos 1}}movimiento{{else}}movimientos{{end}})</span>
   <a href="/inventario/movimientos">ver</a> <button>Recalcular descargo</button></form>

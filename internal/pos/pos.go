@@ -83,15 +83,70 @@ func nullUsuario(id int) *int {
 	return &id
 }
 
-// Medios are the ways a customer pays, in the order the screen shows them.
-var Medios = []string{"efectivo", "tarjeta", "billetera", "transferencia"}
+// MedioPago is a way a customer pays and what the till does with it: a
+// new one (a hotel's charge to the room) is one more row of MediosPago.
+type MedioPago struct {
+	Codigo, Nombre string
+	Pantalla       bool // a field of its own on the sale screen, for every cashier
+	Cobranza       bool // its payments become receipts at the close; if not, the voucher stays owed
+	// the cash or bank account its receipts go to: the till's cash, or one
+	// of the setup's
+	Cuenta func(c Caja, cfg Config) (cuenta, anexo string)
+}
 
-var NombreMedio = map[string]string{"efectivo": "Efectivo", "tarjeta": "Tarjeta", "billetera": "Yape / Plin", "transferencia": "Transferencia",
-	MedioCredito: "Crédito"}
+// MediosPago are the means of payment, in the order the screen shows them.
+// Only cash goes into the drawer, and the cash count expects it.
+var MediosPago = []MedioPago{
+	{Codigo: "efectivo", Nombre: "Efectivo", Pantalla: true, Cobranza: true,
+		Cuenta: func(c Caja, _ Config) (string, string) { return c.CtaEfectivo, c.AnexoEfectivo }},
+	{Codigo: "tarjeta", Nombre: "Tarjeta", Pantalla: true, Cobranza: true,
+		Cuenta: func(_ Caja, cfg Config) (string, string) { return cfg.CtaTarjeta, cfg.AnexoTarjeta }},
+	{Codigo: "billetera", Nombre: "Yape / Plin", Pantalla: true, Cobranza: true,
+		Cuenta: func(_ Caja, cfg Config) (string, string) { return cfg.CtaBilletera, cfg.AnexoBilletera }},
+	{Codigo: "transferencia", Nombre: "Transferencia", Pantalla: true, Cobranza: true,
+		Cuenta: func(_ Caja, cfg Config) (string, string) { return cfg.CtaTransferencia, cfg.AnexoTransferencia }},
+	// what the customer owes: it needs the pos_credito permission and a
+	// credit line
+	{Codigo: MedioCredito, Nombre: "Crédito"},
+}
 
-// MedioCredito is what the customer owes: it needs the pos_credito
-// permission and a credit line, and has no receipt at the close.
+// MedioCredito is what the customer owes on credit.
 const MedioCredito = "credito"
+
+// Medios are the codes of the means with a field of their own on the sale
+// screen, and NombreMedio the name of every means.
+var Medios, NombreMedio = func() ([]string, map[string]string) {
+	var cod []string
+	nom := map[string]string{}
+	for _, m := range MediosPago {
+		if m.Pantalla {
+			cod = append(cod, m.Codigo)
+		}
+		nom[m.Codigo] = m.Nombre
+	}
+	return cod, nom
+}()
+
+// medio is a means of payment by its code.
+func medio(codigo string) (MedioPago, bool) {
+	for _, m := range MediosPago {
+		if m.Codigo == codigo {
+			return m, true
+		}
+	}
+	return MedioPago{}, false
+}
+
+// sinCobranza lists, for SQL, the means whose payments get no receipt.
+var sinCobranza = func() string {
+	var l []string
+	for _, m := range MediosPago {
+		if !m.Cobranza {
+			l = append(l, "'"+m.Codigo+"'")
+		}
+	}
+	return strings.Join(l, ", ")
+}()
 
 // ---- configuración y cajas ----
 
@@ -199,11 +254,12 @@ type Caja struct {
 	Vista                      string   // VistaLista or VistaCuadricula
 	AnchoTicket                int      // 80 or 58 mm
 	Modalidades                []string // what it offers: directa, llevar, delivery, salon
+	Envio                      string   // EnvioFirmar or EnvioDirecto, with the direct channel to SUNAT
 	Activo                     bool
 	Turno                      int64 // the shift open, if any
 }
 
-const cajaSelect = `SELECT c.id, c.codigo, c.nombre, c.serie_boleta, c.serie_factura, c.lista, c.cta_efectivo, c.anexo_efectivo, c.almacen, c.vista, c.ancho_ticket, c.modalidades, c.activo,
+const cajaSelect = `SELECT c.id, c.codigo, c.nombre, c.serie_boleta, c.serie_factura, c.lista, c.cta_efectivo, c.anexo_efectivo, c.almacen, c.vista, c.ancho_ticket, c.modalidades, c.envio, c.activo,
 		COALESCE((SELECT t.id FROM pos_turnos t WHERE t.caja_id = c.id AND t.cerrado IS NULL), 0)
 	FROM pos_cajas c`
 
@@ -255,6 +311,9 @@ func (s *Service) GuardarCaja(ctx context.Context, empresa int, c Caja) (int, er
 		mods = []string{ModalidadDirecta}
 	}
 	c.Modalidades = mods
+	if c.Envio != EnvioDirecto {
+		c.Envio = EnvioFirmar
+	}
 	var errs contab.ValidationError
 	if c.Codigo == "" || c.Nombre == "" {
 		errs = append(errs, "indique el código y el nombre de la caja")
@@ -279,14 +338,14 @@ func (s *Service) GuardarCaja(ctx context.Context, empresa int, c Caja) (int, er
 	var err error
 	if c.ID == 0 {
 		err = s.pool.QueryRow(ctx, `INSERT INTO pos_cajas (empresa_id, codigo, nombre, serie_boleta, serie_factura, lista, cta_efectivo, anexo_efectivo,
-				activo, almacen, vista, ancho_ticket, modalidades)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista,
-			c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen, c.Vista, c.AnchoTicket, c.Modalidades).Scan(&c.ID)
+				activo, almacen, vista, ancho_ticket, modalidades, envio)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista,
+			c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen, c.Vista, c.AnchoTicket, c.Modalidades, c.Envio).Scan(&c.ID)
 	} else {
 		_, err = s.pool.Exec(ctx, `UPDATE pos_cajas SET codigo=$3, nombre=$4, serie_boleta=$5, serie_factura=$6, lista=$7, cta_efectivo=$8,
-			anexo_efectivo=$9, activo=$10, almacen=$11, vista=$12, ancho_ticket=$13, modalidades=$14 WHERE id=$1 AND empresa_id=$2`, c.ID, empresa,
-			c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista, c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen, c.Vista, c.AnchoTicket,
-			c.Modalidades)
+			anexo_efectivo=$9, activo=$10, almacen=$11, vista=$12, ancho_ticket=$13, modalidades=$14, envio=$15 WHERE id=$1 AND empresa_id=$2`, c.ID,
+			empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista, c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen, c.Vista,
+			c.AnchoTicket, c.Modalidades, c.Envio)
 	}
 	if err != nil && strings.Contains(err.Error(), "pos_cajas_empresa_id_codigo_key") {
 		return 0, contab.ValidationError{"ya hay una caja con el código " + c.Codigo}
@@ -334,18 +393,20 @@ type Turno struct {
 	Total             money.Amount
 	PorContabilizar   int    // sales whose payments are not posted yet
 	PorAplicar        int    // payments of sales orders posted as advances, not applied to their voucher yet
+	PorEnviar         int    // vouchers signed and not sent to SUNAT yet
 	AsientoDiferencia *int64 // the entry of the cash short or over, once posted
 	Descargos         int    // inventory movements of the recipes discharged, not voided
 }
 
 func (t Turno) Abierta() bool { return t.Cerrado == nil }
 
-const turnoSelect = `SELECT t.id, t.caja_id, c.nombre, c.codigo, COALESCE(u.alias, ''), t.abierto, t.fondo, t.cerrado, t.contado, t.observaciones,
+var turnoSelect = `SELECT t.id, t.caja_id, c.nombre, c.codigo, COALESCE(u.alias, ''), t.abierto, t.fondo, t.cerrado, t.contado, t.observaciones,
 		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id)::int,
 		COALESCE((SELECT sum(v.total) FROM pos_ventas v WHERE v.turno_id = t.id), 0),
 		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND ` + pagoPorRegistrar + `))::int,
 		(SELECT count(*) FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id WHERE v.turno_id = t.id AND p.anticipo_id IS NOT NULL
 			AND p.aplicacion_id IS NULL)::int,
+		(SELECT count(*) FROM cpe c WHERE c.estado = 'firmado' AND c.id IN (` + cpesDelTurno + `))::int,
 		t.diferencia_comprobante_id,
 		(SELECT count(*) FROM pos_descargos d JOIN inventario_movimientos m ON m.id = d.movimiento_id WHERE d.turno_id = t.id AND NOT m.anulado)::int
 	FROM pos_turnos t JOIN pos_cajas c ON c.id = t.caja_id LEFT JOIN usuarios u ON u.id = t.usuario_id`
@@ -360,7 +421,7 @@ func (s *Service) Turnos(ctx context.Context, empresa, limite int) ([]Turno, err
 
 // pagoPorRegistrar is a payment with no receipt and no advance posted yet;
 // what is owed on credit has neither.
-const pagoPorRegistrar = `p.cobranza_id IS NULL AND p.anticipo_id IS NULL AND p.medio <> 'credito'`
+var pagoPorRegistrar = `p.cobranza_id IS NULL AND p.anticipo_id IS NULL AND p.medio NOT IN (` + sinCobranza + `)`
 
 // VentaFila is a sale of a shift: a voucher or a sales order.
 type VentaFila struct {
@@ -541,6 +602,12 @@ type Venta struct {
 const (
 	DocComprobante = ""     // a boleta or factura, sent right away
 	DocNota        = "nota" // a sales order, exchanged later for its voucher
+)
+
+// How a till issues its vouchers with the direct channel to SUNAT.
+const (
+	EnvioFirmar  = "firmar" // signed when charged; sent at the close or from «Pendientes de envío»
+	EnvioDirecto = "enviar" // signed and sent when charged
 )
 
 // Modalidades are the ways a till serves, in the order the screens show them.
@@ -886,7 +953,12 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 		r.Aviso = strings.TrimSpace(avisos + " Nota de venta " + o.Codigo() + ": se canjea después por su boleta o factura.")
 		return r, nil
 	}
-	aviso, firmado, err := s.fac.EmitirOFirmar(ctx, empresa, usuario, r.CpeID)
+	aviso, firmado, err := s.fac.EmitirOFirmar(ctx, empresa, usuario, r.CpeID, c.Envio == EnvioDirecto)
+	if firmado && err == nil {
+		r.Firmado = true
+		r.Aviso = strings.TrimSpace(avisos + " Comprobante firmado: se envía a SUNAT al cerrar el turno.")
+		return r, nil
+	}
 	if err != nil {
 		m := err.Error()
 		var ve contab.ValidationError
@@ -915,6 +987,7 @@ type Cierre struct {
 	Observaciones string
 	DejarPedidos  bool // leave the orders on hold for the next shift of the till
 	CanjearNotas  bool // issue now the boleta or factura of the sales orders paid in full
+	NoEnviar      bool // leave the signed vouchers to send later from «Pendientes de envío»
 }
 
 // CerrarTurno closes a shift with the cash counted and posts its payments.
@@ -949,6 +1022,14 @@ func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno i
 			return "", err
 		}
 		dif = strings.TrimSpace(canje + " " + dif)
+	}
+	if !k.NoEnviar {
+		// the vouchers signed at the till go to SUNAT before their receipts
+		envio, err := s.EnviarFirmados(ctx, empresa, usuario, turno)
+		if err != nil {
+			return "", err
+		}
+		dif = strings.TrimSpace(envio + " " + dif)
 	}
 	n, pendientes, err := s.Contabilizar(ctx, empresa, usuario, turno)
 	descargo, errD := s.DescargarRecetas(ctx, empresa, usuario, turno)

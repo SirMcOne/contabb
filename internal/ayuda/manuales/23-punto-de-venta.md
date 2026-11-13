@@ -30,6 +30,9 @@ En **Punto de venta → Configuración**:
    - la **pantalla de venta**: lista, pensada para el lector de código de barras, o **cuadrícula** con un botón por producto agrupados por
      categoría, pensada para pantallas táctiles;
    - el **ancho del ticket**: 80 o 58 mm, según la impresora térmica;
+   - con el **envío directo a SUNAT**, cómo salen los **comprobantes**: **solo firmar al cobrar** (por defecto: el comprobante se numera y
+     firma al instante, el ticket se imprime sin esperar a SUNAT y se envía al cerrar el turno) o **firmar y enviar al cobrar**. Con NUBEFACT
+     el comprobante siempre se envía al cobrar, porque el OSE firma y envía a la vez;
    - qué **atiende**: mostrador, para llevar, delivery y mesas;
    - la **cuenta del efectivo** (por ejemplo, 101101).
 3. Indique las cuentas de la **diferencia de caja**: la de faltantes (un gasto 659, o una cuenta por cobrar al cajero 141) y la de sobrantes (759).
@@ -100,7 +103,7 @@ sale con los precios de esa lista.
 
 No se venden en el punto de venta los productos con precio en dólares ni los que se controlan por número de serie: véndalos desde Facturación.
 
-Si el comprobante no se puede enviar (por ejemplo, sin conexión con SUNAT):
+Si la caja envía al cobrar y el comprobante no se puede enviar (por ejemplo, sin conexión con SUNAT):
 
 - con el **envío directo a SUNAT**, el comprobante queda **firmado**: numerado, con su XML y su hash. El ticket se imprime y se entrega al
   cliente como siempre, y el comprobante se envía después desde **Facturación → Pendientes de envío**, dentro del plazo de SUNAT;
@@ -208,7 +211,9 @@ En **Arqueo y cierre**, el **efectivo esperado** es:
 
 > fondo + ventas en efectivo + ingresos − retiros
 
-Cuente el efectivo del cajón, escríbalo y pulse **Cerrar turno**. contabb muestra el **faltante** o **sobrante** y lo contabiliza:
+Cuente el efectivo del cajón, escríbalo y pulse **Cerrar turno**. Con **Enviar a SUNAT los comprobantes firmados del turno** (marcado por
+defecto), el cierre envía primero los comprobantes firmados y luego registra sus cobros; los que no se puedan enviar quedan firmados en
+**Facturación → Pendientes de envío**, y el turno muestra **Enviar a SUNAT** para reintentarlo y registrar sus cobros. contabb muestra el **faltante** o **sobrante** y lo contabiliza:
 
 | Diferencia | Asiento |
 | --- | --- |

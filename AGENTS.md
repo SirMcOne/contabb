@@ -1,10 +1,11 @@
 # AGENTS.md — contabb
 
-Guía para cualquier agente que trabaje en este repositorio. Tiene tres partes:
+Guía para cualquier agente que trabaje en este repositorio. Tiene cuatro partes:
 
 - **Parte A:** reglas permanentes del proyecto.
 - **Parte B:** el ERP completo: arquitectura, módulos, tablas, rutas, permisos y cómo se conectan.
-- **Parte C:** el proyecto en curso, **POS multirrubro**, detallado por fases.
+- **Parte C:** el proyecto **POS multirrubro**, detallado por fases (terminado y desplegado).
+- **Parte D:** el proyecto siguiente, **módulo de hoteles**: plan por revisar.
 
 Léala entera antes de tocar código. Si algo de aquí contradice al código, manda el código: verifíquelo y corrija este archivo.
 
@@ -26,7 +27,7 @@ ERP para empresas del Perú (contabb.com). Un solo binario Go que sirve HTML ren
 | Ruta | Contenido |
 | --- | --- |
 | `cmd/contabb` | El binario y sus subcomandos (`usuario`, etc.) |
-| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `045_produccion.sql`; la siguiente es **046** |
+| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `051_pos_envio.sql`; la siguiente es **052** |
 | `internal/contab` | Plan de cuentas, comprobantes contables (`contab.Save`), `contab.ValidationError` |
 | `internal/money` | `money.Amount`: **int64 en céntimos**. Nunca `float64` para dinero |
 | `internal/localization/pe/cpe` | Estructura del comprobante electrónico (`cpe.Comprobante`, `cpe.Item`), `Calcular`, `Validar` |
@@ -585,8 +586,192 @@ Actualice esta tabla al terminar cada fase.
 
 | Fase | Estado | Commit | Notas |
 | --- | --- | --- | --- |
-| 1. Almacenes, áreas y cierre | Hecha, sin desplegar | d2ca833 | Migración 046. Código: `internal/pos/areas.go` (áreas, stock, diferencia, desgloses, `VentasPorArea`), `pos.go`, `facturacion/catalogo.go` y `asiento.go`, `inventario/kardex.go`, `cpe.Item` (`almacen`, `area`, `centro_costo`). Web: `/pos/config` (áreas, cuentas de diferencia, stock), `/pos/reportes/areas`, `/pos/turnos/{id}/diferencia`, permiso `pos_almacen`. Prueba: `pos/areas_test.go`. `pos.New` ahora recibe `contab` e `inventario`. La importación de productos lleva `codigo_barras`, `area` y `almacen_venta` (solo cambian si el archivo trae la columna) |
-| 2. Caja rápida y pedidos | Hecha, sin desplegar | (ver git log) | Migración 047. `internal/pos/pedidos.go` (`PonerEnEspera`, `PedidosAbiertos`, `Pedido`, `AnularPedido`, `VentaDePedido`, `Ticket`); `Venta.Lista/PedidoID/Referencia`; `Caja.Vista/AnchoTicket`; `CerrarTurno(..., dejarPedidos)`. Web: espera y recuperación en `/pos/turnos/{id}/vender` (`accion=espera`, `?pedido=`), `/pos/turnos/{id}/anular-pedido`, `/pos/ventas/{id}/ticket`, permiso `pos_precios`, cuadrícula y atajos en `app.js`. Prueba: `pos/pedidos_test.go`. **Diferencia con el plan:** al cobrar un pedido se cobra todo lo que está en pantalla y el pedido queda cobrado; el cobro parcial de un pedido queda para la cuenta dividida de la fase 4 (la columna `cobrada` ya existe). El cambio de lista no recalcula los precios de la pantalla al momento (sí el comprobante) |
-| 3. Nota de venta y crédito | Hecha, sin desplegar | (ver git log) | Migración 048 (`pos_ventas.cpe_id` opcional + `orden_id`, medio `credito`, `pos_pagos.anticipo_id/aplicacion_id`, `pos_config.cta_anticipos/notas_venta`). `pos/documentos.go`: `verificarCredito`, `CanjearNotas`, `Contabilizar` (cobranzas, anticipos 122 con documento `OV` en las tablas, aplicación), `Venta.Documento/PuedeCredito`, `CerrarTurno(..., Cierre)`. Kardex: rama `O` y exclusión de los CPE que canjean órdenes de caja y de sus guías. Web: tipo «Nota de venta», campo Crédito, permiso `pos_credito`, opción de canje en lote al cerrar, «Aplicar los canjeados». Prueba: `pos/documentos_test.go`. **Diferencias con el plan:** no hay pantalla «cuentas del cliente» en el POS (el canje se hace en Facturación → Órdenes de venta); `Cliente.Usado()` cuenta también las notas ya pagadas como pedidos sin facturar; el vencimiento de la línea aplicada es la fecha del comprobante |
-| 4. Restaurante | Hecha, sin desplegar | (ver git log) | Migración 049 (`pos_cajas.modalidades`, `pos_mesas`, `pos_pedidos.mesa_id/personas/mozo_id` con una mesa = un pedido abierto, `pos_pedido_lineas.area/ronda/enviado/anulada_por/motivo`, `pos_comandas`, `pos_config.producto_recargo`). `pos/salon.go`: `Mesas`, `GuardarMesa`, `NuevoPedido`, `AgregarLineas`, `Enviar`, `AnularLinea`, `MoverPedido`, `UnirPedidos`, `Precuenta`, `Comandas`, `MarcarLista`, `cobroDePedido`; `VentaParte` (partes iguales con 10 decimales, la última toma el resto); `ItemVenta.Linea` cobra en parte una línea (`cobrada`) y el pedido se cierra cuando no queda nada. Web `internal/web/salon.go`: `/pos/turnos/{id}/salon`, `/pos/pedidos/{pid}` (+ acciones, `precuenta`, `comandas`), `/pos/cocina`, `/pos/comandas/{cid}/lista`; permisos `pos_pedidos` (mozos) y `pos_anular`; `data-recargar` y `data-autoimprimir` en `app.js`. Pruebas: `pos/salon_test.go`, `TestSalonRender`. **Diferencias con el plan:** el recargo se agrega solo al delivery; la cuenta por monto no se ofrece (como estaba previsto); las partes iguales pueden diferir del total en céntimos por el redondeo de cada comprobante |
-| 5. Descargo por receta | Hecha, sin desplegar | (ver git log) | Migración 050 (`pos_config.descargo_recetas`, tabla `pos_descargos` turno ↔ movimientos, uno por almacén, en lugar de `pos_turnos.descargo_movimiento_id`). `pos/recetas.go`: `DescargarRecetas` (llamado en `CerrarTurno`; receta activa «Principal» primero; CPE aceptados 01/03 y notas de venta no anuladas; almacén del área, de la caja o de inventarios; `GuardarMovimiento` operación 10, documento 00 TC-turno), `RecalcularDescargo`; `Turno.Descargos`. Web: opción en `/pos/config`, `/pos/turnos/{id}/descargo`. `produccion`: receta de bien no inventariable permitida, sin órdenes. Prueba: `pos/recetas_test.go`. Las notas de crédito del turno no devuelven insumos |
+| 1. Almacenes, áreas y cierre | Desplegada | d2ca833 | Migración 046. Código: `internal/pos/areas.go` (áreas, stock, diferencia, desgloses, `VentasPorArea`), `pos.go`, `facturacion/catalogo.go` y `asiento.go`, `inventario/kardex.go`, `cpe.Item` (`almacen`, `area`, `centro_costo`). Web: `/pos/config` (áreas, cuentas de diferencia, stock), `/pos/reportes/areas`, `/pos/turnos/{id}/diferencia`, permiso `pos_almacen`. Prueba: `pos/areas_test.go`. `pos.New` ahora recibe `contab` e `inventario`. La importación de productos lleva `codigo_barras`, `area` y `almacen_venta` (solo cambian si el archivo trae la columna) |
+| 2. Caja rápida y pedidos | Desplegada | 4d27bdb | Migración 047. `internal/pos/pedidos.go` (`PonerEnEspera`, `PedidosAbiertos`, `Pedido`, `AnularPedido`, `VentaDePedido`, `Ticket`); `Venta.Lista/PedidoID/Referencia`; `Caja.Vista/AnchoTicket`; `CerrarTurno(..., dejarPedidos)`. Web: espera y recuperación en `/pos/turnos/{id}/vender` (`accion=espera`, `?pedido=`), `/pos/turnos/{id}/anular-pedido`, `/pos/ventas/{id}/ticket`, permiso `pos_precios`, cuadrícula y atajos en `app.js`. Prueba: `pos/pedidos_test.go`. **Diferencia con el plan:** al cobrar un pedido se cobra todo lo que está en pantalla y el pedido queda cobrado; el cobro parcial de un pedido queda para la cuenta dividida de la fase 4 (la columna `cobrada` ya existe). El cambio de lista no recalcula los precios de la pantalla al momento (sí el comprobante) |
+| 3. Nota de venta y crédito | Desplegada | 4d27bdb | Migración 048 (`pos_ventas.cpe_id` opcional + `orden_id`, medio `credito`, `pos_pagos.anticipo_id/aplicacion_id`, `pos_config.cta_anticipos/notas_venta`). `pos/documentos.go`: `verificarCredito`, `CanjearNotas`, `Contabilizar` (cobranzas, anticipos 122 con documento `OV` en las tablas, aplicación), `Venta.Documento/PuedeCredito`, `CerrarTurno(..., Cierre)`. Kardex: rama `O` y exclusión de los CPE que canjean órdenes de caja y de sus guías. Web: tipo «Nota de venta», campo Crédito, permiso `pos_credito`, opción de canje en lote al cerrar, «Aplicar los canjeados». Prueba: `pos/documentos_test.go`. **Diferencias con el plan:** no hay pantalla «cuentas del cliente» en el POS (el canje se hace en Facturación → Órdenes de venta); `Cliente.Usado()` cuenta también las notas ya pagadas como pedidos sin facturar; el vencimiento de la línea aplicada es la fecha del comprobante |
+| 4. Restaurante | Desplegada | 4d27bdb | Migración 049 (`pos_cajas.modalidades`, `pos_mesas`, `pos_pedidos.mesa_id/personas/mozo_id` con una mesa = un pedido abierto, `pos_pedido_lineas.area/ronda/enviado/anulada_por/motivo`, `pos_comandas`, `pos_config.producto_recargo`). `pos/salon.go`: `Mesas`, `GuardarMesa`, `NuevoPedido`, `AgregarLineas`, `Enviar`, `AnularLinea`, `MoverPedido`, `UnirPedidos`, `Precuenta`, `Comandas`, `MarcarLista`, `cobroDePedido`; `VentaParte` (partes iguales con 10 decimales, la última toma el resto); `ItemVenta.Linea` cobra en parte una línea (`cobrada`) y el pedido se cierra cuando no queda nada. Web `internal/web/salon.go`: `/pos/turnos/{id}/salon`, `/pos/pedidos/{pid}` (+ acciones, `precuenta`, `comandas`), `/pos/cocina`, `/pos/comandas/{cid}/lista`; permisos `pos_pedidos` (mozos) y `pos_anular`; `data-recargar` y `data-autoimprimir` en `app.js`. Pruebas: `pos/salon_test.go`, `TestSalonRender`. **Diferencias con el plan:** el recargo se agrega solo al delivery; la cuenta por monto no se ofrece (como estaba previsto); las partes iguales pueden diferir del total en céntimos por el redondeo de cada comprobante |
+| 5. Descargo por receta | Desplegada | 4d27bdb | Migración 050 (`pos_config.descargo_recetas`, tabla `pos_descargos` turno ↔ movimientos, uno por almacén, en lugar de `pos_turnos.descargo_movimiento_id`). `pos/recetas.go`: `DescargarRecetas` (llamado en `CerrarTurno`; receta activa «Principal» primero; CPE aceptados 01/03 y notas de venta no anuladas; almacén del área, de la caja o de inventarios; `GuardarMovimiento` operación 10, documento 00 TC-turno), `RecalcularDescargo`; `Turno.Descargos`. Web: opción en `/pos/config`, `/pos/turnos/{id}/descargo`. `produccion`: receta de bien no inventariable permitida, sin órdenes. Prueba: `pos/recetas_test.go`. Las notas de crédito del turno no devuelven insumos |
+| Consulta de DNI/RUC y comprobante firmado | Desplegada | 1e7b02b | `pos.Cliente` y `UsarConsulta` (Decolecta desde `web.UsarDecolecta`), `/api/pos/cliente`, búsqueda automática en `po_vender`; `facturacion.EmitirOFirmar` firma antes de enviar con el canal directo |
+| Envío por caja | Desplegada | (este commit) | Migración 051 (`pos_cajas.envio`: `firmar` por defecto, `enviar`); `EnviarFirmados` al cerrar el turno (opción marcada) y desde el turno; `Turno.PorEnviar`; con NUBEFACT siempre se envía |
+
+---
+
+# Parte D. Proyecto: módulo de hoteles
+
+Estado: **plan para revisar con el usuario; nada programado.** Las decisiones marcadas «propuesta» esperan su visto bueno (D.9).
+
+## D.1 Objetivo y alcance
+
+Que un establecimiento de hospedaje (hotel, hostal, apart-hotel, albergue) lleve en contabb su operación diaria, sin un sistema aparte:
+
+- habitaciones, tipos y tarifas por temporada;
+- reservas con calendario de disponibilidad y adelantos;
+- check-in con el **registro de huéspedes** que exige el reglamento de establecimientos de hospedaje;
+- la **cuenta de la habitación (folio)**: las noches, los consumos del restaurante o el bar cargados desde el punto de venta y los servicios
+  (lavandería, traslados);
+- check-out con la boleta o factura de todo lo consumido, el cobro y el saldo al crédito de una empresa;
+- estado de limpieza de las habitaciones;
+- reportes: ocupación, tarifa promedio, ingresos por habitación disponible, llegadas y salidas, y la estadística mensual de arribos y
+  pernoctaciones.
+
+**Fuera de alcance de la primera versión:** conexión con Booking, Airbnb o Expedia (channel manager), motor de reservas en la web pública,
+cerraduras electrónicas y centrales telefónicas. Se diseña para que puedan agregarse después.
+
+## D.2 Lo que se reutiliza (no se rehace)
+
+| Necesidad del hotel | Se resuelve con |
+| --- | --- |
+| Huésped o empresa que paga | `anexos` (cliente) y la línea de crédito del CRM (`clientes_credito`, `VerificarCredito`) para empresas con convenio |
+| Noches y consumos que se facturan al salir | **Órdenes de venta**: cada cargo del folio es una orden de venta del huésped; el check-out las canjea juntas por una boleta o factura (`facturacion.Canjear`, que ya admite varias órdenes del mismo cliente) |
+| Consumos del restaurante y del bar | El punto de venta: nuevo documento «Cargo a habitación», que genera la orden de venta del folio en lugar de un comprobante (como la nota de venta de la fase 3) y descuenta el stock al momento |
+| Adelantos de reserva y garantías | Los anticipos de la fase 3: abono a la cuenta 122 con el huésped como anexo y aplicación al comprobante cuando se acepta |
+| Cobro en recepción | Una caja del punto de venta de la recepción (turnos, arqueo, medios de pago de `pos.MediosPago`, cobranzas al cierre) |
+| Comprobante electrónico, asiento, registro de ventas | Facturación tal como está |
+| Stock de amenities y minibar | Inventarios; los productos del minibar son productos del catálogo |
+| Lavandería, traslados, tours | Productos de tipo servicio del catálogo |
+
+Así el hotel no lleva su propio motor de cobros ni de facturación: lo nuevo es la operación de habitaciones, reservas, estadías y huéspedes.
+
+## D.3 Consideraciones del Perú (verificar antes de programar)
+
+1. **Registro de huéspedes.** El reglamento de establecimientos de hospedaje (D.S. 001-2015-MINCETUR y modificatorias) obliga a llevar el
+   registro con, al menos: nombres, nacionalidad, documento de identidad, fecha de ingreso y salida, y habitación. Se lleva en el sistema y se
+   imprime o exporta por periodo. **Verificar** los campos vigentes y si debe conservarse en un formato determinado.
+2. **Hospedaje a no domiciliados como exportación.** La Ley del IGV considera exportación el servicio de hospedaje (y la alimentación dentro
+   del establecimiento) a personas naturales no domiciliadas, con pasaporte, salvoconducto o documento de identidad que exija el país, por
+   hasta 60 días calendario en el periodo de 12 meses, acreditando la condición de no domiciliado con la tarjeta andina de migración o el
+   pasaporte. El comprobante sale como exportación (tipo de operación de exportación de servicios de hospedaje de no domiciliados, sin IGV).
+   **Verificar** el código de tipo de operación de SUNAT y de NUBEFACT, los requisitos documentarios vigentes y cómo va al registro de ventas.
+3. **Estadística mensual.** Los establecimientos de hospedaje reportan al MINCETUR los arribos y pernoctaciones por país de residencia o región
+   de procedencia. **Verificar** el formulario vigente para generar el reporte con sus columnas.
+4. **Recargo al consumo.** Algunos hoteles cobran un porcentaje de servicio sobre consumos; si se usa, es un producto o un porcentaje
+   configurable que se agrega al folio. **Verificar** su tratamiento del IGV.
+5. **Impuesto a la renta de no domiciliados**: no aplica al huésped; se menciona para no confundirlo con la retención a no domiciliados de
+   compras.
+
+## D.4 Modelo de datos (propuesta)
+
+Paquete nuevo `internal/hotel`, prefijo de tablas `hot_`, migraciones desde la **052**. Todas con `licencia_id` y RLS (A.3).
+
+| Tabla | Contenido |
+| --- | --- |
+| `hot_config` | Por empresa: caja de la recepción (`pos_cajas`), producto de alojamiento (servicio del catálogo), hora de check-in y check-out, cargo por salida tardía, recargo al consumo, almacén del minibar, subdiario si hiciera falta |
+| `hot_tipos` | Tipo de habitación: código, descripción, capacidad (adultos, niños), camas, tarifa base por noche, producto de alojamiento propio (opcional) |
+| `hot_habitaciones` | Número, piso, tipo, `estado_limpieza` (limpia, sucia, inspeccion, mantenimiento), `bloqueada` (fuera de servicio con motivo y fechas), activo |
+| `hot_tarifas` | Tarifa por tipo y rango de fechas (temporada), con nombre (rack, corporativa, OTA), precio por noche con o sin IGV, días de la semana, estancia mínima |
+| `hot_reservas` | Número, cliente que reserva (anexo o datos), titular, llegada, salida, adultos, niños, tipo de habitación (y habitación asignada, opcional), tarifa y precio pactado por noche, canal (directo, teléfono, web, agencia), estado (`tentativa`, `confirmada`, `en_casa`, `salida`, `cancelada`, `no_show`), observaciones, usuario |
+| `hot_reserva_habitaciones` | Una reserva puede tomar varias habitaciones (grupo): tipo, habitación, huéspedes, precio |
+| `hot_estadias` | La ocupación real: reserva (o walk-in), habitación, check-in y check-out reales, precio por noche vigente, empresa que paga (anexo), estado (`en_casa`, `cerrada`) |
+| `hot_huespedes` | Ficha del huésped: tipo y número de documento, nombres y apellidos, nacionalidad, país de residencia, fecha de nacimiento, sexo, teléfono, correo, procedencia, profesión, motivo del viaje; datos de no domiciliado (tarjeta andina, fecha de ingreso al país) |
+| `hot_estadia_huespedes` | Los huéspedes de cada estadía, con el titular |
+| `hot_cargos` | El folio: estadía, fecha hotelera, concepto (`noche`, `consumo`, `servicio`, `ajuste`), descripción, importe, `orden_id` (la orden de venta que lo lleva), `folio` (A huésped, B empresa), anulado con motivo |
+| `hot_dias` | Cierre del día hotelero (auditoría nocturna): fecha, usuario, cargos generados; impide cargar dos veces la misma noche |
+
+Cambios en módulos existentes:
+
+- `pos_ventas`: nada nuevo; el «cargo a habitación» del POS es una orden de venta con `hot_cargos.orden_id`.
+- `pos.Venta`: documento `DocHabitacion` con la estadía elegida.
+- `ordenes_venta`: sin cambios de tabla; el folio sabe qué órdenes son suyas por `hot_cargos`.
+- Tipo de operación de exportación en el canje cuando el titular es no domiciliado (ver D.3.2).
+
+## D.5 Flujos
+
+### Reservas y disponibilidad
+
+- **Calendario** de habitaciones por día (filas = habitaciones agrupadas por tipo, columnas = días) con las reservas y estadías como barras;
+  vista de disponibilidad por tipo y fecha (cuántas quedan).
+- Crear reserva: fechas, huéspedes, tipo, tarifa sugerida según temporada y días, precio pactado, datos del cliente (con la consulta de DNI y
+  RUC del POS), adelanto opcional.
+- **Adelanto**: se cobra en la caja de recepción como anticipo (122) a nombre del cliente; queda en la reserva y se aplica al comprobante del
+  check-out.
+- Estados: tentativa (vence si no se confirma), confirmada, cancelada (con política de penalidad opcional), no-show (al cierre del día).
+- Sin sobreventa: una habitación no tiene dos estadías o reservas asignadas en las mismas noches; por tipo, la disponibilidad no baja de cero
+  salvo permiso.
+
+### Check-in
+
+- Desde la reserva o sin reserva (walk-in): asignar habitación limpia del tipo, registrar huéspedes (búsqueda por documento, consulta RENIEC
+  para DNI, ficha nueva para extranjeros), empresa que paga, garantía o adelanto.
+- Crea la estadía y marca la reserva en casa.
+
+### Día hotelero y cargos
+
+- **Cierre del día (auditoría nocturna)**: carga la noche a cada estadía en casa al precio vigente (orden de venta con el producto de
+  alojamiento), marca no-show las reservas confirmadas que no llegaron, deja las habitaciones ocupadas como sucias para limpieza. Idempotente
+  por fecha (`hot_dias`).
+- **Cargos desde el punto de venta**: en una caja (restaurante, bar, minibar), «Cargo a habitación» elige la estadía (habitación y titular),
+  genera la orden de venta del folio con los productos y su área y almacén (descuenta stock como la nota de venta), imprime el vale de cargo
+  para la firma del huésped.
+- **Cargos manuales** en recepción: servicios, ajustes, traslados entre folios o habitaciones, anulaciones con motivo y permiso.
+
+### Check-out
+
+- Revisión del folio: noches, consumos, adelantos; división A/B (lo que paga la empresa y lo que paga el huésped); salida tardía.
+- Por cada folio: se fija el cliente del comprobante (huésped o empresa), se canjean sus órdenes de venta por **una** boleta o factura con la
+  serie de la caja de recepción, se aplica el adelanto, y se cobra el saldo en la caja (medios de pago) o queda al crédito de la empresa (línea
+  de crédito del CRM).
+- No domiciliado: el comprobante del hospedaje sale como exportación si cumple D.3.2.
+- La estadía se cierra, la habitación queda sucia.
+
+### Limpieza
+
+- Tablero de habitaciones por estado (limpia, sucia, inspección, mantenimiento, bloqueada) para el ama de llaves, con cambio de estado y
+  asignación de camarera; el check-in solo ofrece habitaciones limpias.
+
+### Reportes
+
+- Llegadas, salidas y en casa del día; habitaciones bloqueadas.
+- Ocupación (%), tarifa promedio (ADR), ingreso por habitación disponible (RevPAR) por día y mes, por tipo.
+- Registro de huéspedes por periodo (imprimible y exportable).
+- Estadística mensual de arribos y pernoctaciones por país de residencia (D.3.3).
+- Ingresos por concepto (alojamiento, alimentos, bebidas, servicios) desde las órdenes y comprobantes.
+
+## D.6 Permisos (propuesta)
+
+`hotel` (recepción: reservas, check-in, check-out, cargos), `hotel_config` (habitaciones, tipos, tarifas, configuración), `hotel_limpieza`
+(tablero de limpieza), `hotel_anular` (anular cargos del folio). El cobro usa los permisos del punto de venta (`pos`, `pos_credito`).
+
+## D.7 Fases (propuesta)
+
+| Fase | Contenido | Depende de |
+| --- | --- | --- |
+| H1 | Maestros (tipos, habitaciones, tarifas, configuración) y reservas con calendario de disponibilidad, sin cobro | — |
+| H2 | Check-in con registro de huéspedes, estadías, cierre del día con la noche como orden de venta, folio en pantalla | H1 |
+| H3 | Check-out: folios A/B, canje de órdenes por comprobante, adelantos como anticipos, cobro en la caja de recepción, crédito de empresa, exportación a no domiciliados | H2 |
+| H4 | Cargo a habitación desde el punto de venta y vale de cargo; tablero de limpieza | H2 |
+| H5 | Reportes de ocupación, ADR, RevPAR, registro de huéspedes y estadística mensual | H2 |
+
+Cada fase sigue las reglas de C.7: migración propia, pruebas de dominio y de vista, manual nuevo `25-hoteles.md`, permisos en el manual 02,
+`go test -p 1 ./...` verde, prueba en el navegador local y bitácora.
+
+## D.8 Puntos técnicos por verificar antes de programar
+
+1. `facturacion.Canjear` toma el cliente de la primera orden: el check-out necesita fijar el cliente del folio (empresa o huésped) antes del
+   canje; ver si se actualiza `ordenes_venta.datos` o se agrega un parámetro.
+2. Cómo se marca la operación de exportación en `cpe.Comprobante` (campo `Operacion`) y qué espera NUBEFACT y el XML directo para hospedaje a
+   no domiciliados.
+3. `crm.Cliente.Usado()` cuenta las órdenes sin canjear: las noches y consumos de un huésped de empresa con convenio consumirán su línea de
+   crédito mientras esté en casa (es lo esperado, pero debe decirse en la ayuda).
+4. Los adelantos de reserva no tienen venta del POS: hay que reutilizar `pos/documentos.go` (anticipo y aplicación) desde el hotel o moverlo a
+   un paquete común.
+5. Rendimiento del calendario: consulta por rango de fechas con índices en `hot_reservas (empresa_id, llegada, salida)` y `hot_estadias`.
+
+## D.9 Decisiones pendientes del usuario
+
+| # | Pregunta | Propuesta por defecto |
+| --- | --- | --- |
+| 1 | ¿Las noches se cargan una por una al cierre del día, o todas al check-in? | Una por una al cierre del día (el folio refleja lo consumido; se puede salir antes) |
+| 2 | ¿Precios por noche con IGV incluido? | Sí, como se publican al huésped |
+| 3 | ¿Se usa folio A/B (empresa y huésped)? | Sí |
+| 4 | ¿Recargo al consumo? | No por defecto; configurable |
+| 5 | ¿Sobreventa permitida? | No, salvo con permiso |
+| 6 | ¿Política de cancelación con penalidad automática? | No en H1; penalidad como cargo manual |
+| 7 | ¿El check-out puede emitir varios comprobantes (uno por folio)? | Sí |
+| 8 | ¿Se necesita el motor de reservas en la web pública o channel manager pronto? | Después de H5 |
+
+## D.10 Bitácora
+
+| Fase | Estado | Commit | Notas |
+| --- | --- | --- | --- |
+| Medios de pago extensibles (preparación) | Desplegada | (mismo commit que el envío por caja) | `pos.MediosPago` (código, nombre, en pantalla, con cobranza, cuenta); `Medios`, `NombreMedio` y la lista SQL de medios sin cobranza salen de la tabla |
+| H1 a H5 | Pendiente | — | — |

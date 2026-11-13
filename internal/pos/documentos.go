@@ -64,7 +64,7 @@ func (s *Service) CanjearNotas(ctx context.Context, empresa, usuario int, turno 
 	}
 	rows, err := s.pool.Query(ctx, `SELECT o.id FROM pos_ventas v JOIN ordenes_venta o ON o.id = v.orden_id
 		WHERE v.turno_id=$1 AND NOT o.anulada AND NOT EXISTS (SELECT 1 FROM ordenes_venta_canjes k WHERE k.orden_id = o.id)
-			AND NOT EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.medio = 'credito')
+			AND NOT EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.medio IN (`+sinCobranza+`))
 			AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id)
 		ORDER BY o.id`, turno)
 	if err != nil {
@@ -109,7 +109,7 @@ func (s *Service) CanjearNotas(ctx context.Context, empresa, usuario int, turno 
 }
 
 // emitirCanje gives the draft of an exchange the till's series and the
-// ticket format, and sends it.
+// ticket format, and sends it (or only signs it, as the till says).
 func (s *Service) emitirCanje(ctx context.Context, empresa, usuario int, c Caja, cid int64) error {
 	d, err := s.fac.Documento(ctx, empresa, cid)
 	if err != nil {
@@ -126,11 +126,56 @@ func (s *Service) emitirCanje(ctx context.Context, empresa, usuario int, c Caja,
 	if _, err := s.fac.Guardar(ctx, empresa, usuario, cid, v); err != nil {
 		return err
 	}
-	_, firmado, err := s.fac.EmitirOFirmar(ctx, empresa, usuario, cid)
+	_, firmado, err := s.fac.EmitirOFirmar(ctx, empresa, usuario, cid, c.Envio == EnvioDirecto)
 	if firmado {
-		return nil // signed: it is sent later from «Pendientes de envío»
+		return nil // signed: EnviarFirmados or «Pendientes de envío» sends it
 	}
 	return err
+}
+
+// ---- envío de los comprobantes firmados ----
+
+// cpesDelTurno are the vouchers of a shift t: its sales' and those that
+// exchanged its sales orders.
+const cpesDelTurno = `SELECT v.cpe_id FROM pos_ventas v WHERE v.turno_id = t.id AND v.cpe_id IS NOT NULL
+	UNION SELECT k.cpe_id FROM pos_ventas v JOIN ordenes_venta_canjes k ON k.orden_id = v.orden_id WHERE v.turno_id = t.id`
+
+// EnviarFirmados sends to SUNAT the vouchers of a shift signed and not sent
+// yet, by number. One that fails stays signed, for «Pendientes de envío».
+func (s *Service) EnviarFirmados(ctx context.Context, empresa, usuario int, turno int64) (string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT c.id FROM cpe c, pos_turnos t WHERE t.id=$1 AND t.empresa_id=$2 AND c.estado = 'firmado'
+		AND c.id IN (`+cpesDelTurno+`) ORDER BY c.serie, c.numero`, turno, empresa)
+	if err != nil {
+		return "", err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	enviados := 0
+	var ultimo string
+	for _, id := range ids {
+		if _, err := s.fac.Enviar(ctx, empresa, usuario, id); err != nil {
+			ultimo = err.Error()
+			continue
+		}
+		enviados++
+	}
+	aviso := ""
+	switch {
+	case enviados == 1:
+		aviso = "Se envió a SUNAT 1 comprobante firmado."
+	case enviados > 1:
+		aviso = fmt.Sprintf("Se enviaron a SUNAT %d comprobantes firmados.", enviados)
+	}
+	if falta := len(ids) - enviados; falta > 0 {
+		aviso = strings.TrimSpace(aviso + fmt.Sprintf(" %d no se pudieron enviar (%s): quedan firmados en Facturación → Pendientes de envío.",
+			falta, ultimo))
+	}
+	return aviso, nil
 }
 
 // ---- cobros, anticipos y su aplicación ----
@@ -176,8 +221,7 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 	if err != nil {
 		return 0, 0, err
 	}
-	cuentas := map[string][2]string{"efectivo": {cajaCta, cajaAnexo}, "tarjeta": {cfg.CtaTarjeta, cfg.AnexoTarjeta},
-		"billetera": {cfg.CtaBilletera, cfg.AnexoBilletera}, "transferencia": {cfg.CtaTransferencia, cfg.AnexoTransferencia}}
+	caja := Caja{CtaEfectivo: cajaCta, AnexoEfectivo: cajaAnexo}
 	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, COALESCE(c.fecha_emision, o.fecha), COALESCE(l.cuenta, ''),
 			COALESCE(l.anexo_codigo, ''), COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, ''), COALESCE(v.orden_id, 0),
 			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), ''), COALESCE(o.cliente_doc, ''), COALESCE(o.cliente_nombre, '')
@@ -219,7 +263,10 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 		grupos[k] = append(grupos[k], p)
 	}
 	for _, k := range orden {
-		cuenta, anexo := cuentas[k.medio][0], cuentas[k.medio][1]
+		var cuenta, anexo string
+		if m, ok := medio(k.medio); ok && m.Cuenta != nil {
+			cuenta, anexo = m.Cuenta(caja, cfg)
+		}
 		if cuenta == "" {
 			return recibos, len(sinAsiento), contab.ValidationError{"indique la cuenta de " + strings.ToLower(NombreMedio[k.medio]) +
 				" en la configuración del punto de venta"}

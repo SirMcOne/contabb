@@ -318,12 +318,21 @@ func (s *Server) poTurnoAccion(w http.ResponseWriter, r *http.Request) {
 	case "cerrar":
 		msg, err = s.pos.CerrarTurno(ctx, se.EmpresaID, se.UsuarioID, id, pos.Cierre{Contado: parseMonto(r.FormValue("contado")),
 			Observaciones: r.FormValue("observaciones"), DejarPedidos: r.FormValue("dejar_pedidos") == "on",
-			CanjearNotas: r.FormValue("canjear_notas") == "on"})
+			CanjearNotas: r.FormValue("canjear_notas") == "on", NoEnviar: r.FormValue("enviar_firmados") != "on"})
 		msg = strings.TrimSpace("Turno cerrado. " + msg)
 	case "contabilizar":
 		var n, pend int
 		n, pend, err = s.pos.Contabilizar(ctx, se.EmpresaID, se.UsuarioID, id)
 		msg = fmt.Sprintf("Recibos de cobranza registrados: %d. Ventas en espera de su comprobante: %d.", n, pend)
+	case "enviar":
+		msg, err = s.pos.EnviarFirmados(ctx, se.EmpresaID, se.UsuarioID, id)
+		if err == nil {
+			// what SUNAT accepted gets its receipt
+			n, _, errC := s.pos.Contabilizar(ctx, se.EmpresaID, se.UsuarioID, id)
+			if errC == nil && n > 0 {
+				msg = strings.TrimSpace(msg + fmt.Sprintf(" Recibos de cobranza registrados: %d.", n))
+			}
+		}
 	case "descargo":
 		msg, err = s.pos.RecalcularDescargo(ctx, se.EmpresaID, se.UsuarioID, id)
 	case "anular-pedido":
@@ -377,7 +386,7 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 			c := pos.Caja{ID: atoi(r.FormValue("id"), 0), Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"),
 				SerieBoleta: r.FormValue("serie_boleta"), SerieFactura: r.FormValue("serie_factura"), Lista: r.FormValue("lista"),
 				CtaEfectivo: r.FormValue("cta_efectivo"), AnexoEfectivo: r.FormValue("anexo_efectivo"), Almacen: r.FormValue("almacen"),
-				Vista: r.FormValue("vista"), AnchoTicket: atoi(r.FormValue("ancho_ticket"), 80), Modalidades: r.Form["modalidades"],
+				Vista: r.FormValue("vista"), AnchoTicket: atoi(r.FormValue("ancho_ticket"), 80), Modalidades: r.Form["modalidades"], Envio: r.FormValue("envio"),
 				Activo: r.FormValue("activo") == "on"}
 			_, err = s.pos.GuardarCaja(ctx, se.EmpresaID, c)
 			msg = "Caja guardada."
