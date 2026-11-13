@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar">
+  <h1>Ventas por área</h1>
+  <div class="actions-inline"><button type="button" data-print>Imprimir</button></div>
+</div>
+<form method="get" action="/pos/reportes/areas" class="form-grid">
+  <label>Desde <input type="date" name="desde" value="{{$d.Desde.Format "2006-01-02"}}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{$d.Hasta.Format "2006-01-02"}}"></label>
+  <div class="actions"><button>Ver</button></div>
+</form>
+<p class="muted">Valor de venta sin impuestos de los comprobantes aceptados emitidos desde las cajas, por área y centro de costo. Las notas de crédito
+  restan.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Área</th><th>Centro de costo</th><th class="num">Líneas</th><th class="num">Valor de venta</th></tr></thead>
+  <tbody>
+  {{range $d.Lista}}<tr><td>{{with .Area}}<span class="code">{{.}}</span> · {{end}}{{.Nombre}}</td><td>{{.CentroCosto}}</td>
+    <td class="num">{{.Lineas}}</td><td class="num">{{amt0 .Total}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">No hay ventas de caja en esas fechas.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

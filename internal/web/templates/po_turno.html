@@ -27,6 +27,15 @@
   </tbody>
 </table>
 </div>
+{{if and (not $t.Abierta) $t.Diferencia}}{{with $t.AsientoDiferencia}}<p class="muted">La diferencia está contabilizada en el <a href="/comprobantes/{{.}}">asiento</a>.</p>
+{{else}}<form method="post" action="/pos/turnos/{{$t.ID}}/diferencia" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <span class="badge void">Diferencia sin contabilizar</span> <button>Contabilizar la diferencia</button></form>{{end}}{{end}}
+{{if $t.PorDocumento}}<h2>Desglose de las ventas</h2>
+<div class="pos-desglose">
+{{template "po_desglose" (dict "T" "Por documento" "L" $t.PorDocumento "C" "Comprobantes")}}
+{{template "po_desglose" (dict "T" "Por almacén" "L" $t.PorAlmacen "C" "Líneas")}}
+{{template "po_desglose" (dict "T" "Por área" "L" $t.PorArea "C" "Líneas")}}
+</div>{{end}}
 {{if $t.Abierta}}
 <form method="post" action="/pos/turnos/{{$t.ID}}/cerrar" class="form-grid" data-confirm="¿Cerrar el turno? Ya no se podrá vender en él.">
   <input type="hidden" name="csrf" value="{{$csrf}}">
@@ -60,3 +69,10 @@
 </table>
 </div>
 {{end}}
+{{define "po_desglose"}}<div class="table-wrap">
+<table class="grid">
+  <caption>{{.T}}</caption>
+  <thead><tr><th></th><th class="num">{{.C}}</th><th class="num">Total</th></tr></thead>
+  <tbody>{{range .L}}<tr><td>{{.Nombre}}</td><td class="num">{{.Ventas}}</td><td class="num">{{amt0 .Total}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}

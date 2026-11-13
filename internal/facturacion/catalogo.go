@@ -42,6 +42,9 @@ type Producto struct {
 	StockMinimo                              string // of a stocked good; 0: none
 	Lotes                                    bool   // a stocked good's stock is kept by lot
 	Series                                   bool   // a stocked good is followed by serial number
+	Area                                     string // point-of-sale area; empty: its category's
+	AlmacenVenta                             string // warehouse it is sold from at the till; empty: the till's
+	CodigoBarras                             string // what the scanner reads, when it is not the code
 }
 
 // Servicio tells whether the item is a service.
@@ -49,14 +52,14 @@ func (p Producto) Servicio() bool { return p.Tipo == "S" }
 
 const productoSelect = `SELECT p.codigo, p.descripcion, p.unidad, p.codigo_sunat, trim_scale(p.valor_unitario)::text, p.moneda, p.tipo_igv,
 		p.cuenta_ventas, p.activo, p.tipo, p.inventariable, p.categoria, p.marca, p.tipo_existencia, trim_scale(p.valor_compra)::text,
-		p.cuenta_compras, p.detraccion, trim_scale(p.stock_minimo)::text, p.lotes, p.series
+		p.cuenta_compras, p.detraccion, trim_scale(p.stock_minimo)::text, p.lotes, p.series, p.area, p.almacen_venta, p.codigo_barras
 	FROM productos p`
 
 func scanProducto(r pgx.CollectableRow) (Producto, error) {
 	var p Producto
 	return p, r.Scan(&p.Codigo, &p.Descripcion, &p.Unidad, &p.CodigoSunat, &p.ValorUnitario, &p.Moneda, &p.TipoIGV, &p.CuentaVentas,
 		&p.Activo, &p.Tipo, &p.Inventariable, &p.Categoria, &p.Marca, &p.TipoExistencia, &p.ValorCompra, &p.CuentaCompras, &p.Detraccion,
-		&p.StockMinimo, &p.Lotes, &p.Series)
+		&p.StockMinimo, &p.Lotes, &p.Series, &p.Area, &p.AlmacenVenta, &p.CodigoBarras)
 }
 
 // FiltroProductos narrows the catalogue.
@@ -104,12 +107,13 @@ func (s *Service) ProductosParaVender(ctx context.Context, empresa int, q, lista
 			trim_scale(COALESCE(l.valor_unitario, p.valor_unitario))::text, CASE WHEN l.valor_unitario IS NULL THEN p.moneda ELSE lp.moneda END,
 			p.tipo_igv, COALESCE(NULLIF(p.cuenta_ventas, ''), c.cuenta_ventas, ''), p.activo, p.tipo, p.inventariable, p.categoria, p.marca,
 			p.tipo_existencia, trim_scale(p.valor_compra)::text, COALESCE(NULLIF(p.cuenta_compras, ''), c.cuenta_compras, ''), p.detraccion,
-			trim_scale(p.stock_minimo)::text, p.lotes, p.series
+			trim_scale(p.stock_minimo)::text, p.lotes, p.series, COALESCE(NULLIF(p.area, ''), c.area, ''), p.almacen_venta, p.codigo_barras
 		FROM productos p
 		LEFT JOIN catalogo_categorias c ON c.empresa_id = p.empresa_id AND c.codigo = p.categoria
 		LEFT JOIN listas_precios lp ON lp.empresa_id = p.empresa_id AND lp.codigo = $3 AND lp.activo
 		LEFT JOIN listas_precios_items l ON l.empresa_id = p.empresa_id AND l.lista = lp.codigo AND l.producto = p.codigo
-		WHERE p.empresa_id=$1 AND p.activo AND ($2 = '' OR p.codigo LIKE $2 || '%' OR upper(p.descripcion) LIKE '%' || $2 || '%')
+		WHERE p.empresa_id=$1 AND p.activo AND ($2 = '' OR p.codigo LIKE $2 || '%' OR upper(p.descripcion) LIKE '%' || $2 || '%'
+			OR p.codigo_barras = $2)
 		ORDER BY p.codigo LIMIT 1000`, empresa, strings.ToUpper(strings.TrimSpace(q)), lista)
 	if err != nil {
 		return nil, err
@@ -285,8 +289,58 @@ func (s *Service) GuardarProducto(ctx context.Context, empresa int, p Producto) 
 	if errs := p.normalizar(r); len(errs) > 0 {
 		return contab.ValidationError(errs)
 	}
-	_, err = s.pool.Exec(ctx, productoUpsert, productoArgs(empresa, p)...)
-	return err
+	if errs := s.validarVentaPOS(ctx, empresa, &p); len(errs) > 0 {
+		return errs
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, productoUpsert, productoArgs(empresa, p)...); err != nil {
+		return err
+	}
+	// kept apart from the upsert so an import without these columns keeps them
+	_, err = tx.Exec(ctx, `UPDATE productos SET area=$3, almacen_venta=$4, codigo_barras=$5 WHERE empresa_id=$1 AND codigo=$2`,
+		empresa, p.Codigo, p.Area, p.AlmacenVenta, p.CodigoBarras)
+	if err != nil && strings.Contains(err.Error(), "productos_codigo_barras") {
+		return contab.ValidationError{"el código de barras " + p.CodigoBarras + " ya es de otro producto"}
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// validarVentaPOS checks the point-of-sale fields of an item: its area,
+// its sales warehouse and its barcode.
+func (s *Service) validarVentaPOS(ctx context.Context, empresa int, p *Producto) contab.ValidationError {
+	p.Area = strings.ToUpper(strings.TrimSpace(p.Area))
+	p.AlmacenVenta = strings.ToUpper(strings.TrimSpace(p.AlmacenVenta))
+	p.CodigoBarras = strings.ToUpper(strings.TrimSpace(p.CodigoBarras))
+	var errs contab.ValidationError
+	if p.Area != "" && !s.existe(ctx, `SELECT EXISTS (SELECT 1 FROM pos_areas WHERE empresa_id=$1 AND codigo=$2)`, empresa, p.Area) {
+		errs = append(errs, "el área "+p.Area+" no existe en el punto de venta")
+	}
+	if p.AlmacenVenta != "" {
+		switch {
+		case !p.Inventariable:
+			errs = append(errs, "solo un bien inventariable tiene almacén de venta")
+		case !s.existe(ctx, `SELECT EXISTS (SELECT 1 FROM almacenes WHERE empresa_id=$1 AND codigo=$2 AND activo)`, empresa, p.AlmacenVenta):
+			errs = append(errs, "el almacén "+p.AlmacenVenta+" no existe o no está activo")
+		}
+	}
+	if p.CodigoBarras != "" && p.CodigoBarras != p.Codigo &&
+		s.existe(ctx, `SELECT EXISTS (SELECT 1 FROM productos WHERE empresa_id=$1 AND codigo=$2)`, empresa, p.CodigoBarras) {
+		errs = append(errs, "el código de barras "+p.CodigoBarras+" es el código de otro producto")
+	}
+	return errs
+}
+
+func (s *Service) existe(ctx context.Context, sql string, args ...any) bool {
+	var ok bool
+	s.pool.QueryRow(ctx, sql, args...).Scan(&ok)
+	return ok
 }
 
 // ---- categorías ----
@@ -295,12 +349,13 @@ type Categoria struct {
 	Codigo, Descripcion                                                          string
 	CuentaVentas, CuentaCompras, CuentaExistencias, CuentaVariacion, CuentaCosto string
 	Activo                                                                       bool
+	Area                                                                         string // point-of-sale area of its items
 	Productos                                                                    int
 }
 
 func (s *Service) Categorias(ctx context.Context, empresa int) ([]Categoria, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.codigo, c.descripcion, c.cuenta_ventas, c.cuenta_compras, c.cuenta_existencias,
-			c.cuenta_variacion, c.cuenta_costo, c.activo, (SELECT count(*) FROM productos p WHERE p.empresa_id = c.empresa_id AND p.categoria = c.codigo)
+			c.cuenta_variacion, c.cuenta_costo, c.activo, c.area, (SELECT count(*) FROM productos p WHERE p.empresa_id = c.empresa_id AND p.categoria = c.codigo)
 		FROM catalogo_categorias c WHERE c.empresa_id=$1 ORDER BY c.codigo`, empresa)
 	if err != nil {
 		return nil, err
@@ -330,15 +385,19 @@ func (s *Service) GuardarCategoria(ctx context.Context, empresa int, c Categoria
 			errs = append(errs, fmt.Sprintf("la cuenta de %s %s no existe o no es imputable", x.nombre, codigos[i]))
 		}
 	}
+	c.Area = strings.ToUpper(strings.TrimSpace(c.Area))
+	if c.Area != "" && !s.existe(ctx, `SELECT EXISTS (SELECT 1 FROM pos_areas WHERE empresa_id=$1 AND codigo=$2)`, empresa, c.Area) {
+		errs = append(errs, "el área "+c.Area+" no existe en el punto de venta")
+	}
 	if len(errs) > 0 {
 		return errs
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO catalogo_categorias (empresa_id, codigo, descripcion, cuenta_ventas, cuenta_compras,
-			cuenta_existencias, cuenta_variacion, cuenta_costo, activo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			cuenta_existencias, cuenta_variacion, cuenta_costo, activo, area) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (empresa_id, codigo) DO UPDATE SET descripcion=EXCLUDED.descripcion, cuenta_ventas=EXCLUDED.cuenta_ventas,
 			cuenta_compras=EXCLUDED.cuenta_compras, cuenta_existencias=EXCLUDED.cuenta_existencias,
-			cuenta_variacion=EXCLUDED.cuenta_variacion, cuenta_costo=EXCLUDED.cuenta_costo, activo=EXCLUDED.activo`,
-		empresa, c.Codigo, c.Descripcion, codigos[0], codigos[1], codigos[2], codigos[3], codigos[4], c.Activo)
+			cuenta_variacion=EXCLUDED.cuenta_variacion, cuenta_costo=EXCLUDED.cuenta_costo, activo=EXCLUDED.activo, area=EXCLUDED.area`,
+		empresa, c.Codigo, c.Descripcion, codigos[0], codigos[1], codigos[2], codigos[3], codigos[4], c.Activo, c.Area)
 	return err
 }
 

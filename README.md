@@ -149,7 +149,10 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
 - Punto de venta (Perú): cajas con sus series y lista de precios, turnos con fondo, ingresos y retiros de efectivo y
   arqueo al cierre; venta con lector de código de barras, boleta o factura emitida al momento en formato ticket, pago
   en efectivo con vuelto, tarjeta, Yape / Plin o transferencia, combinables; el inventario y el asiento salen del
-  comprobante, y al cerrar los pagos se registran como recibos de cobranza por medio de pago.
+  comprobante, y al cerrar los pagos se registran como recibos de cobranza por medio de pago. Almacén por caja, por área
+  o por producto (y por línea con permiso), código de barras, áreas de venta (cocina, bar, mostrador) con su centro de
+  costo en el asiento, control de stock al vender, diferencia de arqueo contabilizada, desglose del turno por documento,
+  almacén y área, y reporte de ventas por área.
 - Producción (Perú): recetas con materiales por lote, merma, mano de obra y costos indirectos, y su costo estándar;
   órdenes de producción que, al terminarse, sacan los materiales a su costo promedio (operación 10) e ingresan el
   producto terminado a su costo real (operación 19), con lote y vencimiento; recálculo del costo y anulación; el

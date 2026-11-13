@@ -81,7 +81,7 @@ func (s *Service) movimientos(ctx context.Context, empresa int, hasta time.Time,
 		WHERE r.empresa_id=$1 AND NOT r.anulada AND NOT o.anulada AND r.fecha >= cfg.desde AND r.fecha <= $2
 		UNION ALL
 		SELECT c.fecha_emision, CASE WHEN c.tipo = '07' THEN 'E' ELSE 'S' END, CASE WHEN c.tipo = '07' THEN '24' ELSE '01' END,
-			CASE WHEN c.tipo = '07' THEN 'N' ELSE 'V' END, c.id, it.n::int, cfg.almacen, '', inv.codigo, '', NULL::date,
+			CASE WHEN c.tipo = '07' THEN 'N' ELSE 'V' END, c.id, it.n::int, COALESCE(NULLIF(it.x->>'almacen', ''), cfg.almacen), '', inv.codigo, '', NULL::date,
 			(it.x->>'cantidad')::float8, NULL::float8, c.tipo, c.serie, c.numero::text, c.cliente_nombre
 		FROM cpe c CROSS JOIN cfg CROSS JOIN LATERAL jsonb_array_elements(c.datos->'items') WITH ORDINALITY it(x, n)
 			JOIN inv ON inv.codigo = upper(it.x->>'producto')

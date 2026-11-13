@@ -62,7 +62,8 @@ Para cada usuario se indica:
 | Aprobar compras | Aprobar requerimientos, órdenes de compra que superan el monto configurado y programaciones de pago |
 | Tesorería | Importar extractos bancarios, conciliarlos, registrar sus cargos y abonos, y el flujo de caja |
 | Punto de venta | Abrir turnos, vender, registrar ingresos y retiros de efectivo y cerrar con el arqueo |
-| Configurar el punto de venta | Cajas y cuentas de los medios de pago |
+| Configurar el punto de venta | Cajas, áreas, cuentas de los medios de pago y de la diferencia de caja, y control de stock |
+| Elegir el almacén en el punto de venta | Al vender, cambiar el almacén del que sale cada producto |
 | Producción | Recetas y órdenes de producción: consumo de materiales e ingreso del producto terminado |
 | Presupuestos | Crear presupuestos, cambiar los borradores y ver la ejecución presupuestal |
 | Aprobar presupuestos | Aprobar y reabrir presupuestos |

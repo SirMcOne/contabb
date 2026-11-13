@@ -292,7 +292,7 @@ func New(pool *pgxpool.Pool) (*Server, error) {
 	s.asi = asistencia.New(pool, s.pln)
 	s.tes = tesoreria.New(pool, s.svc, s.cmp, s.crm)
 	s.pre = presupuesto.New(pool)
-	s.pos = pos.New(pool, s.fac, s.crm)
+	s.pos = pos.New(pool, s.svc, s.fac, s.crm, s.inv)
 	s.prod = produccion.New(pool, s.inv)
 	// the server installs the owner's connection with UsarPlataforma
 	s.pla = plataforma.New(pool, nil)
@@ -726,6 +726,7 @@ func (s *Server) routes() {
 	s.handle("POST /pos/turnos/{id}/{accion}", s.poTurnoAccion, "pos")
 	s.handle("GET /pos/config", s.poConfig, "pos_config")
 	s.handle("POST /pos/config", s.poConfig, "pos_config")
+	s.handle("GET /pos/reportes/areas", s.poReporteAreas, "pos")
 
 	s.handle("GET /produccion", s.prodOrdenes, "produccion")
 	s.handle("POST /produccion/ordenes", s.prodOrdenCrear, "produccion")

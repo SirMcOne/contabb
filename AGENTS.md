@@ -1,0 +1,592 @@
+# AGENTS.md — contabb
+
+Guía para cualquier agente que trabaje en este repositorio. Tiene tres partes:
+
+- **Parte A:** reglas permanentes del proyecto.
+- **Parte B:** el ERP completo: arquitectura, módulos, tablas, rutas, permisos y cómo se conectan.
+- **Parte C:** el proyecto en curso, **POS multirrubro**, detallado por fases.
+
+Léala entera antes de tocar código. Si algo de aquí contradice al código, manda el código: verifíquelo y corrija este archivo.
+
+---
+
+# Parte A. Reglas permanentes
+
+## A.1 Qué es contabb
+
+ERP para empresas del Perú (contabb.com). Un solo binario Go que sirve HTML renderizado en servidor.
+
+- **Lenguaje:** Go 1.27 (`go.mod`), pgx v5, `html/template`.
+- **Base de datos:** PostgreSQL. En local se usa la 16; **producción es 14.24**. No use nada de PG15+ (`MERGE`, `UNIQUE NULLS NOT DISTINCT`, `security_invoker`, etc.).
+- **Frontend:** `internal/web/static/app.js` en **ES5** (sin `let`, `const`, flechas ni `fetch` con `async`), `app.css`, CSP estricta: **nada de scripts ni estilos en línea**; el comportamiento se engancha con atributos `data-*`.
+- **Repositorio:** `SirMcOne/contabb`, rama `main`.
+
+## A.2 Estructura
+
+| Ruta | Contenido |
+| --- | --- |
+| `cmd/contabb` | El binario y sus subcomandos (`usuario`, etc.) |
+| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `045_produccion.sql`; la siguiente es **046** |
+| `internal/contab` | Plan de cuentas, comprobantes contables (`contab.Save`), `contab.ValidationError` |
+| `internal/money` | `money.Amount`: **int64 en céntimos**. Nunca `float64` para dinero |
+| `internal/localization/pe/cpe` | Estructura del comprobante electrónico (`cpe.Comprobante`, `cpe.Item`), `Calcular`, `Validar` |
+| `internal/facturacion` | Catálogo, listas de precios, CPE (`Guardar`, `Emitir`), órdenes de venta y su canje, guías |
+| `internal/crm` | Línea de crédito, cobranzas (`Cobrar`), cotizaciones, vendedores |
+| `internal/inventario` | Almacenes, movimientos manuales, kardex derivado, costeo mensual |
+| `internal/produccion` | Recetas y órdenes de producción |
+| `internal/pos` | Punto de venta: cajas, turnos, ventas, pagos, cierre |
+| `internal/alquileres` | **Arrendamiento de inmuebles.** No es hotelería |
+| `internal/web` | Handlers, `templates/*.html`, `static/`, permisos en `auth.go` |
+| `internal/ayuda/manuales` | Manual del usuario en Markdown, un archivo por módulo |
+
+## A.3 Convenciones de código
+
+- **Idioma:** textos de la interfaz y mensajes de error en **español**; comentarios del código en **inglés**; mensajes de commit en español.
+- **Seguridad por licencia (RLS):** toda tabla nueva lleva
+  `licencia_id integer NOT NULL DEFAULT NULLIF(current_setting('app.licencia', true), '')::integer REFERENCES licencias ON DELETE CASCADE`,
+  y se agrega al bloque `DO` del final de la migración que activa `ENABLE` + `FORCE ROW LEVEL SECURITY` y crea la política `licencia` (copie el de `044_pos.sql`).
+- **Errores de validación:** devuelva `contab.ValidationError{...}` con frases en español; acumule varios antes de devolver.
+- **Cuentas contables:** una cuenta puede exigir anexo (por ejemplo 104101) o centro de costo (639101). Todo asiento nuevo debe contemplarlo y las pruebas deben usar cuentas así.
+- **Inventario derivado:** el stock **no se guarda**; el kardex se calcula con la consulta de `internal/inventario/kardex.go` (`movimientos`) a partir de movimientos manuales, recepciones, CPE aceptados y guías. Cambiar qué mueve stock es cambiar esa consulta.
+- **Plantillas:** prefijo por módulo (`po_` punto de venta, `prod_` producción, `te_` tesorería…). Funciones disponibles: `amt0`, `fecha`, `fechahora`, `hora` (hora del Perú), `decimas`.
+- **Permisos:** se declaran en `internal/web/auth.go` y se usan en `s.handle("GET /ruta", handler, "permiso")`. Cada permiso nuevo va también en el manual `02`.
+- **Estilo:** imite el código vecino: misma densidad de comentarios, nombres en español para el dominio, funciones cortas.
+
+## A.4 Pruebas y verificación
+
+- Suite completa: `go test -p 1 ./...` con `CONTABB_TEST_DATABASE_URL` apuntando al clúster local de pruebas (puerto 5434; la clave está en `.env`, no la copie).
+- `go vet ./...` debe quedar limpio.
+- Cada página nueva lleva su prueba de render en `internal/web/server_test.go`.
+- Las pruebas de otros módulos que emiten comprobantes usan `facturacion.UsarCanal` con un canal falso.
+- Después de cambiar código: `graphify update .`.
+- Antes de dar algo por terminado, pruébelo en el navegador local (configuración `contabb`, puerto 8090).
+
+## A.5 Reglas de trabajo (obligatorias)
+
+- **Commit, push y despliegue solo con un sí explícito del usuario**, y el sí vale para esa acción, no para las siguientes.
+- **Nunca** modificar archivos en `\\servidor`.
+- **Credenciales:** las reales (SOL, certificados, NUBEFACT, SMTP) las escribe el usuario; nunca se repiten en el chat ni se guardan en el repositorio. Las de prueba se generan al azar, se anotan temporalmente en `.env` como `CONTABB_PRUEBA_*`, y al terminar se borran, se rotan las claves de los usuarios de prueba y se eliminan sus sesiones.
+- **No subir al repositorio** los archivos privados de la raíz (hojas de cálculo del plan de cuentas y ubigeo, la plantilla CSV del plan y las notas `.md` sin seguimiento), ni `privado/`.
+- **Nombre del producto:** siempre «contabb». No mencione nombres anteriores del proyecto ni de otros productos en archivos con seguimiento ni en commits.
+- **Producción:** no crear ni cambiar licencias o usuarios sin aprobación. No tocar el servicio PostgreSQL del sistema local.
+- **Despliegue:** `deploy/desplegar.sh contabb.com www.contabb.com`. Su chequeo final suele mostrar `000` porque el servicio tarda en arrancar: verifique a mano el servicio, las migraciones y las páginas.
+
+---
+
+# Parte B. El ERP completo
+
+## B.1 Arquitectura
+
+```
+navegador ──HTTPS──> nginx ──> contabb servir (127.0.0.1:8090) ──pgx──> PostgreSQL (base contabb)
+                                  │
+                                  ├─ NUBEFACT (OSE) / SUNAT SEE (SOAP) / API REST SUNAT (guías, SIRE, consultas)
+                                  ├─ Decolecta (RUC, DNI, tipo de cambio)
+                                  ├─ SMTP (correo de comprobantes, boletas, avisos)
+                                  └─ Gemini / Vertex AI (consultas con IA, asistente de ayuda)
+```
+
+- **Un binario** (`cmd/contabb`) con plantillas, estilos y manuales incrustados (`embed`). Subcomandos: `servir`, `migrar`, `licencia`, `usuario`, `empresa`, `plataforma`.
+- **Migraciones** (`internal/db/migrations`) se aplican al arrancar, en orden, registradas en `schema_migrations`. No se editan las ya aplicadas: todo cambio es una migración nueva.
+- **Tres roles de base de datos:**
+  - dueño (`CONTABB_DATABASE_URL`): migraciones y comandos;
+  - `contabb_app` (`CONTABB_APP_DATABASE_URL`): la web, sin privilegios de dueño, sujeta a RLS; `db.GrantApp` le da permisos sobre las tablas;
+  - `contabb_ia`: solo lectura para las consultas con IA, sin tablas de usuarios ni credenciales.
+- **Multi-licencia por RLS:** cada petición fija `app.licencia` (`db.ConLicencia(ctx, licencia)`); toda tabla de datos filtra por `licencia_id`. Dentro de una licencia, casi todo además lleva `empresa_id`: un usuario ve solo las empresas que tiene asignadas.
+- **Localización:** el núcleo (`internal/contab`) no conoce leyes. `internal/localization` define la interfaz `Pais`; `internal/localization/pe` implementa Perú (RUC, PCGE, hoja de trabajo, PLE, SIRE, PLAME, T-Registro). El menú de los módulos peruanos se muestra con `session.EsPeru()`.
+- **Secretos:** credenciales de terceros cifradas con AES-GCM (`internal/secreto`) usando `CONTABB_CLAVE_MAESTRA`. La clave maestra nunca se muestra ni se cambia.
+
+## B.2 La capa web (`internal/web`)
+
+- `server.go`: `Server` con un campo por servicio (`svc` contab, `fac`, `inv`, `cmp`, `crm`, `pos`, `prod`, `pln`, …), creados en `New` en orden de dependencia (por ejemplo `pos.New(pool, s.fac, s.crm)`, `produccion.New(pool, s.inv)`). Cerca de 370 rutas en `routes()`.
+- `s.handle("MÉTODO /ruta", handler, permiso)` (en `auth.go`) exige sesión y el permiso; `accesoLibre` = cualquier usuario con sesión, `accesoAdmin` = administrador de la licencia.
+- `s.render(w, r, "plantilla", page{Title, S, Active, Errors, Flash, Data})`. Cada `templates/x.html` se compila con `layout.html` y los `_*.html` compartidos; el nombre de la página es el del archivo sin extensión. `Active` marca el ítem del menú.
+- Patrón de formulario: GET muestra, POST valida; si hay `contab.ValidationError`, vuelve a mostrar el formulario con `Errors`; si va bien, `setFlash` y redirección 303.
+- CSRF: todo formulario POST lleva `<input type="hidden" name="csrf" value="{{.S.CSRF}}">`.
+- `data-confirm` en un formulario pide confirmación; `data-print` imprime; `data-pos` activa la caja.
+- `server_test.go` renderiza cada plantilla con datos de ejemplo y busca textos esperados: toda plantilla nueva debe agregarse ahí.
+
+### Permisos (`auth.go`)
+
+`comprobantes`, `anular`, `documentos`, `anexos`, `plan`, `tipo_cambio`, `periodos`, `empresa`, `facturar`, `facturacion`, `requerimientos`, `compras`, `compras_aprobar`, `inventario`, `crm`, `cobranza`, `ventas_config`, `cumplimiento`, `cumplimiento_aprobar`, `cumplimiento_config`, `asistencia`, `asistencia_aprobar`, `asistencia_quiosco`, `tesoreria`, `pos`, `pos_config`, `produccion`, `presupuestos`, `presupuestos_aprobar`, `activos`, `letras`, `alquileres`, `planilla_ver`, `planilla`, `ia`. El administrador de la licencia los tiene todos. `planilla` implica `planilla_ver`.
+
+## B.3 Módulos
+
+Para cada módulo: paquete, migraciones, qué hace, funciones de entrada, rutas, manual. Los detalles funcionales completos están en el manual correspondiente (`internal/ayuda/manuales/NN-*.md`) y en el `README.md`.
+
+### B.3.1 Plataforma, licencias, empresas y usuarios
+
+- **Paquetes:** `internal/plataforma`, `internal/web/auth.go`, `internal/password` (bcrypt). Migraciones 003, 004, 025.
+- **Licencia:** cliente del servicio, con código, subdominio, plan (el plan Enterprise habilita el resumen ejecutivo de IA), suspensión y pagos.
+- **Usuarios de licencia:** administrador o usuario con empresas y permisos asignados. Ingreso con licencia + usuario + clave, o usuario + clave en el subdominio. Tablas `usuarios`, `sesiones`.
+- **Consola de la plataforma** (`/plataforma`, solo dominio principal): dueño del sistema, con usuarios y sesiones propios; licencias, pagos, solicitudes de demo, correo de la plataforma, legislación laboral, cronograma tributario de SUNAT. Trabaja con el rol dueño.
+- **Sitio público** y formulario de demo (`/contacto`).
+- **Manuales:** 01, 02.
+
+### B.3.2 Núcleo contable (`internal/contab`)
+
+- **Migraciones:** 001, 002, 016, 017.
+- **Plan de cuentas** (`cuentas`): básico, intermedio (1765) o completo (2439) al crear la empresa; importable (CSV, JSON, Excel) y exportable. Reglas por cuenta: `imputable`, `tipo_anexo` (exige anexo), centro de costo obligatorio, `nivel_saldo` (control por documento), `requiere_venc`, cuentas automáticas (destino 9x/79, variación 20/61).
+- **Anexos** (`anexos`): clientes, proveedores, trabajadores, bancos; validación de RUC y búsqueda en SUNAT/RENIEC vía Decolecta.
+- **Tablas generales** (`tablas_generales`): subdiarios, monedas, tipos de documento (`contab.TablaTiposDocumento`), etc.
+- **Tipo de cambio** diario (`tipos_cambio`), traído de SUNAT.
+- **Comprobantes** (`comprobantes` + líneas): `contab.Save(ctx, empresa, usuario, VoucherInput)` / `SaveWithNotice`. Bimoneda MN/US, numeración por subdiario y mes, debe = haber, ajuste de redondeo, anulación (`Annul`), cierre de periodos. `LineInput{Cuenta, AnexoCodigo, CentroCosto, DH, Importe, TipoDoc, NumDoc, FechaDoc, FechaVen, Glosa}`.
+- **Centros de costo** jerárquicos por código (1 → 101 → 10101) con destino propio a la clase 9 contra la 79 (`centros.go`).
+- **Etiquetas analíticas** por dimensión (`internal/etiquetas`).
+- **Reportes:** diario, mayor, balance de comprobación con hoja de trabajo del PCGE.
+- **Registros de compras y ventas** (`registros.go`): se generan al grabar comprobantes de esos subdiarios (`RegistroDesdeDocumento`); PLE 8.1, 8.2, 14.1; comparación con SIRE; validación en SUNAT.
+- **Manuales:** 03, 04, 05, 06.
+
+### B.3.3 Facturación electrónica (`internal/facturacion`, `internal/localization/pe/{cpe,see,nubefact,sunatapi,gre}`)
+
+- **Migraciones:** 005, 006, 007, 010, 011, 012, 020, 021, 023, 036, 037.
+- **Modelo:** `cpe.Comprobante` (tipo 01 factura, 03 boleta, 07 nota de crédito, 08 nota de débito; serie, número, cliente, moneda, ítems, cuotas, anticipos, detracción, percepción, retención, `FormatoPDF` A4/A5/TICKET) y `cpe.Item`. `cpe.Calcular` calcula totales igual que NUBEFACT. Tabla `cpe` (`datos jsonb`, `estado`, `ambiente`, `comprobante_id`).
+- **Estados:** borrador → (firmado) → pendiente → aceptado / rechazado; anulado y `baja_pendiente`.
+- **Flujo:** `Guardar` (borrador) → `Emitir` (envía por el canal de la empresa: NUBEFACT o SUNAT directo; en pruebas, `UsarCanal`) → si es aceptado, `provision` genera el asiento (cuenta por cobrar con el cliente como anexo, IGV, ventas por `CuentaVentas` del ítem o la de la configuración) y el registro de ventas. `GenerarAsiento` lo rehace.
+- **Envío directo a SUNAT** (`see`): XML UBL 2.1 firmado, SOAP billService, CDR. Firmar sin enviar y enviar por lotes desde «Pendientes de envío».
+- **Otros:** envío programado, consulta y anulación, correo al cliente, plantillas de venta, copia de comprobantes, series y numeración (`series.go`), lotes, comprobantes de retención (tipo 20).
+- **Guías de remisión** (`guias.go`, tipo 09): por NUBEFACT o API REST de SUNAT; desde un comprobante o desde una orden de venta (`GuiaDesdeOrden`).
+- **Catálogo** (`catalogo.go`, migración 031): `productos` (código, descripción, unidad, código SUNAT, valor unitario, moneda, tipo de IGV, cuenta de ventas, tipo B/S, inventariable, categoría, marca, tipo de existencia, valor y cuenta de compra, detracción, stock mínimo, lotes, series), `catalogo_categorias` (cuentas de ventas, compras, existencias, variación, costo), `listas_precios` + `listas_precios_items`. `ProductosParaVender(ctx, empresa, q, lista)`.
+- **Órdenes de venta** (`ordenes.go`, migraciones 022, 035): recibos internos numerados `OV-000001`, sin SUNAT ni asiento. `GuardarOrden`, `AnularOrden`, `CerrarOrden`, `Canjear(ids, fecha)` (varias del mismo cliente en un comprobante), `CanjearParcial`, enlace público con pagos subidos por el cliente (`ordenes_enlace.go`). Vuelven a quedar por canjear si el comprobante se elimina, anula o rechaza.
+- **Manuales:** 07, 08, 09.
+
+### B.3.4 Compras y proveedores (`internal/compras`)
+
+- **Migraciones:** 031, 032, 037.
+- Requerimientos con aprobación; cotizaciones y cuadro comparativo; órdenes de compra con aprobación desde un monto; recepciones (bienes o conformidad de servicios, parciales, con guía); registro de la factura con cruce de tres vías (asiento en el subdiario de compras, registro de compras, control de duplicados); cuentas por pagar (42, 43) con antigüedad; programación de pagos con detracción y retención; pagos con asiento; evaluación de proveedores.
+- **Permisos:** `requerimientos`, `compras`, `compras_aprobar`. **Manual:** 16.
+
+### B.3.5 Inventarios (`internal/inventario`, `internal/series`)
+
+- **Migración:** 033. Opcional por empresa (`inventario_config`: activo, desde, almacén por defecto, método promedio o PEPS, cuentas de consumo, producción, etc.).
+- **Almacenes** (`almacenes`: código, descripción, dirección, establecimiento, activo).
+- **Kardex derivado** (`kardex.go`, `movimientos`): une movimientos manuales (`inventario_movimientos`, tabla 12 de SUNAT), recepciones de compra, comprobantes aceptados sin guía (salida 01; notas de crédito tipos 1, 6, 7 como entrada 24), guías aceptadas (motivos 01, 03, 14). **Hoy las ventas y guías salen del almacén por defecto de la configuración.** `Calcular` valoriza; `Stock(fecha, almacen)`, `KardexDe`.
+- Transferencias, lotes con vencimiento (salida por vencimiento más próximo), stock mínimo, tomas de inventario con ajuste, números de serie por unidad (`internal/series`).
+- **Costeo mensual** (`costeo.go`): `Costear` y `Contabilizar` (costo de ventas 69/20, devoluciones, faltantes, sobrantes, consumo en producción, producción terminada).
+- **PLE** 12.1 y 13.1 (`localization/pe/ple_inventario.go`).
+- **Permiso:** `inventario`. **Manual:** 17.
+
+### B.3.6 Ventas y CRM (`internal/crm`)
+
+- **Migración:** 034.
+- Prospectos, oportunidades y embudo, actividades, cotizaciones que pasan a órdenes de venta, vendedores con comisión y meta.
+- **Línea de crédito:** `clientes_credito` (límite en soles, días, vendedor, bloqueado). `Cliente.Usado()` = deuda en 12 y 13 + órdenes sin canjear. `VerificarCredito(doc, monto, previo)` rechaza o avisa según `ventas_config.bloquear_credito`; **un cliente sin registro pasa**.
+- **Cuentas por cobrar** desde los asientos (12, 13), antigüedad, estado de cuenta, gestiones y compromisos.
+- **Cobranzas:** `Cobrar(Cobranza)` genera el recibo con su asiento (incluye retención del IGV y detracción del cliente). El POS la usa al cerrar el turno.
+- **Permisos:** `crm`, `cobranza`, `ventas_config`. **Manual:** 18.
+
+### B.3.7 Punto de venta (`internal/pos`)
+
+Ver la Parte C, sección C.3.
+
+### B.3.8 Producción (`internal/produccion`)
+
+- **Migración:** 045.
+- **Recetas** (`recetas` + `receta_insumos`; órdenes en `produccion_ordenes` + `produccion_consumos`): producto que se elabora, rendimiento por lote, materiales con merma, mano de obra e indirectos por lote; `CostoEstandar`.
+- **Órdenes:** `NuevaOrden` (planificada), `Terminar` (movimiento 10 de salida de materiales y 19 de entrada del producto, documento OP), `Recalcular`, `Anular`.
+- **Permiso:** `produccion`. **Manual:** 24.
+
+### B.3.9 Tesorería (`internal/tesoreria`) y presupuestos (`internal/presupuesto`)
+
+- **Tesorería** (migración 042): extractos bancarios importados, conciliación automática y manual, asiento de cargos y abonos del banco, estado de conciliación, flujo de caja proyectado y real. Permiso `tesoreria`. Manual 21.
+- **Presupuestos** (migración 043): por cuenta, centro de costo y mes; versiones y aprobación; ejecución presupuestal. Permisos `presupuestos`, `presupuestos_aprobar`. Manual 22.
+
+### B.3.10 Activos fijos, inmuebles, letras y alquileres
+
+- **Activos** (`internal/activos`, migraciones 013, 014, 018): dos libros (NIIF y tributario), depreciación mensual, bajas, retiros parciales, inmuebles por unidad con alícuotas, copropiedad entre empresas, reclasificación, matriz, PLE 7.1. Manual 10.
+- **Letras** (`internal/letras`, migración 015): canje, cronograma, cartera, descuento, protesto, renovación, devengo de intereses. Manual 11.
+- **Alquileres** (`internal/alquileres`, migración 019): contratos de inmuebles, cronograma, garantías y adelantos, facturación desde el cronograma. **No es hotelería.** Manual 12.
+
+### B.3.11 Trabajadores, planillas y asistencia
+
+- **Planilla** (`internal/planilla`, migraciones 026–030): ficha del T-Registro, derechohabientes, ceses, legislación laboral con vigencias (solo editable desde la consola), cuadro de horas, planilla mensual, gratificaciones, CTS, liquidación, asientos y provisiones, boletas, PLAME, AFPnet. Permisos `planilla_ver`, `planilla`. Manual 15.
+- **Asistencia** (`internal/asistencia`, migración 041): horarios, marcaciones (portal del trabajador con PIN, quiosco, reloj), registro de control, solicitudes, horas extra, paso a planilla. Manual 20.
+
+### B.3.12 Cumplimientos (`internal/cumplimiento`)
+
+- **Migraciones:** 038–040. Matriz de obligaciones, recurrencias, órdenes con checklist y evidencias, aprobación con sello SHA-256 e inmutabilidad, enlaces con compras y contratistas, hallazgos, indicadores, cronograma tributario. Manual 19.
+
+### B.3.13 IA y ayuda
+
+- **IA** (`internal/ia`, migración 008): preguntas en lenguaje natural → SQL de solo lectura con `contabb_ia`, limitado a la licencia y empresas del usuario. Manual 13.
+- **Ayuda** (`internal/ayuda`): manuales incrustados, búsqueda BM25 y asistente que responde solo con las secciones encontradas. Toda función nueva visible debe documentarse en su manual.
+
+## B.4 Cómo se conectan los módulos
+
+| Origen | Destino | Mecanismo |
+| --- | --- | --- |
+| Comprobante electrónico aceptado | Contabilidad | `facturacion.provision` → `contab.SaveWithNotice` + registro de ventas |
+| Comprobante aceptado sin guía | Inventario | Rama CPE de `inventario.movimientos` (salida 01) |
+| Guía aceptada | Inventario | Rama de guías (salida 01) |
+| Recepción de compra | Inventario | Rama de recepciones (entrada 02) |
+| Factura de compra | Contabilidad | `compras` → asiento y registro de compras |
+| Orden de venta | CRM (crédito usado) | `crm.Cliente.Usado()` |
+| Orden de venta | Comprobante | `facturacion.Canjear` / `CanjearParcial` |
+| Venta del POS | Comprobante | `pos.Vender` → `facturacion.Guardar` + `Emitir` |
+| Cierre de turno del POS | Cobranzas | `pos.Contabilizar` → `crm.Cobrar` por medio y día |
+| Orden de producción | Inventario | `inventario_movimientos` operación 10 y 19 |
+| Costeo mensual | Contabilidad | `inventario.Contabilizar` |
+| Planilla | Contabilidad | `planilla` → asiento y provisiones |
+| Alquiler | Comprobante | Facturación desde el cronograma |
+
+## B.5 Configuración y entorno
+
+- **Variables:** `CONTABB_DATABASE_URL`, `CONTABB_APP_DATABASE_URL` (o `CONTABB_SIN_RLS=1` en desarrollo), `CONTABB_DOMINIO`, `CONTABB_ADDR`, `CONTABB_HTTPS`, `CONTABB_CLAVE_MAESTRA`, `CONTABB_DECOLECTA_TOKEN`, `CONTABB_SMTP_*`, `CONTABB_IA_*`, `CONTABB_SUNAT_BETA` (pruebas contra SUNAT beta).
+- **Local:** Windows; Go en `C:\Program Files\Go\bin`; clúster de pruebas PostgreSQL 16 en `.pgdata`, puerto 5434 (base `contabb_test` para las pruebas). Compilar con `go build -o bin/contabb.exe ./cmd/contabb`; servidor local en el puerto 8090.
+- **Producción:** VM de GCP (`libroreclamo-vm`, us-central1-a), servicio systemd `contabb`, nginx, PostgreSQL 14.24, `/etc/contabb/contabb.env`, respaldos diarios a Cloud Storage con prueba de restauración mensual (ver `README.md`).
+
+## B.6 Configuración que cada empresa debe completar
+
+Lo que falta es responsabilidad del usuario; el sistema avisa sin bloquear:
+
+- Facturación: subdiario de ventas, cuentas de IGV, ventas y por cobrar, series, canal de envío y credenciales.
+- Compras: subdiario, cuentas.
+- Inventarios: activar, fecha de inicio, almacén por defecto, cuentas de costo y consumo.
+- POS: cajas con series y cuenta de efectivo, cuentas de los medios de pago, subdiario de cobranzas en ventas.
+- Producción: cuentas de consumo y de producción terminada.
+- Planilla: régimen, establecimiento, subdiario y mapa de cuentas.
+
+---
+
+# Parte C. Proyecto: POS multirrubro
+
+## C.1 Objetivo y alcance
+
+Que el mismo punto de venta sirva, sin perder sencillez, para:
+
+- **bodega o minimarket:** escanear, cobrar, siguiente cliente;
+- **tienda retail** con varias tiendas y almacenes;
+- **restaurante, cafetería o bar:** mesas, rondas, comandas, precuenta, cuenta dividida;
+- **mayorista o venta con cuenta corriente:** notas de venta y crédito.
+
+**Fuera de alcance:** hotelería. Se hará después como módulo propio. Lo único que se deja previsto aquí es que el medio de pago sea extensible (ver C.6.3), para que «cargo a habitación» entre luego sin rehacer nada.
+
+El documento de origen es `mejoras-POS.md` (cinco pilares). Este archivo lo reemplaza como referencia de trabajo.
+
+## C.2 Decisiones ya tomadas por el usuario
+
+1. **Hotelería queda para después**, como módulo aparte.
+2. **Nota de venta = orden de venta existente.** Es un control interno para llevar la cuenta del cliente; el comprobante (boleta o factura) se emite después por canje. No se crea un documento nuevo.
+3. **Venta al crédito usa la línea de crédito que ya existe en el CRM** (tabla `clientes_credito`, función `crm.VerificarCredito`). No se crea otra.
+4. **Áreas virtuales:** los productos que no mueven kardex igual se asignan a un área (cocina, bar, mostrador) con su centro de costo, para reportes y comandas.
+
+## C.3 Estado actual (verificado en el código)
+
+Describe el POS **antes de la fase 1**. Lo que cada fase cambió está en la bitácora (C.10).
+
+### Punto de venta (`internal/pos/pos.go`, migración `044_pos.sql`)
+
+| Tabla | Qué guarda |
+| --- | --- |
+| `pos_config` | Por empresa: cuentas y anexos de tarjeta, billetera y transferencia |
+| `pos_cajas` | `codigo`, `nombre`, `serie_boleta`, `serie_factura`, `lista` (lista de precios), `cta_efectivo`, `anexo_efectivo`, `activo` |
+| `pos_turnos` | Un turno abierto por caja (índice único parcial), `fondo`, `contado`, `cerrado`, `cerrado_por` |
+| `pos_ventas` | `turno_id`, **`cpe_id NOT NULL UNIQUE`**, `total`, `recibido` |
+| `pos_pagos` | Clave `(venta_id, medio)`; `medio` ∈ efectivo, tarjeta, billetera, transferencia; `cobranza_id` |
+| `pos_movimientos` | Ingresos y retiros de efectivo del turno |
+
+Funciones:
+
+- `Preparar(empresa, caja, Venta)`: arma el `cpe.Comprobante` con la serie y la lista de la caja. Rechaza productos en otra moneda y productos con número de serie. Completa nombre y dirección del cliente desde `anexos`.
+- `Cobro(total, pagos)`: reparte los pagos, calcula recibido y vuelto.
+- `Vender`: `facturacion.Guardar` + inserta `pos_ventas` y `pos_pagos` + `facturacion.Emitir`. Si el envío falla, el comprobante queda en borrador.
+- `CerrarTurno` → `Contabilizar`: un recibo `crm.Cobrar` **por medio de pago y día**, contra la línea por cobrar del asiento de cada comprobante. Las ventas sin asiento (comprobante no aceptado) quedan pendientes.
+- `Resumen.EfectivoEsperado() = Fondo + cobros en efectivo + Ingresos − Retiros`; `Diferencia() = Contado − Esperado`. **La diferencia solo se muestra; no se contabiliza.**
+
+Web: `internal/web/pos.go`, rutas `/pos`, `/pos/cajas/{id}/abrir`, `/pos/turnos`, `/pos/turnos/{id}`, `/pos/turnos/{id}/vender`, `/pos/turnos/{id}/{accion}`, `/pos/config`. Plantillas `po_inicio`, `po_turnos`, `po_turno`, `po_vender`, `po_config`. Permisos `pos` y `pos_config`. En `app.js`, el bloque `form[data-pos]` calcula total y vuelto en vivo y maneja el Enter del lector.
+
+### Lo que condiciona el diseño
+
+- **Un solo almacén de venta por empresa.** En el kardex, las salidas por CPE y por guía usan `inventario_config.almacen` (`cfg.almacen`). No hay almacén por caja, por comprobante ni por línea.
+- **El stock sale cuando el CPE está aceptado** (`estado IN ('aceptado','baja_pendiente')`, ambiente distinto de beta). Un borrador no mueve stock.
+- **`cpe.Item` no tiene almacén, área, centro de costo ni nota.** Sí tiene `Producto` y `CuentaVentas`.
+- **El catálogo no tiene código de barras.** El lector funciona hoy solo si el código de barras es el código del producto. `ProductosParaVender` busca por prefijo de código o por texto en la descripción.
+- **Productos:** `tipo` (B bien, S servicio), `inventariable`, `categoria`, `lotes`, `series`. Las categorías (`catalogo_categorias`) dan las cuentas de ventas, compras, existencias, variación y costo.
+- **Órdenes de venta** (`internal/facturacion/ordenes.go`, migraciones 022 y 035): no van a SUNAT ni generan asiento. Estados: pendiente, parcial, en canje, canjeada, anulada. Se canjean enteras (`Canjear(ids, fecha)`, varias órdenes en un comprobante) o por partes (`CanjearParcial`). `ordenes_venta_canjes` enlaza orden, línea, cantidad y CPE. **Una orden sin guía no mueve stock.**
+- **Crédito** (`internal/crm/crm.go`): `clientes_credito` tiene `limite` (soles; 0 = sin crédito), `dias`, `bloqueado`, `vendedor`. `Cliente.Usado()` suma la deuda en cuentas 12 y 13 **más las órdenes de venta sin canjear**. `VerificarCredito(doc, monto, previo)` rechaza o avisa según `ventas_config.bloquear_credito`. **Un cliente sin registro de crédito pasa la verificación.**
+- **Vencimiento de la cuenta por cobrar:** `facturacion/asiento.go` lo toma de la última cuota (`v.Cuotas`).
+- **Formato ticket:** el comprobante ya admite `FormatoPDF: "TICKET"` y el POS lo usa. No existen vistas de impresión propias del POS (precuenta, comanda).
+- **Producción:** las recetas son de productos inventariables. No hay descargo de insumos ligado a ventas.
+
+## C.4 Principios de diseño
+
+1. **Una venta, un documento.** `pos_ventas` sigue representando un cobro con un único documento (CPE u orden de venta). Lo que agrupa varias ventas es el **pedido**.
+2. **El pedido es la cuenta abierta.** Sirve igual para «venta en espera» de una bodega que para una mesa. Se introduce en la fase 2 y la fase 4 le agrega mesas, rondas y comandas.
+3. **Nada nuevo si ya existe.** Notas de venta = órdenes de venta. Crédito = `clientes_credito`. Reportes por área = categoría + área + centro de costo.
+4. **El kardex sigue siendo derivado.** No se guardan saldos; se amplía la consulta.
+5. **Valores por defecto que no cambian nada.** Una empresa que no configure nada nuevo debe ver el POS de hoy. Toda columna nueva lleva `DEFAULT` neutro y las pruebas actuales deben pasar sin tocarlas.
+6. **Cada fase se despliega sola**, con su migración, sus pruebas, su manual y su prueba en navegador.
+
+## C.5 Modelo de datos objetivo
+
+Resumen de todo lo que se agrega; el detalle por fase está en C.6.
+
+| Objeto | Fase | Cambio |
+| --- | --- | --- |
+| `pos_areas` | 1 | **Nueva.** `empresa_id`, `codigo`, `descripcion`, `centro_costo`, `almacen` (de dónde salen sus insumos), `comanda` (boolean), `activo`. PK `(empresa_id, codigo)` |
+| `catalogo_categorias` | 1 | `+ area text DEFAULT ''` |
+| `productos` | 1 | `+ area text DEFAULT ''` (prevalece sobre la categoría), `+ almacen_venta text DEFAULT ''` (prevalece sobre la caja), `+ codigo_barras text DEFAULT ''` con índice único parcial `(empresa_id, codigo_barras) WHERE codigo_barras <> ''` |
+| `pos_cajas` | 1 | `+ almacen text DEFAULT ''` (vacío = el de `inventario_config`) |
+| `pos_config` | 1 | `+ cta_faltante`, `+ cta_sobrante`, `+ stock` (`permitir`, `avisar`, `bloquear`; por defecto `permitir`) |
+| `pos_turnos` | 1 | `+ diferencia_comprobante_id bigint REFERENCES comprobantes` |
+| `cpe.Item` (JSON) | 1 | `+ almacen`, `+ area`, `+ centro_costo`, todos `omitempty` |
+| `pos_cajas` | 2 | `+ vista` (`lista`, `cuadricula`), `+ ancho_ticket` (80, 58) |
+| `pos_pedidos`, `pos_pedido_lineas` | 2 | **Nuevas.** Cuenta abierta (ver C.6.2) |
+| `pos_ventas` | 2 | `+ pedido_id bigint REFERENCES pos_pedidos`, `+ lista text DEFAULT ''` |
+| `pos_ventas` | 3 | `cpe_id` pasa a admitir NULL; `+ orden_id bigint UNIQUE REFERENCES ordenes_venta`; `CHECK ((cpe_id IS NULL) <> (orden_id IS NULL))` |
+| `pos_pagos` | 3 | El `CHECK` de `medio` agrega `credito` |
+| `pos_config` | 3 | `+ cta_anticipos`, `+ notas_venta boolean DEFAULT false` |
+| `pos_cajas` | 4 | `+ modalidades text[] DEFAULT '{directa}'` |
+| `pos_mesas`, `pos_comandas` | 4 | **Nuevas** |
+| `pos_pedidos`, `pos_pedido_lineas` | 4 | `+ mesa_id`, `+ personas`, `+ ronda`, `+ enviado`, etc. |
+| `pos_config` | 5 | `+ descargo_recetas` (`no`, `cierre`) |
+| `pos_turnos` | 5 | `+ descargo_movimiento_id bigint REFERENCES inventario_movimientos` |
+
+Permisos nuevos: `pos_almacen` (cambiar el almacén de una línea), `pos_precios` (cambiar la lista de precios al vender), `pos_credito` (vender al crédito o a cuenta), `pos_pedidos` (tomar pedidos sin cobrar: mozos), `pos_anular` (quitar líneas ya enviadas a cocina).
+
+## C.6 Plan por fases
+
+### C.6.1 Fase 1 — Almacén por caja y por línea, áreas, cierre completo
+
+**Para quién:** retail con varias tiendas; base de todo lo demás.
+
+**Migración `046_pos_almacenes.sql`:** lo marcado «1» en C.5.
+
+**Dominio**
+
+1. **Resolución del almacén de una línea**, en `pos.Preparar`:
+   1. el que eligió el cajero en la línea, si tiene el permiso `pos_almacen`;
+   2. si no, `productos.almacen_venta`;
+   3. si no, `pos_areas.almacen` del área del producto;
+   4. si no, `pos_cajas.almacen`;
+   5. si no, vacío (el kardex usará `inventario_config.almacen`).
+   Solo se escribe en `Item.Almacen` cuando el producto es inventariable. Valide que el almacén exista y esté activo.
+2. **Resolución del área:** `productos.area`; si está vacía, `catalogo_categorias.area`. Se copia a `Item.Area`, y el centro de costo del área a `Item.CentroCosto`.
+3. **Kardex** (`inventario/kardex.go`, rama de CPE): cambiar `cfg.almacen` por
+   `COALESCE(NULLIF(it.x->>'almacen', ''), cfg.almacen)`.
+   Verifique que las notas de crédito que devuelven mercadería (tipos 1, 6, 7) conserven el almacén de la línea original; si la nota se arma copiando los ítems, ya lo heredan.
+4. **Asiento de ventas** (`facturacion/asiento.go`): la línea de la cuenta 70 debe llevar `Item.CentroCosto` cuando existe, agrupando por (cuenta, centro de costo). Antes de cambiarlo, lea cómo agrupa hoy y qué hace cuando la cuenta 70 exige centro de costo.
+5. **Control de stock al vender** (`pos_config.stock`):
+   - `permitir`: como hoy.
+   - `avisar`: la venta sale y el aviso dice qué producto quedó en negativo.
+   - `bloquear`: se rechaza la venta.
+   El disponible es `inventario.Stock(fecha, almacen)` **menos lo vendido en comprobantes en borrador del POS**, porque los borradores todavía no mueven el kardex.
+6. **Código de barras:** `Preparar` acepta el código del producto o su `codigo_barras`. Va en el formulario del catálogo. **No** está en la importación CSV/Excel: `area`, `almacen_venta` y `codigo_barras` se guardan aparte del upsert del producto, así que una importación los conserva (agregarlos a la plantilla de importación queda pendiente).
+7. **Diferencia de arqueo** en `CerrarTurno`, con `contab.Save`, subdiario de cobranzas (`ventas_config.subdiario_cobros`):
+   - faltante: cargo a `cta_faltante`, abono a la cuenta de efectivo de la caja (con su anexo);
+   - sobrante: cargo a la cuenta de efectivo, abono a `cta_sobrante`.
+   Guarde el id en `pos_turnos.diferencia_comprobante_id`. Si la cuenta no está configurada, el cierre no falla: avisa y deja la diferencia sin contabilizar, con un botón para hacerlo después (como ya ocurre con los cobros).
+   Cuentas sugeridas en la ayuda: faltante 659 (gasto) o 141 (por cobrar al cajero); sobrante 759.
+8. **Resumen del turno** (`pos.Resumen`), con desgloses nuevos:
+   - por tipo de documento (facturas, boletas, notas de venta, notas de crédito);
+   - por almacén;
+   - por área;
+   - por medio de pago, como hoy.
+   Los desgloses por almacén y área salen de `cpe.datos->'items'`.
+
+**Web:** `po_config` (áreas, cuentas de diferencia, control de stock), formulario de caja (almacén), `po_vender` (selector de almacén por línea solo con `pos_almacen`), `po_turno` (desgloses), catálogo (área, almacén de venta, código de barras), categorías (área). Reporte nuevo `/pos/reportes/areas`: ventas por área y centro de costo entre dos fechas.
+
+**Pruebas**
+
+- Dos cajas con almacenes distintos: cada venta descuenta del suyo.
+- `productos.almacen_venta` prevalece sobre la caja.
+- Venta sin nada configurado: el kardex queda igual que hoy.
+- `bloquear` rechaza y cuenta los borradores.
+- Cierre con faltante y con sobrante: asiento cuadrado, con anexo cuando la cuenta lo exige.
+- La cuenta 70 con centro de costo obligatorio recibe el del área.
+
+**Criterio de terminado:** suite verde, prueba en navegador con dos almacenes, manual 23 y manual 17 actualizados.
+
+### C.6.2 Fase 2 — Caja rápida: cuadrícula, cuentas en espera, lista de precios, tickets
+
+**Para quién:** bodega, panadería, cafetería sin mesas.
+
+**Migración `047_pos_pedidos.sql`**
+
+```sql
+CREATE TABLE pos_pedidos (
+    licencia_id  ...,                      -- as every table
+    id           bigserial PRIMARY KEY,
+    empresa_id   integer NOT NULL REFERENCES empresas ON DELETE CASCADE,
+    caja_id      integer NOT NULL REFERENCES pos_cajas,
+    numero       integer NOT NULL,         -- per company, shown as P-000123
+    modalidad    text NOT NULL DEFAULT 'directa'
+                 CHECK (modalidad IN ('directa', 'llevar', 'delivery', 'salon')),
+    referencia   text NOT NULL DEFAULT '', -- "señora del polo rojo", a table name later
+    cliente_doc  text NOT NULL DEFAULT '',
+    cliente_nombre text NOT NULL DEFAULT '',
+    telefono     text NOT NULL DEFAULT '',
+    direccion    text NOT NULL DEFAULT '',
+    lista        text NOT NULL DEFAULT '',
+    estado       text NOT NULL DEFAULT 'abierto'
+                 CHECK (estado IN ('abierto', 'cobrado', 'anulado')),
+    usuario_id   integer REFERENCES usuarios ON DELETE SET NULL,
+    creado       timestamptz NOT NULL DEFAULT now(),
+    cerrado      timestamptz,
+    UNIQUE (empresa_id, numero)
+);
+
+CREATE TABLE pos_pedido_lineas (
+    licencia_id  ...,
+    pedido_id    bigint NOT NULL REFERENCES pos_pedidos ON DELETE CASCADE,
+    linea        integer NOT NULL,
+    producto     text NOT NULL,
+    cantidad     numeric(22, 10) NOT NULL CHECK (cantidad > 0),
+    cobrada      numeric(22, 10) NOT NULL DEFAULT 0, -- quantity already charged
+    almacen      text NOT NULL DEFAULT '',
+    nota         text NOT NULL DEFAULT '',
+    anulada      boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (pedido_id, linea)
+);
+```
+
+El precio **no** se guarda en la línea: se toma de la lista al cobrar, como hoy. Así un pedido en espera nunca cobra un precio viejo. (Si el negocio lo pide después, se agrega un precio pactado opcional.)
+
+**Dominio**
+
+- `GuardarPedido`, `Pedido`, `PedidosAbiertos(caja)`, `AnularPedido`.
+- `Vender` acepta `PedidoID`: cobra las líneas pendientes, marca `cobrada` y, si no queda nada, cierra el pedido. `pos_ventas.pedido_id` guarda el enlace.
+- **«Poner en espera»** en la pantalla de venta guarda lo digitado como pedido y limpia la pantalla; **«Recuperar»** lo vuelve a cargar.
+- **Lista de precios:** con el permiso `pos_precios`, el cajero elige otra lista para esa venta (`Venta.Lista`); se guarda en `pos_ventas.lista`.
+- **Un turno no cierra** con pedidos abiertos de su caja: el cierre lista cuáles son y permite anularlos o dejarlos para el siguiente turno (los pedidos son de la caja, no del turno).
+
+**Interfaz**
+
+- **Cuadrícula** (`pos_cajas.vista = 'cuadricula'`): pestañas por categoría o área y un botón por producto; tocar agrega una unidad a la venta. Los datos van en atributos `data-*` generados por el servidor; el JS es ES5 y sin dependencias. El buscador y el lector siguen funcionando en la misma pantalla.
+- **Límite:** la cuadrícula muestra los productos activos con precio de la lista de la caja; si pasan de unos 300, se cargan por categoría.
+- **Tickets:** vista HTML de impresión propia, `GET /pos/ventas/{id}/ticket`, con `@page { size: 80mm auto; margin: 0 }` o 58 mm según `pos_cajas.ancho_ticket`, tipografía monoespaciada y el QR del comprobante. Clase CSS `.ticket` y reglas dentro de `@media print` en `app.css`. Verifique primero qué produce hoy el formato `TICKET` del comprobante para no duplicarlo.
+- Atajos de teclado: F2 cobrar, F4 poner en espera, Esc limpiar la línea. Documentarlos en la pantalla.
+
+**Pruebas:** pedido en espera y recuperado; cobro parcial de un pedido; cambio de lista con y sin permiso; cierre bloqueado por pedidos abiertos; render de cuadrícula y ticket.
+
+### C.6.3 Fase 3 — Documento al cobrar: comprobante, nota de venta o crédito
+
+**Para quién:** mayoristas, negocios con clientes de cuenta corriente.
+
+**Migración `048_pos_documentos.sql`:** lo marcado «3» en C.5.
+
+**a) Nota de venta (orden de venta)**
+
+- Se habilita por empresa con `pos_config.notas_venta` y exige el permiso `pos_credito` cuando queda sin pagar.
+- `Vender` con `Documento: "orden"` llama a `facturacion.GuardarOrden` y guarda `pos_ventas.orden_id`.
+- Dos casos:
+  1. **Pagada al momento:** hay `pos_pagos`. Como todavía no hay comprobante ni cuenta por cobrar, al cerrar el turno el recibo abona a **`pos_config.cta_anticipos`** (122, anticipos de clientes) con el anexo del cliente. Cuando la orden se canjea y el comprobante se acepta, un asiento de aplicación cancela la 12 del comprobante contra la 122.
+  2. **A cuenta (sin pago):** no hay `pos_pagos` ni asiento. Requiere cliente identificado y pasa por `crm.VerificarCredito`, que ya cuenta las órdenes sin canjear como crédito usado.
+- **Stock:** la nota de venta del POS sí descuenta. En el kardex:
+  - rama nueva: líneas de `ordenes_venta` que tengan `pos_ventas.orden_id`, no anuladas, como salida (operación 01, origen `O`), con el almacén de la línea y la fecha de la orden;
+  - en la rama de CPE, excluir los comprobantes que canjean esas órdenes (`NOT EXISTS` sobre `ordenes_venta_canjes` + `pos_ventas`), igual que ya se hace con las órdenes entregadas con guía.
+  Revise `inventario/costeo.go` para que el origen `O` se costee como venta.
+- **Cobrar una cuenta:** pantalla «Cuentas por cobrar del cliente» en el POS: lista sus notas de venta abiertas, se eligen, se canjean con `facturacion.Canjear` (varias órdenes en un comprobante) y se cobra el comprobante resultante como una venta normal.
+- **Cierre del turno:** lista las notas de venta del turno que siguen sin canjear y ofrece **canjear en lote las pagadas** (una boleta por nota, a «clientes varios» cuando no hay cliente). Es el valor por defecto recomendado, porque el comprobante debe emitirse cuando se entrega el bien o se recibe el pago; dejarlas abiertas es decisión de la empresa.
+
+**b) Venta al crédito con comprobante**
+
+- Medio de pago `credito` en `pos_pagos` (queda registrado para el cierre, sin `cobranza_id`).
+- Requisitos: permiso `pos_credito`; cliente identificado **con registro en `clientes_credito`, `limite > 0` y no bloqueado**. Ojo: `VerificarCredito` deja pasar a quien no tiene registro; el POS debe exigirlo antes de llamarla.
+- El comprobante sale con `MedioPago: "CREDITO"` y una cuota con vencimiento a `clientes_credito.dias` días, para que el asiento tome ese vencimiento.
+- Se puede combinar con otros medios: parte al contado y el saldo al crédito.
+- `Contabilizar` ignora el medio `credito`; `EfectivoEsperado` no cambia; el resumen del turno muestra «Créditos otorgados».
+
+**c) Medios de pago extensibles**
+
+Los medios dejan de estar repartidos en `switch` y mapas sueltos: una tabla en código (`medios`) dice de cada uno su nombre, si entra a la gaveta, si genera cobranza y de dónde sale su cuenta. Así «cargo a habitación» será después una fila más.
+
+**Pruebas:** nota pagada (anticipo y aplicación al canjear); nota a cuenta que excede la línea; stock descontado una sola vez antes y después del canje; anulación de la nota devuelve el stock; crédito sin registro rechazado; venta mixta contado + crédito; cierre con canje en lote.
+
+### C.6.4 Fase 4 — Restaurante: mesas, rondas, comandas, precuenta y cuenta dividida
+
+**Para quién:** restaurante, cafetería, bar.
+
+**Migración `049_pos_salon.sql`**
+
+- `pos_cajas.modalidades text[]`: cuáles ofrece la caja (`directa`, `llevar`, `delivery`, `salon`). Con solo `directa`, la pantalla es la de hoy.
+- `pos_mesas`: `empresa_id`, `id`, `codigo`, `nombre`, `zona`, `capacidad`, `activo`.
+- `pos_pedidos`: `+ mesa_id` (índice único parcial: una mesa, un pedido abierto), `+ personas`, `+ mozo_id`.
+- `pos_pedido_lineas`: `+ area`, `+ ronda integer`, `+ enviado timestamptz`, `+ anulada_por`, `+ motivo`.
+- `pos_comandas`: `id`, `pedido_id`, `area`, `ronda`, `creado`, `impresa`; sirve para reimprimir.
+- `pos_config`: `+ producto_recargo` (servicio que se agrega como línea en delivery o empaque).
+
+**Dominio**
+
+- **Plano de mesas:** libres, ocupadas (con tiempo y total) y con precuenta pedida.
+- **Rondas:** «Enviar» marca las líneas nuevas como enviadas y genera una comanda **por área** con sus notas («sin hielo»). Las notas van a la comanda, **no** al comprobante.
+- **Quitar una línea ya enviada** exige `pos_anular` y motivo; queda registrado.
+- **Mover o unir mesas:** cambiar `mesa_id`, o pasar las líneas de un pedido a otro.
+- **Precuenta:** vista de impresión con el detalle y el total, rotulada «No es comprobante de pago».
+- **Cuenta dividida**, tres formas, todas como varias `pos_ventas` del mismo pedido, cada una con su documento:
+  1. por ítems: se eligen líneas (o cantidades) para cada comprobante;
+  2. en partes iguales: N comprobantes, cada uno con la fracción 1/N de cada línea;
+  3. por monto: no se ofrece, porque un comprobante necesita ítems, no solo un importe.
+  Para fraccionar use aritmética exacta (`big.Rat`), como `fraccion` en `facturacion/ordenes.go`, y cargue el redondeo al último comprobante para que la suma dé el total del pedido.
+- **Para llevar y delivery:** piden nombre y teléfono (y dirección en delivery), agregan el recargo si está configurado y emiten la comanda al guardar.
+- **Mozos:** con `pos_pedidos` y sin `pos` pueden tomar pedidos y pedir la precuenta, pero no cobrar.
+
+**Comandas: decisión técnica**
+
+Un sistema web no puede imprimir solo en la impresora de cocina. Opciones, en orden de preferencia:
+
+1. **Pantalla de cocina:** `GET /pos/estaciones/{area}`, lista de comandas pendientes que se refresca sola y se marcan como listas. Sin impresoras ni instalación.
+2. **Impresión desde el navegador en modo quiosco** (`--kiosk-printing`): imprime sin diálogo en la impresora predeterminada de esa PC. Sirve si la caja y la impresora de cocina están en la misma PC o hay una PC por estación.
+3. **Agente local de impresión:** un programa aparte por local. Solo si un cliente lo exige; es otro proyecto.
+
+Se implementan 1 y 2.
+
+**Pruebas:** una mesa, dos rondas, dos áreas → cuatro comandas; anulación con permiso; división por ítems en factura + boleta; división en tres partes iguales que suma exacto; mesa liberada al cobrar todo; turno que no cierra con mesas abiertas.
+
+### C.6.5 Fase 5 — Descargo de insumos por receta
+
+**Para quién:** restaurantes y cafeterías que costean.
+
+**Migración `050_pos_recetas.sql`:** lo marcado «5» en C.5.
+
+- **Recetas de productos no inventariables:** hoy `internal/produccion` las limita a inventariables. Permita la receta de un plato que no se almacena; esa receta no admite órdenes de producción, solo descargo por venta.
+- **Al cerrar el turno** (`descargo_recetas = 'cierre'`): por cada producto vendido en el turno (comprobantes aceptados y notas de venta) que tenga receta activa y no sea inventariable, se calculan los insumos: cantidad vendida × insumo ÷ rendimiento ÷ (1 − merma). Se registra **un** movimiento de inventario de salida (operación 10, documento `TC` + número de turno) desde el almacén del área del producto o, si no tiene, el de la caja.
+- Es **idempotente**: `pos_turnos.descargo_movimiento_id`; repetir el cierre no duplica. «Recalcular descargo» anula el movimiento y lo vuelve a crear, para cuando se anuló una venta o se corrigió una receta.
+- **Contabilidad:** el costeo mensual ya contabiliza la operación 10 contra `inventario_config.cta_consumo`. Para un restaurante eso es su costo de ventas; la ayuda debe explicar qué cuenta poner.
+- Las ventas con comprobante todavía en borrador se descargan cuando se acepte y se recalcule.
+
+**Pruebas:** plato con receta y merma; dos áreas con almacenes distintos; cierre repetido no duplica; recálculo tras anular una venta.
+
+## C.7 Reglas que valen para todas las fases
+
+- **Compatibilidad:** `go test -p 1 ./...` verde antes y después; ninguna prueba existente se modifica para que pase, salvo que la fase cambie a propósito ese comportamiento, y entonces se explica en el commit.
+- **Datos existentes:** toda migración debe correr sobre producción con ventas reales del POS. Columnas con `DEFAULT`, sin reescrituras que bloqueen tablas grandes, y `cpe.datos` antiguos (sin `almacen` ni `area`) deben seguir leyéndose.
+- **Facturación fuera del POS:** los campos nuevos de `cpe.Item` son opcionales. El formulario de facturación normal no los pide en la fase 1; si se quiere almacén por línea también ahí, es un pedido aparte.
+- **Dinero y cantidades:** importes en `money.Amount`; cantidades como texto decimal o `big.Rat`; nunca `float64` para algo que se cobra.
+- **Documentación por fase:** manual `23-punto-de-venta.md`; `17` si cambia inventarios; `24` si cambia producción; permisos en el `02`; viñetas del `README`.
+- **Interfaz:** español, ES5, sin scripts en línea, usable con teclado y lector, y en pantalla táctil (botones de la cuadrícula de al menos 44 px).
+- **Impresión:** todo ticket, precuenta o comanda es una vista HTML con CSS de impresión; no se generan PDF nuevos.
+
+## C.8 Puntos que hay que verificar en el código antes de cada fase
+
+Son suposiciones de este plan que no se comprobaron línea por línea:
+
+1. ~~Cómo agrupa el asiento la cuenta 70~~ **Verificado:** `provision` agrupa `ventas` solo por cuenta y la línea no lleva centro de costo. La fase 1 agrupa por (cuenta, centro de costo) y pasa `LineInput.CentroCosto`.
+2. ~~Notas de crédito~~ **Verificado:** se escriben a mano en facturación (no se copian del original), así que no heredan `almacen`: la devolución entra al almacén por defecto. Limitación aceptada en la fase 1; el POS no emite notas.
+3. Qué imprime hoy el formato `TICKET` y si lo genera contabb o el proveedor de envío (fase 2).
+4. Cómo trata `inventario/costeo.go` cada origen de movimiento, para agregar el origen `O` (fase 3).
+5. Si `crm.Cobrar` admite una línea contra una cuenta 122 sin documento de referencia (fase 3).
+6. Dónde valida `internal/produccion` que el producto de la receta sea inventariable (fase 5).
+
+## C.9 Decisiones pendientes del usuario
+
+| # | Pregunta | Propuesta por defecto |
+| --- | --- | --- |
+| 1 | ¿La nota de venta pagada se contabiliza como anticipo (122) al cerrar el turno? | Sí |
+| 2 | ¿Se permite nota de venta pagada a cliente no identificado? | Sí, y se canjea en lote al cierre |
+| 3 | ¿El faltante de caja es gasto o cuenta por cobrar al cajero? | Configurable; la ayuda sugiere ambas |
+| 4 | ¿Comandas por pantalla de cocina, por impresora o ambas? | Ambas (opciones 1 y 2 de C.6.4) |
+| 5 | ¿Los pedidos abiertos pasan al turno siguiente o bloquean el cierre? | Bloquean, con opción de traspasarlos |
+| 6 | ¿El control de stock por defecto? | `permitir` (como hoy) |
+
+## C.10 Bitácora
+
+Actualice esta tabla al terminar cada fase.
+
+| Fase | Estado | Commit | Notas |
+| --- | --- | --- | --- |
+| 1. Almacenes, áreas y cierre | Hecha en local, sin commit | — | Migración 046. Código: `internal/pos/areas.go` (áreas, stock, diferencia, desgloses, `VentasPorArea`), `pos.go`, `facturacion/catalogo.go` y `asiento.go`, `inventario/kardex.go`, `cpe.Item` (`almacen`, `area`, `centro_costo`). Web: `/pos/config` (áreas, cuentas de diferencia, stock), `/pos/reportes/areas`, `/pos/turnos/{id}/diferencia`, permiso `pos_almacen`. Prueba: `pos/areas_test.go`. `pos.New` ahora recibe `contab` e `inventario`. Pendiente: barras/área en la importación de productos |
+| 2. Caja rápida y pedidos | Pendiente | — | — |
+| 3. Nota de venta y crédito | Pendiente | — | — |
+| 4. Restaurante | Pendiente | — | — |
+| 5. Descargo por receta | Pendiente | — | — |

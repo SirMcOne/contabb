@@ -8,19 +8,22 @@
   </div>
 </div>
 <p class="muted">Turno abierto el {{fechahora $t.Abierto}} · {{$t.Turno.Ventas}} ventas por S/ {{amt0 $t.Total}}</p>
-<datalist id="po-productos">{{range $d.Productos}}<option value="{{.Codigo}}" data-precio="{{.Precio}}">{{.Descripcion}} · S/ {{.Precio}}</option>{{end}}</datalist>
+<datalist id="po-productos">{{range $d.Productos}}{{$p := .}}<option value="{{.Codigo}}" data-precio="{{.Precio}}">{{.Descripcion}} · S/ {{.Precio}}</option>
+  {{with .Barras}}<option value="{{.}}" data-precio="{{$p.Precio}}">{{$p.Descripcion}} · S/ {{$p.Precio}}</option>{{end}}{{end}}</datalist>
+{{with $d.Almacenes}}<datalist id="po-almacenes">{{range .}}<option value="{{.Codigo}}">{{.Descripcion}}</option>{{end}}</datalist>{{end}}
 <form method="post" action="/pos/turnos/{{$t.ID}}/vender" class="pos" data-pos>
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <div class="pos-cuerpo">
   <div class="table-wrap">
   <table class="grid">
-    <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
+    <thead><tr><th>Producto</th><th class="num">Cantidad</th>{{if $d.Almacenes}}<th>Almacén</th>{{end}}<th class="num">Precio</th><th class="num">Importe</th></tr></thead>
     <tbody>
     {{range $v.Items}}<tr data-pos-fila><td><input name="producto" value="{{.Producto}}" list="po-productos" autocomplete="off" aria-label="Producto"></td>
       <td><input name="cantidad" value="{{.Cantidad}}" inputmode="decimal" class="num" size="5" placeholder="1" aria-label="Cantidad"></td>
+      {{if $d.Almacenes}}<td><input name="almacen" value="{{.Almacen}}" list="po-almacenes" size="6" placeholder="Habitual" aria-label="Almacén"></td>{{end}}
       <td class="num" data-pos-precio></td><td class="num" data-pos-importe></td></tr>{{end}}
     </tbody>
-    <tfoot><tr><th colspan="3">Total</th><th class="num pos-total" data-pos-total>—</th></tr></tfoot>
+    <tfoot><tr><th colspan="{{if $d.Almacenes}}4{{else}}3{{end}}">Total</th><th class="num pos-total" data-pos-total>—</th></tr></tfoot>
   </table>
   </div>
   <div class="pos-cobro">

@@ -1,9 +1,9 @@
 {{define "content"}}
 {{$d := .Data}}{{$c := $d.Cfg}}{{$csrf := .S.CSRF}}
 <h1>Configuración del punto de venta</h1>
-<h2>Cuentas de los medios de pago</h2>
 <form method="post" action="/pos/config" class="form-grid">
   <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="medios">
+  <h2 class="wide">Cuentas de los medios de pago</h2>
   <label>Tarjeta <input name="cta_tarjeta" value="{{$c.CtaTarjeta}}" inputmode="numeric" placeholder="104101"></label>
   <label>Anexo de la cuenta <input name="anexo_tarjeta" value="{{$c.AnexoTarjeta}}"></label>
   <label>Yape / Plin <input name="cta_billetera" value="{{$c.CtaBilletera}}" inputmode="numeric"></label>
@@ -12,8 +12,46 @@
   <label>Anexo de la cuenta <input name="anexo_transferencia" value="{{$c.AnexoTransferencia}}"></label>
   <p class="wide muted">Las cuentas de caja y bancos (10) donde llegan los cobros que no son en efectivo; el efectivo va a la cuenta de cada caja. El anexo
     es la cuenta corriente cuando la cuenta lo exige. Los recibos de cobranza usan el subdiario de cobranzas de la configuración de ventas.</p>
+  <h2 class="wide">Diferencia de caja</h2>
+  <label>Cuenta de faltantes <input name="cta_faltante" value="{{$c.CtaFaltante}}" inputmode="numeric" placeholder="659901"></label>
+  <label>Cuenta de sobrantes <input name="cta_sobrante" value="{{$c.CtaSobrante}}" inputmode="numeric" placeholder="759901"></label>
+  <p class="wide muted">Al cerrar un turno, lo que falta o sobra en el arqueo se contabiliza contra la cuenta del efectivo de la caja, en el subdiario de
+    cobranzas. El faltante puede ir a un gasto (659) o a una cuenta por cobrar al cajero (141). Sin cuenta, la diferencia solo se muestra.</p>
+  <h2 class="wide">Venta sin stock</h2>
+  <label>Si un producto inventariable no tiene stock en su almacén
+    <select name="stock">
+      <option value="permitir" {{if eq $c.Stock "permitir"}}selected{{end}}>Vender igual</option>
+      <option value="avisar" {{if eq $c.Stock "avisar"}}selected{{end}}>Vender y avisar</option>
+      <option value="bloquear" {{if eq $c.Stock "bloquear"}}selected{{end}}>No vender</option>
+    </select></label>
+  <p class="wide muted">El stock disponible es el del kardex menos lo vendido en comprobantes de caja que aún no se aceptan. Solo se revisa cuando la
+    empresa lleva inventarios.</p>
   <div class="actions wide"><button class="primary">Guardar</button></div>
 </form>
+<h2>Áreas</h2>
+<p class="muted">Un área agrupa lo que se vende (cocina, bar, mostrador, panadería). Se asigna a la categoría o al producto; sus ventas llevan su centro de
+  costo y sus bienes salen de su almacén, si tiene uno.</p>
+{{if $d.Areas}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Descripción</th><th>Centro de costo</th><th>Almacén</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Areas}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Descripcion}}</td><td>{{.CentroCosto}}</td>
+    <td>{{.Almacen}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear o cambiar un área</summary>
+<form method="post" action="/pos/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="area">
+  <label>Código <input name="codigo" required placeholder="COCINA" list="po-areas"></label>
+  <datalist id="po-areas">{{range $d.Areas}}<option value="{{.Codigo}}">{{.Descripcion}}</option>{{end}}</datalist>
+  <label>Descripción <input name="descripcion" required></label>
+  <label>Centro de costo <select name="centro_costo"><option value="">Ninguno</option>{{range $d.Centros}}<option value="{{.Clave}}">{{.Clave}} · {{.Descripcion}}</option>{{end}}</select></label>
+  {{if $d.Inventario}}<label>Almacén <select name="almacen"><option value="">El de la caja</option>{{range $d.Almacenes}}<option value="{{.Codigo}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
+  <label class="check"><input type="checkbox" name="comanda"> Imprime comandas</label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <p class="wide muted">Escriba el código de un área existente para cambiarla.</p>
+  <div class="actions wide"><button>Guardar área</button></div>
+</form>
+</details>
 <h2>Cajas</h2>
 {{range $d.Cajas}}{{template "po_caja" (dict "C" . "D" $d "CSRF" $csrf)}}{{end}}
 <h3>Nueva caja</h3>
@@ -28,6 +66,7 @@
   <label>Serie de boletas <select name="serie_boleta">{{range .D.Series}}{{if and .Activo (eq .Tipo "03")}}<option {{if and $c (eq .Serie $c.SerieBoleta)}}selected{{end}}>{{.Serie}}</option>{{end}}{{end}}</select></label>
   <label>Serie de facturas <select name="serie_factura"><option value="">No emite facturas</option>{{range .D.Series}}{{if and .Activo (eq .Tipo "01")}}<option {{if and $c (eq .Serie $c.SerieFactura)}}selected{{end}}>{{.Serie}}</option>{{end}}{{end}}</select></label>
   <label>Lista de precios <select name="lista"><option value="">Precio del producto</option>{{range .D.Listas}}<option value="{{.Codigo}}" {{if and $c (eq .Codigo $c.Lista)}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  {{if .D.Inventario}}<label>Almacén <select name="almacen"><option value="">El de la configuración de inventarios</option>{{range .D.Almacenes}}<option value="{{.Codigo}}" {{if and $c (eq .Codigo $c.Almacen)}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
   <label>Cuenta del efectivo <input name="cta_efectivo" value="{{if $c}}{{$c.CtaEfectivo}}{{end}}" inputmode="numeric" placeholder="101101" required></label>
   <label>Anexo de la cuenta <input name="anexo_efectivo" value="{{if $c}}{{$c.AnexoEfectivo}}{{end}}"></label>
   <label class="check"><input type="checkbox" name="activo" {{if or (not $c) $c.Activo}}checked{{end}}> Activa</label>

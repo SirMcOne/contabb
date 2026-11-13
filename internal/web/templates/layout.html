@@ -127,10 +127,11 @@
     <a href="/produccion" {{if eq $a "prod-ordenes"}}aria-current="page"{{end}}>Órdenes de producción</a>
     <a href="/produccion/recetas" {{if eq $a "prod-recetas"}}aria-current="page"{{end}}>Recetas</a>
   </details>{{end}}
-  {{if and .S.EsPeru (or (.S.Puede "pos") (.S.Puede "pos_config"))}}<details class="grupo" data-grupo="pos" {{if or (eq $a "po-inicio") (eq $a "po-turnos") (eq $a "po-config")}}open{{end}}>
+  {{if and .S.EsPeru (or (.S.Puede "pos") (.S.Puede "pos_config"))}}<details class="grupo" data-grupo="pos" {{if or (eq $a "po-inicio") (eq $a "po-turnos") (eq $a "po-config") (eq $a "po-areas")}}open{{end}}>
     <summary>Punto de venta</summary>
     {{if .S.Puede "pos"}}<a href="/pos" {{if eq $a "po-inicio"}}aria-current="page"{{end}}>Vender</a>
-    <a href="/pos/turnos" {{if eq $a "po-turnos"}}aria-current="page"{{end}}>Turnos de caja</a>{{end}}
+    <a href="/pos/turnos" {{if eq $a "po-turnos"}}aria-current="page"{{end}}>Turnos de caja</a>
+    <a href="/pos/reportes/areas" {{if eq $a "po-areas"}}aria-current="page"{{end}}>Ventas por área</a>{{end}}
     {{if .S.Puede "pos_config"}}<a href="/pos/config" {{if eq $a "po-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>{{end}}
   {{if .S.Puede "tesoreria"}}<details class="grupo" data-grupo="tesoreria" {{if or (eq $a "te-bancos") (eq $a "te-flujo") (eq $a "te-partidas") (eq $a "te-config")}}open{{end}}>

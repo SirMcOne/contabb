@@ -15,7 +15,7 @@ Sin este permiso se puede consultar el stock, el kardex y el costeo.
 3. En **Inventarios → Configuración** elija:
    - el **método de valuación**: promedio ponderado (por defecto) o PEPS;
    - el **inicio de los inventarios**: los documentos anteriores no mueven el stock;
-   - el **almacén** de las compras y las ventas;
+   - el **almacén** de las compras y las ventas (el punto de venta puede usar otro por caja, por área o por producto: ver su manual);
    - para el asiento del costeo, el **subdiario** y las cuentas de **faltantes**, **sobrantes** y **otras salidas**, y las del **consumo en producción** y la **producción terminada** si la empresa elabora sus productos (ver el manual de producción).
 4. En la ficha de cada bien a controlar, marque **Inventariable** y, si corresponde, **Controlar por lotes** y el **stock mínimo**. En su **categoría**, indique la cuenta de **existencias** (20) y la de **costo de ventas** (69).
 5. Registre el **saldo inicial** de cada bien: una entrada con la operación **16 · Saldo inicial**, en la fecha de inicio, con su cantidad y costo.

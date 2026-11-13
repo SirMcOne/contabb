@@ -17,18 +17,21 @@ import (
 	"contabb/internal/contab"
 	"contabb/internal/crm"
 	"contabb/internal/facturacion"
+	"contabb/internal/inventario"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/money"
 )
 
 type Service struct {
-	pool *pgxpool.Pool
-	fac  *facturacion.Service
-	crm  *crm.Service
+	pool   *pgxpool.Pool
+	contab *contab.Service
+	fac    *facturacion.Service
+	crm    *crm.Service
+	inv    *inventario.Service
 }
 
-func New(pool *pgxpool.Pool, fac *facturacion.Service, cr *crm.Service) *Service {
-	return &Service{pool: pool, fac: fac, crm: cr}
+func New(pool *pgxpool.Pool, cs *contab.Service, fac *facturacion.Service, cr *crm.Service, inv *inventario.Service) *Service {
+	return &Service{pool: pool, contab: cs, fac: fac, crm: cr, inv: inv}
 }
 
 var peru = time.FixedZone("PET", -5*3600)
@@ -52,17 +55,29 @@ var NombreMedio = map[string]string{"efectivo": "Efectivo", "tarjeta": "Tarjeta"
 
 // ---- configuración y cajas ----
 
-// Config holds the accounts where the payments other than cash land.
+// Config holds the accounts where the payments other than cash land, those
+// of the cash count difference and how a sale treats missing stock.
 type Config struct {
 	CtaTarjeta, CtaBilletera, CtaTransferencia       string
 	AnexoTarjeta, AnexoBilletera, AnexoTransferencia string // when the account asks for one
+	CtaFaltante, CtaSobrante                         string // cash short (659 or 141) and over (759) at the count
+	Stock                                            string // StockPermitir, StockAvisar or StockBloquear
 }
 
+// How a sale treats a stocked good it leaves below zero.
+const (
+	StockPermitir = "permitir"
+	StockAvisar   = "avisar"
+	StockBloquear = "bloquear"
+)
+
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
-	var c Config
-	err := s.pool.QueryRow(ctx, `SELECT cta_tarjeta, cta_billetera, cta_transferencia, anexo_tarjeta, anexo_billetera, anexo_transferencia
+	c := Config{Stock: StockPermitir}
+	err := s.pool.QueryRow(ctx, `SELECT cta_tarjeta, cta_billetera, cta_transferencia, anexo_tarjeta, anexo_billetera, anexo_transferencia,
+			cta_faltante, cta_sobrante, stock
 		FROM pos_config WHERE empresa_id=$1`, empresa).
-		Scan(&c.CtaTarjeta, &c.CtaBilletera, &c.CtaTransferencia, &c.AnexoTarjeta, &c.AnexoBilletera, &c.AnexoTransferencia)
+		Scan(&c.CtaTarjeta, &c.CtaBilletera, &c.CtaTransferencia, &c.AnexoTarjeta, &c.AnexoBilletera, &c.AnexoTransferencia,
+			&c.CtaFaltante, &c.CtaSobrante, &c.Stock)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -90,16 +105,29 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 			errs = append(errs, m)
 		}
 	}
+	c.CtaFaltante, c.CtaSobrante = strings.TrimSpace(c.CtaFaltante), strings.TrimSpace(c.CtaSobrante)
+	for _, x := range [][2]string{{c.CtaFaltante, "faltante"}, {c.CtaSobrante, "sobrante"}} {
+		if m := s.cuentaImputable(ctx, empresa, x[0], x[1]); m != "" {
+			errs = append(errs, m)
+		}
+	}
+	if c.Stock == "" {
+		c.Stock = StockPermitir
+	}
+	if c.Stock != StockPermitir && c.Stock != StockAvisar && c.Stock != StockBloquear {
+		errs = append(errs, "elija cómo tratar la venta sin stock")
+	}
 	if len(errs) > 0 {
 		return errs
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO pos_config (empresa_id, cta_tarjeta, cta_billetera, cta_transferencia, anexo_tarjeta, anexo_billetera,
-			anexo_transferencia) VALUES ($1,$2,$3,$4,$5,$6,$7)
+			anexo_transferencia, cta_faltante, cta_sobrante, stock) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (empresa_id) DO UPDATE SET cta_tarjeta=EXCLUDED.cta_tarjeta, cta_billetera=EXCLUDED.cta_billetera,
 			cta_transferencia=EXCLUDED.cta_transferencia, anexo_tarjeta=EXCLUDED.anexo_tarjeta, anexo_billetera=EXCLUDED.anexo_billetera,
-			anexo_transferencia=EXCLUDED.anexo_transferencia`, empresa, c.CtaTarjeta, c.CtaBilletera, c.CtaTransferencia,
+			anexo_transferencia=EXCLUDED.anexo_transferencia, cta_faltante=EXCLUDED.cta_faltante, cta_sobrante=EXCLUDED.cta_sobrante,
+			stock=EXCLUDED.stock`, empresa, c.CtaTarjeta, c.CtaBilletera, c.CtaTransferencia,
 		strings.ToUpper(strings.TrimSpace(c.AnexoTarjeta)), strings.ToUpper(strings.TrimSpace(c.AnexoBilletera)),
-		strings.ToUpper(strings.TrimSpace(c.AnexoTransferencia)))
+		strings.ToUpper(strings.TrimSpace(c.AnexoTransferencia)), c.CtaFaltante, c.CtaSobrante, c.Stock)
 	return err
 }
 
@@ -110,11 +138,12 @@ type Caja struct {
 	SerieBoleta, SerieFactura  string
 	Lista                      string // price list
 	CtaEfectivo, AnexoEfectivo string
+	Almacen                    string // where its stocked goods leave from; empty: the inventory setup's
 	Activo                     bool
 	Turno                      int64 // the shift open, if any
 }
 
-const cajaSelect = `SELECT c.id, c.codigo, c.nombre, c.serie_boleta, c.serie_factura, c.lista, c.cta_efectivo, c.anexo_efectivo, c.activo,
+const cajaSelect = `SELECT c.id, c.codigo, c.nombre, c.serie_boleta, c.serie_factura, c.lista, c.cta_efectivo, c.anexo_efectivo, c.almacen, c.activo,
 		COALESCE((SELECT t.id FROM pos_turnos t WHERE t.caja_id = c.id AND t.cerrado IS NULL), 0)
 	FROM pos_cajas c`
 
@@ -149,6 +178,7 @@ func (s *Service) GuardarCaja(ctx context.Context, empresa int, c Caja) (int, er
 	c.Codigo, c.Nombre = strings.ToUpper(strings.TrimSpace(c.Codigo)), strings.TrimSpace(c.Nombre)
 	c.SerieBoleta, c.SerieFactura = strings.ToUpper(strings.TrimSpace(c.SerieBoleta)), strings.ToUpper(strings.TrimSpace(c.SerieFactura))
 	c.CtaEfectivo, c.Lista, c.AnexoEfectivo = strings.TrimSpace(c.CtaEfectivo), strings.TrimSpace(c.Lista), strings.ToUpper(strings.TrimSpace(c.AnexoEfectivo))
+	c.Almacen = strings.ToUpper(strings.TrimSpace(c.Almacen))
 	var errs contab.ValidationError
 	if c.Codigo == "" || c.Nombre == "" {
 		errs = append(errs, "indique el código y el nombre de la caja")
@@ -164,18 +194,22 @@ func (s *Service) GuardarCaja(ctx context.Context, empresa int, c Caja) (int, er
 	} else if m := s.cuentaCaja(ctx, empresa, c.CtaEfectivo, "efectivo"); m != "" {
 		errs = append(errs, m)
 	}
+	if c.Almacen != "" && !s.almacenActivo(ctx, empresa, c.Almacen) {
+		errs = append(errs, "el almacén "+c.Almacen+" no existe o no está activo")
+	}
 	if len(errs) > 0 {
 		return 0, errs
 	}
 	var err error
 	if c.ID == 0 {
-		err = s.pool.QueryRow(ctx, `INSERT INTO pos_cajas (empresa_id, codigo, nombre, serie_boleta, serie_factura, lista, cta_efectivo, anexo_efectivo, activo)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista, c.CtaEfectivo,
-			c.AnexoEfectivo, c.Activo).Scan(&c.ID)
+		err = s.pool.QueryRow(ctx, `INSERT INTO pos_cajas (empresa_id, codigo, nombre, serie_boleta, serie_factura, lista, cta_efectivo, anexo_efectivo,
+				activo, almacen)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista, c.CtaEfectivo,
+			c.AnexoEfectivo, c.Activo, c.Almacen).Scan(&c.ID)
 	} else {
 		_, err = s.pool.Exec(ctx, `UPDATE pos_cajas SET codigo=$3, nombre=$4, serie_boleta=$5, serie_factura=$6, lista=$7, cta_efectivo=$8,
-			anexo_efectivo=$9, activo=$10 WHERE id=$1 AND empresa_id=$2`, c.ID, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura, c.Lista,
-			c.CtaEfectivo, c.AnexoEfectivo, c.Activo)
+			anexo_efectivo=$9, activo=$10, almacen=$11 WHERE id=$1 AND empresa_id=$2`, c.ID, empresa, c.Codigo, c.Nombre, c.SerieBoleta, c.SerieFactura,
+			c.Lista, c.CtaEfectivo, c.AnexoEfectivo, c.Activo, c.Almacen)
 	}
 	if err != nil && strings.Contains(err.Error(), "pos_cajas_empresa_id_codigo_key") {
 		return 0, contab.ValidationError{"ya hay una caja con el código " + c.Codigo}
@@ -210,18 +244,19 @@ func (s *Service) AbrirTurno(ctx context.Context, empresa, usuario, caja int, fo
 
 // Turno is a shift of a till.
 type Turno struct {
-	ID               int64
-	CajaID           int
-	Caja, CajaCodigo string
-	Usuario          string
-	Abierto          time.Time
-	Fondo            money.Amount
-	Cerrado          *time.Time
-	Contado          *money.Amount
-	Observaciones    string
-	Ventas           int
-	Total            money.Amount
-	PorContabilizar  int // sales whose payments are not posted yet
+	ID                int64
+	CajaID            int
+	Caja, CajaCodigo  string
+	Usuario           string
+	Abierto           time.Time
+	Fondo             money.Amount
+	Cerrado           *time.Time
+	Contado           *money.Amount
+	Observaciones     string
+	Ventas            int
+	Total             money.Amount
+	PorContabilizar   int    // sales whose payments are not posted yet
+	AsientoDiferencia *int64 // the entry of the cash short or over, once posted
 }
 
 func (t Turno) Abierta() bool { return t.Cerrado == nil }
@@ -229,7 +264,8 @@ func (t Turno) Abierta() bool { return t.Cerrado == nil }
 const turnoSelect = `SELECT t.id, t.caja_id, c.nombre, c.codigo, COALESCE(u.alias, ''), t.abierto, t.fondo, t.cerrado, t.contado, t.observaciones,
 		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id)::int,
 		COALESCE((SELECT sum(v.total) FROM pos_ventas v WHERE v.turno_id = t.id), 0),
-		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.cobranza_id IS NULL))::int
+		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.cobranza_id IS NULL))::int,
+		t.diferencia_comprobante_id
 	FROM pos_turnos t JOIN pos_cajas c ON c.id = t.caja_id LEFT JOIN usuarios u ON u.id = t.usuario_id`
 
 func (s *Service) Turnos(ctx context.Context, empresa, limite int) ([]Turno, error) {
@@ -270,6 +306,9 @@ type Resumen struct {
 	Ventas            []VentaFila
 	Movimientos       []Movimiento
 	Ingresos, Retiros money.Amount
+	PorDocumento      []Desglose
+	PorAlmacen        []Desglose
+	PorArea           []Desglose
 }
 
 // EfectivoEsperado is the fund plus the cash sales and money put in, less
@@ -328,6 +367,9 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 		return r, err
 	}
 	r.Movimientos, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Movimiento])
+	if err != nil {
+		return r, err
+	}
 	for _, m := range r.Movimientos {
 		if m.Tipo == "ingreso" {
 			r.Ingresos += m.Importe
@@ -335,7 +377,7 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 			r.Retiros += m.Importe
 		}
 	}
-	return r, err
+	return r, s.desglosar(ctx, empresa, &r)
 }
 
 func (s *Service) abierto(ctx context.Context, empresa int, turno int64) error {
@@ -375,10 +417,11 @@ func (s *Service) Mover(ctx context.Context, empresa, usuario int, turno int64, 
 
 // ---- ventas ----
 
-// ItemVenta is a product sold and how many.
+// ItemVenta is a product sold (its code or barcode) and how many.
 type ItemVenta struct {
 	Producto string
 	Cantidad string
+	Almacen  string // chosen by a cashier allowed to; empty: the usual one
 }
 
 // Pago is what the customer pays by one means.
@@ -444,6 +487,10 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 	if comp.ClienteDoc != "-" && comp.ClienteNombre == "" {
 		errs = append(errs, "indique el nombre del cliente")
 	}
+	areas, err := s.areasPorCodigo(ctx, empresa)
+	if err != nil {
+		return comp, err
+	}
 	for i, it := range v.Items {
 		codigo := strings.ToUpper(strings.TrimSpace(it.Producto))
 		if codigo == "" {
@@ -456,7 +503,7 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 		}
 		var p *facturacion.Producto
 		for j := range ps {
-			if ps[j].Codigo == codigo {
+			if ps[j].Codigo == codigo || p == nil && ps[j].CodigoBarras == codigo {
 				p = &ps[j]
 			}
 		}
@@ -475,8 +522,20 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 		if cant == "" {
 			cant = "1"
 		}
-		comp.Items = append(comp.Items, cpe.Item{Producto: p.Codigo, Unidad: p.Unidad, CodigoSunat: p.CodigoSunat, Descripcion: p.Descripcion,
-			Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas})
+		item := cpe.Item{Producto: p.Codigo, Unidad: p.Unidad, CodigoSunat: p.CodigoSunat, Descripcion: p.Descripcion,
+			Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas}
+		a := areas[p.Area]
+		item.Area, item.CentroCosto = a.Codigo, a.CentroCosto
+		if p.Inventariable {
+			// the cashier's choice, else the item's, its area's or the till's
+			item.Almacen = strings.ToUpper(strings.TrimSpace(it.Almacen))
+			if item.Almacen != "" && !s.almacenActivo(ctx, empresa, item.Almacen) {
+				errs = append(errs, n+"el almacén "+item.Almacen+" no existe o no está activo")
+				continue
+			}
+			item.Almacen = primero(item.Almacen, p.AlmacenVenta, a.Almacen, c.Almacen)
+		}
+		comp.Items = append(comp.Items, item)
 	}
 	if len(comp.Items) == 0 && len(errs) == 0 {
 		errs = append(errs, "agregue al menos un producto")
@@ -566,6 +625,10 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 	if err != nil {
 		return Resultado{}, err
 	}
+	sinStock, err := s.controlStock(ctx, empresa, comp)
+	if err != nil {
+		return Resultado{}, err
+	}
 	total, _ := money.ParseAmount(comp.Totales.Total)
 	pagos, recibido, vuelto, err := Cobro(total, v.Pagos)
 	if err != nil {
@@ -606,10 +669,10 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 		if errors.As(err, &ve) {
 			m = ve.Error()
 		}
-		r.Aviso = "El comprobante quedó en borrador; envíelo desde Facturación → Pendientes de envío: " + m
+		r.Aviso = strings.TrimSpace(sinStock + " El comprobante quedó en borrador; envíelo desde Facturación → Pendientes de envío: " + m)
 		return r, nil
 	}
-	r.Aviso = aviso
+	r.Aviso = strings.TrimSpace(sinStock + " " + aviso)
 	return r, nil
 }
 
@@ -627,6 +690,10 @@ func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno i
 		turno, empresa, nullUsuario(usuario), contado, strings.TrimSpace(obs)); err != nil {
 		return "", err
 	}
+	dif, err := s.ContabilizarDiferencia(ctx, empresa, usuario, turno)
+	if err != nil {
+		return "", err
+	}
 	n, pendientes, err := s.Contabilizar(ctx, empresa, usuario, turno)
 	aviso := ""
 	switch {
@@ -635,6 +702,7 @@ func (s *Service) CerrarTurno(ctx context.Context, empresa, usuario int, turno i
 	case n > 1:
 		aviso = fmt.Sprintf("Se registraron %d recibos de cobranza.", n)
 	}
+	aviso = strings.TrimSpace(aviso + " " + dif)
 	if err != nil {
 		m, ok := err.(contab.ValidationError)
 		if !ok {

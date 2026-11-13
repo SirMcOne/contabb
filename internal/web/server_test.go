@@ -855,24 +855,36 @@ func TestPOSRender(t *testing.T) {
 		PorContabilizar: 1}
 	res := pos.Resumen{Turno: tr, PorMedio: map[string]money.Amount{"efectivo": 2360, "tarjeta": 1180},
 		Ventas:      []pos.VentaFila{{ID: 1, CpeID: 9, Documento: "B001-1", Cliente: "CLIENTES VARIOS", Estado: "aceptado", Total: 2360, Creado: f, Pagos: "efectivo"}},
-		Movimientos: []pos.Movimiento{{ID: 1, Tipo: "retiro", Importe: 1000, Motivo: "A la caja fuerte", Creado: f}}, Retiros: 1000}
+		Movimientos: []pos.Movimiento{{ID: 1, Tipo: "retiro", Importe: 1000, Motivo: "A la caja fuerte", Creado: f}}, Retiros: 1000,
+		PorDocumento: []pos.Desglose{{Clave: "03", Nombre: "Boletas", Ventas: 1, Total: 2360}},
+		PorAlmacen:   []pos.Desglose{{Clave: "TDA", Nombre: "TIENDA", Ventas: 1, Total: 2000}},
+		PorArea:      []pos.Desglose{{Clave: "BAR", Nombre: "BARRA", Ventas: 1, Total: 2000}}}
 	cerrado := res
 	cerrado.Cerrado, cerrado.Contado = &f, &contado
 	v := pos.Venta{Tipo: "03", Items: []pos.ItemVenta{{Producto: "CAFE", Cantidad: "2"}, {}}}
 	paginas := map[string]map[string]any{
 		"po_inicio": {"Cajas": []pos.Caja{caja, {ID: 2, Codigo: "C2", Nombre: "Caja 2", SerieBoleta: "B002", Turno: 4}}},
-		"po_vender": {"T": res, "Caja": caja, "V": v, "Productos": []productoPOS{{"CAFE", "CAFE AMERICANO", "11.80"}}, "Medios": pos.Medios,
-			"NombreMedio": pos.NombreMedio, "Pagos": map[string]string{"efectivo": "50.00"}, "Ultima": "9"},
+		"po_vender": {"T": res, "Caja": caja, "V": v, "Productos": []productoPOS{{"CAFE", "CAFE AMERICANO", "11.80", "7751234567890"}},
+			"Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Pagos": map[string]string{"efectivo": "50.00"}, "Ultima": "9",
+			"Almacenes": []inventario.Almacen{{Codigo: "TDA", Descripcion: "TIENDA", Activo: true}}},
 		"po_turno":  {"T": res, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio},
 		"po_turnos": {"Lista": []pos.Turno{tr}},
-		"po_config": {"Cfg": pos.Config{CtaTarjeta: "104101"}, "Cajas": []pos.Caja{caja}, "Series": []facturacion.Serie{{Serie: "B001", Tipo: "03", Activo: true}}},
+		"po_config": {"Cfg": pos.Config{CtaTarjeta: "104101", CtaFaltante: "659901", Stock: pos.StockAvisar}, "Cajas": []pos.Caja{caja},
+			"Series":    []facturacion.Serie{{Serie: "B001", Tipo: "03", Activo: true}},
+			"Areas":     []pos.Area{{Codigo: "BAR", Descripcion: "BARRA", CentroCosto: "101", Activo: true}},
+			"Almacenes": []inventario.Almacen{{Codigo: "TDA", Descripcion: "TIENDA", Activo: true}}, "Inventario": true},
+		"po_areas": {"Lista": []pos.VentaArea{{Area: "BAR", Nombre: "BARRA", CentroCosto: "101", Lineas: 3, Total: 2000}, {Nombre: "Sin área", Lineas: 1, Total: 500}},
+			"Desde": f, "Hasta": f},
 	}
 	want := map[string][]string{
 		"po_inicio": {"/pos/cajas/1/abrir", "/pos/turnos/4/vender", `name="fondo"`},
-		"po_vender": {`data-precio="11.80"`, `name="producto" value="CAFE"`, `value="01"`, `name="efectivo" value="50.00"`, `href="/cpe/9"`, "Yape / Plin"},
-		"po_turno":  {"113.60", "A la caja fuerte", "B001-1", "/pos/turnos/4/cerrar", "Yape / Plin"},
+		"po_vender": {`data-precio="11.80"`, `name="producto" value="CAFE"`, `value="01"`, `name="efectivo" value="50.00"`, `href="/cpe/9"`, "Yape / Plin",
+			`<option value="7751234567890" data-precio="11.80">`, `list="po-almacenes"`, `colspan="4"`},
+		"po_turno":  {"113.60", "A la caja fuerte", "B001-1", "/pos/turnos/4/cerrar", "Yape / Plin", "Por almacén", "TIENDA", "BARRA", "Boletas"},
 		"po_turnos": {"/pos/turnos/4", "1 sin cobro"},
-		"po_config": {`name="cta_tarjeta" value="104101"`, "C1 · Caja tienda", "Crear caja", "<option selected>B001</option>"},
+		"po_config": {`name="cta_tarjeta" value="104101"`, "C1 · Caja tienda", "Crear caja", "<option selected>B001</option>",
+			`name="cta_faltante" value="659901"`, `<option value="avisar" selected>`, "BARRA", `name="almacen"`, `value="TDA"`},
+		"po_areas": {"BARRA", "Sin área", "20.00", `value="2026-11-12"`},
 	}
 	for nombre, data := range paginas {
 		var buf strings.Builder
@@ -890,8 +902,19 @@ func TestPOSRender(t *testing.T) {
 		"NombreMedio": pos.NombreMedio}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "Faltante") || !strings.Contains(buf.String(), "-0.60") || !strings.Contains(buf.String(), "Registrar cobros pendientes") {
+	if !strings.Contains(buf.String(), "Faltante") || !strings.Contains(buf.String(), "-0.60") || !strings.Contains(buf.String(), "Registrar cobros pendientes") ||
+		!strings.Contains(buf.String(), "/pos/turnos/4/diferencia") {
 		t.Error("the closed shift does not show the shortage")
+	}
+	asiento := int64(77)
+	cerrado.AsientoDiferencia = &asiento
+	buf.Reset()
+	if err := s.pages["po_turno"].Execute(&buf, page{S: &session{EsAdmin: true}, Data: map[string]any{"T": cerrado, "Medios": pos.Medios,
+		"NombreMedio": pos.NombreMedio}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `href="/comprobantes/77"`) || strings.Contains(buf.String(), "/pos/turnos/4/diferencia") {
+		t.Error("the posted difference does not link its entry")
 	}
 }
 

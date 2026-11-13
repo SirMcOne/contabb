@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -165,7 +166,9 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 	}
 	lines := []contab.LineInput{{Cuenta: cobrar, AnexoCodigo: anexo, DH: debe, Importe: total, TipoDoc: tipoDoc, NumDoc: numDoc,
 		FechaDoc: fecha, FechaVen: vence, Glosa: recortar(v.ClienteNombre, 30)}}
-	ventas := map[string]money.Amount{}
+	// sales by account and the cost centre of the item's area
+	type cuentaCentro struct{ cuenta, centro string }
+	ventas := map[cuentaCentro]money.Amount{}
 	add := func(cuenta string, dh string, a money.Amount, glosa string) {
 		if a > 0 {
 			lines = append(lines, contab.LineInput{Cuenta: cuenta, DH: dh, Importe: a, Glosa: glosa})
@@ -187,14 +190,24 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 			anticipo += amt(it.Subtotal)
 			continue
 		}
-		ventas[or(it.CuentaVentas, cfg.CtaVentas)] += amt(it.Subtotal)
+		ventas[cuentaCentro{or(it.CuentaVentas, cfg.CtaVentas), it.CentroCosto}] += amt(it.Subtotal)
 	}
-	ventas[cfg.CtaVentas] -= amt(v.DescuentoGlobal)
-	for cuenta, a := range ventas {
+	ventas[cuentaCentro{cuenta: cfg.CtaVentas}] -= amt(v.DescuentoGlobal)
+	claves := make([]cuentaCentro, 0, len(ventas))
+	for k := range ventas {
+		claves = append(claves, k)
+	}
+	sort.Slice(claves, func(i, j int) bool {
+		return claves[i].cuenta < claves[j].cuenta || claves[i].cuenta == claves[j].cuenta && claves[i].centro < claves[j].centro
+	})
+	for _, k := range claves {
+		a := ventas[k]
 		if a < 0 {
-			return "No se generó el asiento: el descuento global supera las ventas de la cuenta " + cuenta + ".", nil
+			return "No se generó el asiento: el descuento global supera las ventas de la cuenta " + k.cuenta + ".", nil
 		}
-		add(cuenta, haber, a, "VENTAS")
+		if a > 0 {
+			lines = append(lines, contab.LineInput{Cuenta: k.cuenta, CentroCosto: k.centro, DH: haber, Importe: a, Glosa: "VENTAS"})
+		}
 	}
 	add(or(cfg.CtaAnticipos, cfg.CtaVentas), debe, anticipo, "ANTICIPO APLICADO")
 

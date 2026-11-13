@@ -12,6 +12,7 @@ import (
 	"contabb/internal/crm"
 	"contabb/internal/db"
 	"contabb/internal/facturacion"
+	"contabb/internal/inventario"
 	_ "contabb/internal/localization/pe"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/money"
@@ -99,7 +100,7 @@ func setup(t *testing.T) (*Service, *crm.Service, context.Context, int) {
 	if err := cr.GuardarConfig(ctx, emp, crm.Config{SubdiarioCobros: "02", ValidezCotizacion: 10}); err != nil {
 		t.Fatal(err)
 	}
-	return New(pool, fac, cr), cr, ctx, emp
+	return New(pool, cs, fac, cr, inventario.New(pool, cs)), cr, ctx, emp
 }
 
 func TestCobro(t *testing.T) {

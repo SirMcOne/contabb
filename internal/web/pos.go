@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/pos"
@@ -18,6 +19,7 @@ const filasVenta = 8
 type productoPOS struct {
 	Codigo, Descripcion string
 	Precio              string
+	Barras              string // its barcode, when it has one
 }
 
 func (s *Server) poInicio(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +73,11 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		v = pos.Venta{Tipo: r.FormValue("tipo"), ClienteDoc: r.FormValue("cliente_doc"), ClienteNombre: r.FormValue("cliente_nombre"),
 			ClienteDireccion: r.FormValue("cliente_direccion"), ClienteEmail: r.FormValue("cliente_email")}
 		for i := range r.Form["producto"] {
-			v.Items = append(v.Items, pos.ItemVenta{Producto: formCol(r, "producto", i), Cantidad: formCol(r, "cantidad", i)})
+			it := pos.ItemVenta{Producto: formCol(r, "producto", i), Cantidad: formCol(r, "cantidad", i)}
+			if se.Puede("pos_almacen") {
+				it.Almacen = formCol(r, "almacen", i)
+			}
+			v.Items = append(v.Items, it)
 		}
 		for _, m := range pos.Medios {
 			v.Pagos = append(v.Pagos, pos.Pago{Medio: m, Importe: parseMonto(r.FormValue(m)), Referencia: r.FormValue("ref_" + m)})
@@ -116,7 +122,11 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		if cpe.Calcular(&c) != nil {
 			continue
 		}
-		productos = append(productos, productoPOS{p.Codigo, p.Descripcion, c.Items[0].PrecioUnitario})
+		productos = append(productos, productoPOS{p.Codigo, p.Descripcion, c.Items[0].PrecioUnitario, p.CodigoBarras})
+	}
+	var almacenes any
+	if se.Puede("pos_almacen") && s.inv.Activo(ctx, se.EmpresaID) {
+		almacenes, _ = s.inv.Almacenes(ctx, se.EmpresaID, true)
 	}
 	pagos := map[string]string{}
 	for _, p := range v.Pagos {
@@ -126,7 +136,7 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "po_vender", page{Title: "Vender · " + caja.Nombre, S: se, Active: "po-inicio", Errors: errs, Data: map[string]any{
 		"T": t, "Caja": caja, "V": v, "Productos": productos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Pagos": pagos,
-		"Ultima": r.URL.Query().Get("ultima")}})
+		"Ultima": r.URL.Query().Get("ultima"), "Almacenes": almacenes}})
 }
 
 func (s *Server) poTurno(w http.ResponseWriter, r *http.Request) {
@@ -162,6 +172,11 @@ func (s *Server) poTurnoAccion(w http.ResponseWriter, r *http.Request) {
 		var n, pend int
 		n, pend, err = s.pos.Contabilizar(ctx, se.EmpresaID, se.UsuarioID, id)
 		msg = fmt.Sprintf("Recibos de cobranza registrados: %d. Ventas en espera de su comprobante: %d.", n, pend)
+	case "diferencia":
+		msg, err = s.pos.ContabilizarDiferencia(ctx, se.EmpresaID, se.UsuarioID, id)
+		if msg == "" {
+			msg = "No hay diferencia por contabilizar."
+		}
 	default:
 		http.NotFound(w, r)
 		return
@@ -195,16 +210,24 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var err error
 		msg := "Configuración guardada."
-		if r.FormValue("que") == "caja" {
+		switch r.FormValue("que") {
+		case "caja":
 			c := pos.Caja{ID: atoi(r.FormValue("id"), 0), Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"),
 				SerieBoleta: r.FormValue("serie_boleta"), SerieFactura: r.FormValue("serie_factura"), Lista: r.FormValue("lista"),
-				CtaEfectivo: r.FormValue("cta_efectivo"), AnexoEfectivo: r.FormValue("anexo_efectivo"), Activo: r.FormValue("activo") == "on"}
+				CtaEfectivo: r.FormValue("cta_efectivo"), AnexoEfectivo: r.FormValue("anexo_efectivo"), Almacen: r.FormValue("almacen"),
+				Activo: r.FormValue("activo") == "on"}
 			_, err = s.pos.GuardarCaja(ctx, se.EmpresaID, c)
 			msg = "Caja guardada."
-		} else {
+		case "area":
+			err = s.pos.GuardarArea(ctx, se.EmpresaID, pos.Area{Codigo: r.FormValue("codigo"), Descripcion: r.FormValue("descripcion"),
+				CentroCosto: r.FormValue("centro_costo"), Almacen: r.FormValue("almacen"), Comanda: r.FormValue("comanda") == "on",
+				Activo: r.FormValue("activo") == "on"})
+			msg = "Área guardada."
+		default:
 			err = s.pos.GuardarConfig(ctx, se.EmpresaID, pos.Config{CtaTarjeta: r.FormValue("cta_tarjeta"), CtaBilletera: r.FormValue("cta_billetera"),
 				CtaTransferencia: r.FormValue("cta_transferencia"), AnexoTarjeta: r.FormValue("anexo_tarjeta"),
-				AnexoBilletera: r.FormValue("anexo_billetera"), AnexoTransferencia: r.FormValue("anexo_transferencia")})
+				AnexoBilletera: r.FormValue("anexo_billetera"), AnexoTransferencia: r.FormValue("anexo_transferencia"),
+				CtaFaltante: r.FormValue("cta_faltante"), CtaSobrante: r.FormValue("cta_sobrante"), Stock: r.FormValue("stock")})
 		}
 		if err != nil {
 			if s.flashError(w, err) {
@@ -224,6 +247,40 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 	cajas, _ := s.pos.Cajas(ctx, se.EmpresaID, false)
 	series, _ := s.fac.Series(ctx, se.EmpresaID)
 	listas, _ := s.fac.ListasPrecios(ctx, se.EmpresaID, true)
+	areas, _ := s.pos.Areas(ctx, se.EmpresaID, false)
+	almacenes, _ := s.inv.Almacenes(ctx, se.EmpresaID, true)
+	centros, _ := s.svc.CentrosCosto(ctx, se.EmpresaID)
 	s.render(w, r, "po_config", page{Title: "Configuración del punto de venta", S: se, Active: "po-config", Data: map[string]any{
-		"Cfg": cfg, "Cajas": cajas, "Series": series, "Listas": listas}})
+		"Cfg": cfg, "Cajas": cajas, "Series": series, "Listas": listas, "Areas": areas, "Almacenes": almacenes, "Centros": centros,
+		"Inventario": s.inv.Activo(ctx, se.EmpresaID)}})
+}
+
+// poReporteAreas shows the till sales by area and cost centre between two
+// dates.
+func (s *Server) poReporteAreas(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	hasta := parseDate(r.URL.Query().Get("hasta"))
+	if hasta.IsZero() {
+		hasta = hoy()
+	}
+	desde := parseDate(r.URL.Query().Get("desde"))
+	if desde.IsZero() {
+		desde = time.Date(hasta.Year(), hasta.Month(), 1, 0, 0, 0, 0, time.UTC)
+	}
+	list, err := s.pos.VentasPorArea(r.Context(), se.EmpresaID, desde, hasta)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "po_areas", page{Title: "Ventas por área", S: se, Active: "po-areas", Data: map[string]any{
+		"Lista": list, "Desde": desde, "Hasta": hasta}})
+}
+
+// areasPOS lists the active point-of-sale areas for the catalogue forms.
+func areasPOS(s *Server, r *http.Request) []pos.Area {
+	list, _ := s.pos.Areas(r.Context(), sess(r).EmpresaID, true)
+	return list
 }

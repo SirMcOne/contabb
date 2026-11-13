@@ -35,6 +35,8 @@ En **Facturación → Productos y servicios** (o **Compras → Productos y servi
 | Cuenta de ventas y de compras | Si se dejan en blanco, se toman de la categoría |
 | Tipo de existencia | Tabla 5 de SUNAT (mercaderías, materias primas, envases…) |
 | Detracción | Código de la tabla 54 si el bien o servicio está sujeto al SPOT |
+| Código de barras | El que lee el lector del punto de venta, si no es el código del producto |
+| Área y almacén de venta | Para el punto de venta: el área agrupa las ventas y les da su centro de costo; el almacén de venta es de donde sale el bien en cualquier caja |
 
 ### Bienes inventariables y de registro rápido
 

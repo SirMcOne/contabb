@@ -101,6 +101,12 @@ type Item struct {
 	AnticipoNumero         int      `json:"anticipo_numero,omitempty"`
 	CuentaVentas           string   `json:"cuenta_ventas,omitempty"`
 	Series                 []string `json:"series,omitempty"` // serial numbers of a good kept by unit
+	// internal, never sent: where a stocked good leaves from (empty: the
+	// inventory setup's warehouse), the point-of-sale area and the cost
+	// centre of the sales line
+	Almacen     string `json:"almacen,omitempty"`
+	Area        string `json:"area,omitempty"`
+	CentroCosto string `json:"centro_costo,omitempty"`
 
 	// computed
 	PrecioUnitario string `json:"precio_unitario"`

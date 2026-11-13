@@ -56,9 +56,11 @@ func (s *Server) renderProductoForm(w http.ResponseWriter, r *http.Request, p fa
 		s.serverError(w, err)
 		return
 	}
+	areas, _ := s.pos.Areas(r.Context(), se.EmpresaID, true)
+	almacenes, _ := s.inv.Almacenes(r.Context(), se.EmpresaID, true)
 	s.render(w, r, "producto_form", page{Title: "Producto o servicio", S: se, Active: "productos", Errors: errs, Data: map[string]any{
 		"P": p, "Existe": existe, "Categorias": cats, "TiposIGV": cpe.TiposIGV, "TiposExistencia": facturacion.TiposExistencia,
-		"Inventario": s.fac.InventarioActivo(r.Context(), se.EmpresaID)}})
+		"Inventario": s.fac.InventarioActivo(r.Context(), se.EmpresaID), "Areas": areas, "Almacenes": almacenes}})
 }
 
 func (s *Server) productoGuardar(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +75,8 @@ func (s *Server) productoGuardar(w http.ResponseWriter, r *http.Request) {
 		TipoExistencia: r.FormValue("tipo_existencia"), Detraccion: strings.TrimSpace(r.FormValue("detraccion")),
 		Inventariable: r.FormValue("inventariable") == "on", Activo: r.FormValue("activo") == "on",
 		StockMinimo: r.FormValue("stock_minimo"), Lotes: r.FormValue("lotes") == "on",
-		Series: r.FormValue("series") == "on"}
+		Series: r.FormValue("series") == "on", Area: r.FormValue("area"), AlmacenVenta: r.FormValue("almacen_venta"),
+		CodigoBarras: r.FormValue("codigo_barras")}
 	if err := s.fac.GuardarProducto(r.Context(), sess(r).EmpresaID, p); err != nil {
 		msg, ok := msgError(err)
 		if !ok {
@@ -183,7 +186,7 @@ func (s *Server) renderCategoriasProducto(w http.ResponseWriter, r *http.Request
 		}
 	}
 	s.render(w, r, "productos_categorias", page{Title: "Categorías de productos", S: se, Active: "productos", Errors: errs,
-		Data: map[string]any{"Lista": list, "C": edit, "Inventario": s.fac.InventarioActivo(r.Context(), se.EmpresaID)}})
+		Data: map[string]any{"Lista": list, "C": edit, "Inventario": s.fac.InventarioActivo(r.Context(), se.EmpresaID), "Areas": areasPOS(s, r)}})
 }
 
 func (s *Server) categoriaProductoGuardar(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +195,8 @@ func (s *Server) categoriaProductoGuardar(w http.ResponseWriter, r *http.Request
 	}
 	c := facturacion.Categoria{Codigo: r.FormValue("codigo"), Descripcion: r.FormValue("descripcion"), CuentaVentas: r.FormValue("cuenta_ventas"),
 		CuentaCompras: r.FormValue("cuenta_compras"), CuentaExistencias: r.FormValue("cuenta_existencias"),
-		CuentaVariacion: r.FormValue("cuenta_variacion"), CuentaCosto: r.FormValue("cuenta_costo"), Activo: r.FormValue("activo") == "on"}
+		CuentaVariacion: r.FormValue("cuenta_variacion"), CuentaCosto: r.FormValue("cuenta_costo"), Activo: r.FormValue("activo") == "on",
+		Area: r.FormValue("area")}
 	if err := s.fac.GuardarCategoria(r.Context(), sess(r).EmpresaID, c); err != nil {
 		msg, ok := msgError(err)
 		if !ok {

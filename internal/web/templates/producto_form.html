@@ -36,6 +36,14 @@
     <p class="wide muted">{{if $d.Inventario}}Deje sin marcar los bienes que solo quiere registrar rápido en una venta o compra, sin controlar su stock. Los servicios nunca se inventarían.{{else}}La empresa no lleva inventarios: todos los ítems son de registro rápido. Para llevar stock, actívelos en la <a href="/compras/config">configuración de compras</a>.{{end}}</p>
   </div></fieldset>
 
+  <fieldset class="wide"><legend>Punto de venta</legend><div class="form-grid">
+    <label>Código de barras <input name="codigo_barras" value="{{$p.CodigoBarras}}" maxlength="30" inputmode="numeric" placeholder="el código del producto"></label>
+    <label>Área <select name="area"><option value="">La de la categoría</option>{{range $d.Areas}}<option value="{{.Codigo}}" {{if eq .Codigo $p.Area}}selected{{end}}>{{.Descripcion}}</option>{{end}}</select></label>
+    {{if $d.Inventario}}<label>Almacén de venta <select name="almacen_venta"><option value="">El del área o de la caja</option>{{range $d.Almacenes}}<option value="{{.Codigo}}" {{if eq .Codigo $p.AlmacenVenta}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>{{end}}
+    <p class="wide muted">El lector de código de barras encuentra el producto por su código o por este código de barras. El área agrupa las ventas en los
+      reportes y les pone su centro de costo; el almacén de venta, si lo indica, es de donde sale el bien en cualquier caja.</p>
+  </div></fieldset>
+
   <label class="check"><input type="checkbox" name="activo" {{if $p.Activo}}checked{{end}}> Activo</label>
   <div class="actions wide"><button class="primary">Guardar</button> <a href="/productos">Cancelar</a></div>
 </form>

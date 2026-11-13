@@ -385,3 +385,5 @@ table.presupuesto select { max-width: 12rem; }
 .pos-total { font-size: 1.4rem; }
 .pos-vuelto { font-size: 1.2rem; margin: .25rem 0; }
 @media (max-width: 760px) { .pos-cuerpo { grid-template-columns: 1fr; } }
+.pos-desglose { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; align-items: start; }
+.pos-desglose caption { text-align: left; font-weight: 600; padding-bottom: .25rem; }

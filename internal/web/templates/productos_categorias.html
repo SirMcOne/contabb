@@ -31,8 +31,9 @@
   <label>Cuenta de existencias <input name="cuenta_existencias" value="{{$c.CuentaExistencias}}" inputmode="numeric" placeholder="20…, 24…, 25…"></label>
   <label>Cuenta de variación de existencias <input name="cuenta_variacion" value="{{$c.CuentaVariacion}}" inputmode="numeric" placeholder="61…"></label>
   <label>Cuenta de costo de ventas <input name="cuenta_costo" value="{{$c.CuentaCosto}}" inputmode="numeric" placeholder="69…"></label>
+  {{with $.Data.Areas}}<label>Área del punto de venta <select name="area"><option value="">Ninguna</option>{{range .}}<option value="{{.Codigo}}" {{if eq .Codigo $c.Area}}selected{{end}}>{{.Descripcion}}</option>{{end}}</select></label>{{end}}
   <p class="wide muted">Las cuentas de existencias, variación y costo de ventas se usan con los inventarios; puede dejarlas en blanco si la
-    empresa no los lleva.</p>
+    empresa no los lleva. El área agrupa en el punto de venta las ventas de los productos de la categoría.</p>
   <label class="check"><input type="checkbox" name="activo" {{if $c.Activo}}checked{{end}}> Activa</label>
   <div class="actions wide"><button class="primary">Guardar</button>{{if $c.Codigo}} <a href="/productos/categorias">Nueva</a>{{end}}</div>
 </form>
