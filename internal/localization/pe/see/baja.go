@@ -120,7 +120,7 @@ func XMLResumen(em Emisor, id, fechaEnvio string, docs []*cpe.Comprobante, condi
 		gravada := new(big.Rat).Set(rat(t.Gravada))
 		exportacion := new(big.Rat)
 		inafecta := rat(t.Inafecta)
-		if v.Operacion == 2 || v.Operacion == 18 {
+		if cpe.EsExportacion(v.Operacion) {
 			exportacion, inafecta = inafecta, new(big.Rat)
 		}
 		pago(m2(gravada), "01")

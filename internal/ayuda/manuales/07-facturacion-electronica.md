@@ -106,6 +106,10 @@ Desde el comprobante puede:
 
 Cuando SUNAT acepta (o el OSE recibe) el comprobante, contabb genera el asiento de provisión en el subdiario configurado: cuentas por cobrar contra ventas e IGV. Ese asiento alimenta el registro de ventas y el PLE. Si falta alguna cuenta en la configuración, contabb lo avisa y el asiento se puede generar después desde el comprobante.
 
+**Comprobante pagado con anticipos.** Si los anticipos deducidos cubren todo el comprobante, su total es cero: el asiento no lleva cuenta por cobrar y el comprobante igual va al registro de ventas.
+
+**Exportación de hospedaje a no domiciliados.** El tipo de operación 0202 (hospedaje a un no domiciliado) lleva en cada línea los datos del huésped que pide SUNAT (catálogo 55). contabb lo emite desde el módulo de hoteles y solo por el envío directo a SUNAT; con NUBEFACT aún no está disponible.
+
 **Anticipos.** Un ítem cuya cuenta de ventas es la **cuenta de anticipos** de la configuración factura un anticipo: el asiento la abona con el cliente como anexo y el número del comprobante. Un ítem de **regularización de anticipo** (que cita la serie y el número del comprobante de anticipo) la carga con el mismo cliente y ese número, así que cada anticipo queda en cero al deducirse. Sin cuenta de anticipos configurada, la regularización se carga a la cuenta de ventas por defecto.
 
 ## Anular un comprobante

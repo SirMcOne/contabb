@@ -76,11 +76,41 @@ type Comprobante struct {
 	// its API (transport and fishing detracción data, NubeCont codes…).
 	Extra map[string]any `json:"extra,omitempty"`
 
+	// Hospedaje is the guest of a lodging service exported to a non-domiciled
+	// person (Operacion OperacionHospedaje): each line carries it.
+	Hospedaje *Hospedaje `json:"hospedaje,omitempty"`
+
 	Items  []Item  `json:"items"`
 	Cuotas []Cuota `json:"cuotas,omitempty"`
 	Guias  []Guia  `json:"guias,omitempty"`
 
 	Totales Totales `json:"totales"`
+}
+
+// OperacionHospedaje is the operation type of lodging exported to a
+// non-domiciled person (SUNAT catalogue 51, 0202). It is contabb's own code:
+// NUBEFACT's is not confirmed, so only the direct channel issues it.
+const OperacionHospedaje = 202
+
+// EsExportacion tells an export operation: its lines go without IGV.
+func EsExportacion(operacion int) bool {
+	return operacion == 2 || operacion == 18 || operacion == OperacionHospedaje
+}
+
+// Hospedaje is the data of the non-domiciled guest SUNAT asks for on each
+// line of an exported lodging (catalogue 55, codes 4001 to 4006 and the
+// guest's 4007 to 4009). Countries go as catalogue 04 codes (ISO 3166, two
+// letters); dates as YYYY-MM-DD.
+type Hospedaje struct {
+	DocTipo        string `json:"doc_tipo"` // catalogue 06: 7 passport, A national ID of another country…
+	DocNumero      string `json:"doc_numero"`
+	Nombre         string `json:"nombre"`
+	PaisPasaporte  string `json:"pais_pasaporte"`
+	PaisResidencia string `json:"pais_residencia"`
+	IngresoPais    string `json:"ingreso_pais"`
+	Ingreso        string `json:"ingreso"` // to the establishment
+	Salida         string `json:"salida"`
+	Dias           int    `json:"dias"`
 }
 
 type Item struct {
@@ -386,7 +416,7 @@ func Validar(c *Comprobante) error {
 		errs = append(errs, "falta el nombre o razón social del cliente")
 	}
 	esFactura := c.Tipo == Factura || ((c.Tipo == NotaCredito || c.Tipo == NotaDebito) && strings.HasPrefix(c.Serie, "F"))
-	exportacion := c.Operacion == 2 || c.Operacion == 18 || c.Operacion == 29
+	exportacion := EsExportacion(c.Operacion) || c.Operacion == 29
 	switch {
 	case esFactura && !exportacion && c.ClienteTipoDoc != "6":
 		errs = append(errs, "una factura requiere el RUC del cliente")
@@ -411,6 +441,9 @@ func Validar(c *Comprobante) error {
 		if c.Tipo == NotaDebito && (c.TipoNotaDebito < 1 || c.TipoNotaDebito > 5) {
 			errs = append(errs, "indique el tipo de nota de débito")
 		}
+	}
+	if c.Operacion == OperacionHospedaje {
+		errs = append(errs, validarHospedaje(c)...)
 	}
 	if c.Detraccion && (c.DetraccionTipo == 0 || c.DetraccionTotal == "") {
 		errs = append(errs, "una operación con detracción requiere el tipo y el porcentaje o monto")
@@ -454,4 +487,50 @@ func validRUC(s string) bool {
 		d = 1
 	}
 	return int(s[10]-'0') == d
+}
+
+// validarHospedaje checks an exported lodging: the guest's data, a stay of
+// at most 60 days and every line exported, with no advance deducted.
+func validarHospedaje(c *Comprobante) Errores {
+	var errs Errores
+	h := c.Hospedaje
+	if h == nil {
+		return Errores{"la exportación de hospedaje requiere los datos del huésped no domiciliado"}
+	}
+	fecha := func(nombre, v string) time.Time {
+		f, err := time.Parse("2006-01-02", v)
+		if err != nil {
+			errs = append(errs, "exportación de hospedaje: falta la "+nombre)
+		}
+		return f
+	}
+	if strings.TrimSpace(h.DocNumero) == "" || strings.TrimSpace(h.DocTipo) == "" || strings.TrimSpace(h.Nombre) == "" {
+		errs = append(errs, "exportación de hospedaje: falta el documento o el nombre del huésped")
+	}
+	if h.DocTipo == "1" || h.DocTipo == "6" {
+		errs = append(errs, "exportación de hospedaje: el huésped no domiciliado se identifica con pasaporte u otro documento extranjero")
+	}
+	if len(h.PaisResidencia) != 2 || strings.EqualFold(h.PaisResidencia, "PE") {
+		errs = append(errs, "exportación de hospedaje: el país de residencia del huésped debe ser otro país (código de dos letras)")
+	}
+	if h.PaisPasaporte != "" && len(h.PaisPasaporte) != 2 {
+		errs = append(errs, "exportación de hospedaje: el país de emisión del pasaporte va con su código de dos letras")
+	}
+	pais, ingreso, salida := fecha("fecha de ingreso al país", h.IngresoPais), fecha("fecha de ingreso al establecimiento", h.Ingreso),
+		fecha("fecha de salida del establecimiento", h.Salida)
+	switch {
+	case len(errs) > 0:
+	case ingreso.Before(pais):
+		errs = append(errs, "exportación de hospedaje: el ingreso al establecimiento es anterior al ingreso al país")
+	case salida.Before(ingreso):
+		errs = append(errs, "exportación de hospedaje: la salida es anterior al ingreso")
+	case h.Dias < 1 || h.Dias > 60:
+		errs = append(errs, "exportación de hospedaje: solo es exportación una permanencia de 1 a 60 días")
+	}
+	for i, it := range c.Items {
+		if it.TipoIGV != IGVExportacion || it.AnticipoRegularizacion {
+			errs = append(errs, fmt.Sprintf("ítem %d: en la exportación de hospedaje todos los ítems son de exportación, sin anticipos", i+1))
+		}
+	}
+	return errs
 }

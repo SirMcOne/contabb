@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"contabb/internal/hotel"
+	"contabb/internal/money"
 )
 
 // ---- hotel: reportes ----
@@ -86,23 +87,46 @@ func (s *Server) hotReportes(w http.ResponseWriter, r *http.Request) {
 		var e hotel.Estadistica
 		if e, err = s.hot.EstadisticaMensual(ctx, se.EmpresaID, anio, mes); err == nil {
 			data["E"] = e
-			filas = append(filas, []string{"Residencia", "Procedencia o país de residencia", "Arribos", "Pernoctaciones", "Permanencia promedio"})
+			filas = append(filas, []string{"CAPÍTULO II"}, []string{"Tipo de habitación", "Con baño", "Sin baño", "Plazas-cama", "Arribos",
+				"Habitaciones-noche", "Pernoctaciones", "Tarifa con baño", "Tarifa sin baño"})
+			soles := func(a money.Amount) string {
+				if a == 0 {
+					return ""
+				}
+				return strconv.FormatInt(int64(a)/100, 10)
+			}
+			for _, c := range e.Categorias {
+				filas = append(filas, []string{c.Nombre, strconv.Itoa(c.ConBano), strconv.Itoa(c.SinBano), strconv.Itoa(c.Plazas), strconv.Itoa(c.Arribos),
+					strconv.Itoa(c.HabitacionesNoche), strconv.Itoa(c.Pernoctacion), soles(c.TarifaConBano), soles(c.TarifaSinBano)})
+			}
+			dias := []string{"Día"}
+			arribos := []string{"Arribos"}
+			for i, n := range e.ArribosDia {
+				dias, arribos = append(dias, strconv.Itoa(i+1)), append(arribos, strconv.Itoa(n))
+			}
+			filas = append(filas, []string{}, []string{"CAPÍTULO III"}, dias, arribos, []string{}, []string{"CAPÍTULO IV"},
+				[]string{"Residencia", "País o región", "Arribos", "Pernoctaciones", "Permanencia promedio"})
 			fila := func(res, lugar string, o hotel.Origen) {
 				filas = append(filas, []string{res, lugar, strconv.Itoa(o.Arribos), strconv.Itoa(o.Pernoctaciones), o.Permanencia()})
 			}
 			for _, o := range e.Origenes {
-				res := "No residente"
-				if o.Residente {
-					res = "Residente en el Perú"
+				if !o.Residente {
+					fila("No residente", o.Lugar, o)
 				}
-				fila(res, o.Lugar, o)
 			}
-			fila("Residentes en el Perú", "TOTAL", e.Nacionales)
-			fila("No residentes", "TOTAL", e.Extranjeros)
+			fila("No residentes", "TOTAL PAÍSES", e.Extranjeros)
+			for _, o := range e.Origenes {
+				if o.Residente {
+					fila("Residente en el Perú", o.Lugar, o)
+				}
+			}
+			fila("Residentes en el Perú", "TOTAL REGIONES", e.Nacionales)
 			fila("Total", "", e.Total())
-			filas = append(filas, []string{}, []string{"Habitaciones", strconv.Itoa(e.Habitaciones)}, []string{"Plazas", strconv.Itoa(e.Plazas)},
-				[]string{"Días del mes", strconv.Itoa(e.Dias)}, []string{"Habitaciones-noche disponibles", strconv.Itoa(e.Ocupacion.Disponibles)},
-				[]string{"Habitaciones-noche ocupadas", strconv.Itoa(e.Ocupacion.Vendidas)}, []string{"Ocupación de habitaciones (%)", e.Ocupacion.Porcentaje()},
+			filas = append(filas, []string{}, []string{"CAPÍTULO V"}, []string{"Motivo", "No residentes", "Residentes"})
+			for _, m := range e.Motivos {
+				filas = append(filas, []string{m.Nombre, strconv.Itoa(m.NoResidentes), strconv.Itoa(m.Residentes)})
+			}
+			filas = append(filas, []string{}, []string{"Días del mes", strconv.Itoa(e.Dias)}, []string{"Ocupación de habitaciones (%)", e.Ocupacion.Porcentaje()},
 				[]string{"Ocupación de plazas (%)", e.TasaCamas()})
 		}
 	default:

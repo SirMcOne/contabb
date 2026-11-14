@@ -149,6 +149,10 @@ func Documento(v *cpe.Comprobante) (map[string]any, error) {
 	if !ok {
 		return nil, fmt.Errorf("moneda %q no admitida por NUBEFACT", v.Moneda)
 	}
+	if v.Operacion == cpe.OperacionHospedaje {
+		// the operation and the guest's fields of NUBEFACT for it are not confirmed
+		return nil, fmt.Errorf("la exportación de hospedaje a no domiciliados se emite por el envío directo a SUNAT; con NUBEFACT aún no está disponible")
+	}
 	t := v.Totales
 	d := map[string]any{
 		"operacion": "generar_comprobante", "tipo_de_comprobante": tipo, "serie": v.Serie, "numero": v.Numero,

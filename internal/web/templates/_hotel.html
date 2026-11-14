@@ -24,3 +24,11 @@
 </form>
 </details>{{end}}
 {{end}}
+
+{{/* hot_listas are the suggestions for a guest's country of residence,
+     region and reason for the trip. Its data: Paises, Regiones, Motivos. */}}
+{{define "hot_listas"}}
+<datalist id="hot-paises">{{range .Paises}}<option value="{{.Nombre}}">{{end}}</datalist>
+<datalist id="hot-regiones">{{range .Regiones}}<option value="{{.}}">{{end}}</datalist>
+<datalist id="hot-motivos">{{range .Motivos}}<option value="{{.}}">{{end}}</datalist>
+{{end}}

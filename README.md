@@ -170,12 +170,15 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   huéspedes (documento, nacionalidad, residencia, tarjeta andina), estadías con o sin reserva, cuenta de la habitación con
   folios A y B donde cada cargo es una orden de venta del cliente, anulación con motivo, y cierre del día que carga cada noche
   una sola vez y marca las reservas que no se presentaron. Adelantos de reservas y estadías cobrados en la caja de la recepción
-  con su boleta o factura de anticipo (en el hospedaje el IGV nace al cobrar), deducidos en el comprobante del check-out. Check-out: carga las noches pendientes, factura cada folio en un solo comprobante con sus
+  con su boleta o factura de anticipo (en el hospedaje el IGV nace al cobrar), deducidos en el comprobante del check-out;
+  cancelación con penalidad (comprobante que deduce los adelantos) y devolución con nota de crédito. Exportación de hospedaje
+  a no domiciliados (operación 0202 con los datos del huésped, por el envío directo a SUNAT). Check-out: carga las noches pendientes, factura cada folio en un solo comprobante con sus
   órdenes de venta y el cliente que se indique, aplica los adelantos y cobra el saldo por medio de pago o al crédito de la empresa.
   Cargo a habitación desde las cajas del punto de venta que lo ofrecen (orden de venta del folio, sin cobro, con vale de cargo
   para la firma del huésped) y tablero de limpieza con camarera y nota; el check-in solo acepta habitaciones limpias.
   Reportes: ocupación por día y tipo con ADR y RevPAR sin IGV, ingresos por concepto y área, registro de huéspedes y
-  estadística mensual de arribos y pernoctaciones por procedencia o país de residencia, imprimibles y en CSV.
+  estadística mensual con los capítulos II a V del formulario T-1 de MINCETUR (capacidad, alojamiento utilizado y tarifa por
+  clase de habitación, arribos por día, residencia y motivo del viaje), imprimibles y en CSV.
 - Producción (Perú): recetas con materiales por lote, merma, mano de obra y costos indirectos, y su costo estándar;
   órdenes de producción que, al terminarse, sacan los materiales a su costo promedio (operación 10) e ingresan el
   producto terminado a su costo real (operación 19), con lote y vencimiento; recálculo del costo y anulación; el

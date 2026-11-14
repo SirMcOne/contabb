@@ -125,7 +125,7 @@ func (s *Server) hotSalidaGuardar(w http.ResponseWriter, r *http.Request) {
 		}
 		k.Folios = append(k.Folios, hotel.FolioSalida{Folio: f, ClienteDoc: r.FormValue(f + "_doc"), ClienteNombre: r.FormValue(f + "_nombre"),
 			ClienteDireccion: r.FormValue(f + "_direccion"), ClienteEmail: r.FormValue(f + "_correo"), Adelantos: r.FormValue("adelantos") == f,
-			Pagos: pagosForm(r, f+"_", k.PuedeCredito)})
+			Exportacion: r.FormValue(f+"_exportacion") == "on", Pagos: pagosForm(r, f+"_", k.PuedeCredito)})
 	}
 	out, err := s.hot.CheckOut(ctx, se.EmpresaID, se.UsuarioID, e.ID, k)
 	if err != nil {

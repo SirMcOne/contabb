@@ -207,6 +207,9 @@ type FolioSalida struct {
 	ClienteDoc, ClienteNombre, ClienteDireccion, ClienteEmail string
 	Pagos                                                     []pos.Pago
 	Adelantos                                                 bool
+	Exportacion                                               bool // lodging exported to the non-domiciled guest it is invoiced to
+
+	hospedaje *cpe.Hospedaje // the guest's data, once checked
 }
 
 // Checkout is a check-out: one FolioSalida per folio to invoice.
@@ -271,19 +274,25 @@ func (s *Service) CheckOut(ctx context.Context, empresa, usuario int, estadia in
 			return out, contab.ValidationError{"indique cómo se factura el folio " + f.Folio}
 		}
 	}
-	// the deposits go to one folio: checked before any voucher is issued
-	if len(ventas) > 0 {
-		for _, f := range folios {
-			if fs := porFolio[f.Folio]; fs.Adelantos {
-				doc := strings.ToUpper(strings.TrimSpace(fs.ClienteDoc))
-				tipo := cpe.Boleta
-				if tipoDocCliente(doc) == "6" {
-					tipo = cpe.Factura
-				}
-				if err := s.pos.ValidarAdelantos(ctx, empresa, tipo, primero(doc, "-"), ventas); err != nil {
-					return out, err
-				}
-				break
+	// an exported folio and the deposits are checked before any voucher is issued
+	for _, f := range folios {
+		fs := porFolio[f.Folio]
+		if fs.Exportacion {
+			h, err := exportacion(e, f, fs, Hoy())
+			if err != nil {
+				return out, err
+			}
+			fs.hospedaje = h
+			porFolio[f.Folio] = fs
+		}
+		if fs.Adelantos && len(ventas) > 0 {
+			doc := strings.ToUpper(strings.TrimSpace(fs.ClienteDoc))
+			tipo := cpe.Boleta
+			if tipoDocCliente(doc) == "6" {
+				tipo = cpe.Factura
+			}
+			if err := s.pos.ValidarAdelantos(ctx, empresa, tipo, primero(doc, "-"), fs.Exportacion, ventas); err != nil {
+				return out, err
 			}
 		}
 	}
@@ -407,6 +416,12 @@ func (s *Service) facturarFolio(ctx context.Context, empresa, usuario int, e Est
 	if err != nil {
 		return pos.Resultado{}, err
 	}
+	if fs.hospedaje != nil {
+		if err := s.exportar(ctx, empresa, usuario, cid, fs.hospedaje); err != nil {
+			s.fac.Eliminar(ctx, empresa, cid)
+			return pos.Resultado{}, err
+		}
+	}
 	r, err := s.pos.Facturar(ctx, empresa, usuario, turno, pos.Cobranza{CpeID: cid, Pagos: fs.Pagos, Adelantos: adelantos, PuedeCredito: puedeCredito})
 	if err != nil {
 		// the orders are left to invoice again
@@ -414,4 +429,92 @@ func (s *Service) facturarFolio(ctx context.Context, empresa, usuario int, e Est
 		return r, err
 	}
 	return r, nil
+}
+
+// ---- exportación a no domiciliados ----
+
+// DiasExportacion is the longest stay whose lodging is an export: the IGV
+// law counts it per entry into the country.
+const DiasExportacion = 60
+
+// exportacion checks that a folio can be invoiced as lodging exported to a
+// non-domiciled guest and gives the guest's data for the voucher: only
+// nights, to a guest of the stay with a passport or another foreign
+// document, residing abroad, with the date of entry into the country and a
+// stay of at most 60 days.
+func exportacion(e Estadia, f Folio, fs FolioSalida, hoy time.Time) (*cpe.Hospedaje, error) {
+	for _, c := range f.Cargos {
+		if c.Concepto != "noche" {
+			return nil, contab.ValidationError{"el folio " + f.Folio + " lleva consumos o servicios: páselos al otro folio para exportar solo el alojamiento"}
+		}
+	}
+	doc := strings.ToUpper(strings.TrimSpace(fs.ClienteDoc))
+	var h *Huesped
+	for i := range e.Huespedes {
+		if strings.EqualFold(e.Huespedes[i].NumeroDoc, doc) {
+			h = &e.Huespedes[i]
+		}
+	}
+	if h == nil || doc == "" {
+		return nil, contab.ValidationError{"la exportación de hospedaje se factura al huésped no domiciliado: indique el documento de un huésped de la estadía"}
+	}
+	if h.TipoDoc != "7" && h.TipoDoc != "0" {
+		return nil, contab.ValidationError{"la exportación de hospedaje es para un huésped con pasaporte u otro documento extranjero, no con " + nombreDoc[h.TipoDoc]}
+	}
+	pais := CodigoPais(h.PaisResidencia)
+	switch {
+	case strings.TrimSpace(h.PaisResidencia) == "":
+		return nil, contab.ValidationError{"registre el país de residencia del huésped " + h.Nombre() + " (en la estadía, Huéspedes)"}
+	case pais == "":
+		return nil, contab.ValidationError{"no se reconoce el país de residencia «" + h.PaisResidencia + "»: corríjalo con el nombre de un país"}
+	case pais == "PE":
+		return nil, contab.ValidationError{"el huésped " + h.Nombre() + " reside en el Perú: no es una exportación"}
+	case h.IngresoPais == nil:
+		return nil, contab.ValidationError{"registre la fecha de ingreso al país del huésped " + h.Nombre() + " (la de su control migratorio)"}
+	}
+	dias := int(hoy.Sub(e.Llegada).Hours() / 24)
+	if dias < 1 {
+		dias = 1
+	}
+	if dias > DiasExportacion || e.Llegada.Sub(*h.IngresoPais) > 0 && int(hoy.Sub(*h.IngresoPais).Hours()/24) > DiasExportacion {
+		return nil, contab.ValidationError{fmt.Sprintf("el huésped lleva más de %d días en el país: el hospedaje ya no es una exportación", DiasExportacion)}
+	}
+	return &cpe.Hospedaje{DocTipo: h.TipoDoc, DocNumero: h.NumeroDoc, Nombre: strings.ToUpper(h.Apellidos + ", " + h.Nombres),
+		PaisResidencia: pais, IngresoPais: h.IngresoPais.Format("2006-01-02"), Ingreso: e.Llegada.Format("2006-01-02"),
+		Salida: hoy.Format("2006-01-02"), Dias: dias}, nil
+}
+
+// exportar turns the draft of a folio into lodging exported to a
+// non-domiciled guest: operation 0202, every line without IGV (export) and
+// the guest's data.
+func (s *Service) exportar(ctx context.Context, empresa, usuario int, cid int64, h *cpe.Hospedaje) error {
+	d, err := s.fac.Documento(ctx, empresa, cid)
+	if err != nil {
+		return err
+	}
+	v := d.Datos
+	v.Operacion, v.Hospedaje, v.ClienteTipoDoc = cpe.OperacionHospedaje, h, h.DocTipo
+	for i := range v.Items {
+		v.Items[i].TipoIGV = cpe.IGVExportacion
+	}
+	if err := cpe.Calcular(&v); err != nil {
+		return err
+	}
+	_, err = s.fac.Guardar(ctx, empresa, usuario, cid, v)
+	return err
+}
+
+// MoverCargo passes a charge not invoiced yet of a stay in house to the
+// other folio (A to B, B to A).
+func (s *Service) MoverCargo(ctx context.Context, empresa int, cargo int64) (string, error) {
+	var folio string
+	err := s.pool.QueryRow(ctx, `UPDATE hot_cargos c SET folio = CASE c.folio WHEN 'A' THEN 'B' ELSE 'A' END
+		FROM hot_estadias e WHERE c.id=$1 AND c.empresa_id=$2 AND e.id = c.estadia_id AND e.estado = 'en_casa' AND NOT c.anulado
+			AND NOT EXISTS (SELECT 1 FROM ordenes_venta_canjes k JOIN cpe x ON x.id = k.cpe_id
+				WHERE k.orden_id = c.orden_id AND x.estado NOT IN ('anulado', 'rechazado'))
+		RETURNING c.folio`, cargo, empresa).Scan(&folio)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", contab.ValidationError{"solo se cambia de folio un cargo sin facturar ni anular de una estadía en casa"}
+	}
+	return folio, err
 }

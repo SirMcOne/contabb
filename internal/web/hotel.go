@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"contabb/internal/hotel"
+	"contabb/internal/money"
 	"contabb/internal/pos"
 )
 
@@ -100,13 +101,16 @@ func (s *Server) renderReserva(w http.ResponseWriter, r *http.Request, res hotel
 	}
 	titulo := "Nueva reserva"
 	var adelantos []hotel.Adelanto
+	var porAplicar money.Amount
 	if res.ID != 0 {
 		titulo = "Reserva " + res.Codigo()
 		adelantos, _ = s.hot.AdelantosReserva(r.Context(), se.EmpresaID, res.ID)
+		porAplicar, _ = hotel.PorAplicar(adelantos)
 	}
 	s.render(w, r, "hot_reserva", page{Title: titulo, S: se, Active: "hot-reservas", Errors: errs, Data: map[string]any{
 		"R": res, "Filas": filas, "Tipos": tipos, "Habitaciones": habs, "Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal,
-		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio}})
+		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio,
+		"PorAplicar": porAplicar}})
 }
 
 // hotReservaGuardar saves a booking from its form.
@@ -153,6 +157,11 @@ func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 		var res pos.Resultado
 		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, importe, pagos)
 		msg = s.mensajeAdelanto(r, res)
+	case "liquidar":
+		var l hotel.Liquidacion
+		l, err = s.hot.LiquidarAdelantos(r.Context(), se.EmpresaID, se.UsuarioID, id, parseMonto(r.FormValue("retener")), r.FormValue("medio"))
+		msg = strings.TrimSpace(fmt.Sprintf("Adelantos liquidados: S/ %s de penalidad y S/ %s devueltos con nota de crédito. %s",
+			l.Retenido.Display(), l.Devuelto.Display(), l.Aviso))
 	default:
 		http.NotFound(w, r)
 		return
@@ -210,6 +219,7 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 			err = s.hot.GuardarTipo(ctx, se.EmpresaID, hotel.Tipo{ID: atoi(r.FormValue("id"), 0), Codigo: r.FormValue("codigo"),
 				Descripcion: r.FormValue("descripcion"), Adultos: atoi(r.FormValue("adultos"), 2), Ninos: atoi(r.FormValue("ninos"), 0),
 				Camas: r.FormValue("camas"), Precio: parseMonto(r.FormValue("precio")), Producto: r.FormValue("producto"),
+				Categoria: r.FormValue("categoria"), SinBano: r.FormValue("sin_bano") == "on", Plazas: atoi(r.FormValue("plazas"), 0),
 				Activo: r.FormValue("activo") == "on"})
 			msg = "Tipo de habitación guardado."
 		case "habitacion":
@@ -225,7 +235,8 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 		default:
 			err = s.hot.GuardarConfig(ctx, se.EmpresaID, hotel.Config{HoraCheckin: r.FormValue("hora_checkin"), HoraCheckout: r.FormValue("hora_checkout"),
 				ProductoAlojamiento: r.FormValue("producto_alojamiento"), DiasTentativa: atoi(r.FormValue("dias_tentativa"), 2),
-				CajaID: atoi(r.FormValue("caja"), 0), ProductoAnticipo: r.FormValue("producto_anticipo")})
+				CajaID: atoi(r.FormValue("caja"), 0), ProductoAnticipo: r.FormValue("producto_anticipo"),
+				ProductoPenalidad: r.FormValue("producto_penalidad")})
 		}
 		if err != nil {
 			if s.flashError(w, err) {
@@ -247,6 +258,6 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 	tarifas, _ := s.hot.Tarifas(ctx, se.EmpresaID)
 	cajas, _ := s.pos.Cajas(ctx, se.EmpresaID, true)
 	s.render(w, r, "hot_config", page{Title: "Configuración del hotel", S: se, Active: "hot-config", Data: map[string]any{
-		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas,
+		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Categorias": hotel.Categorias, "NombreCategoria": hotel.NombreCategoria,
 		"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"2", "Ma"}, {"3", "Mi"}, {"4", "Ju"}, {"5", "Vi"}, {"6", "Sá"}, {"7", "Do"}}}})
 }

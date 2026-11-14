@@ -32,6 +32,11 @@
       <label class="wide">Dirección <input name="{{$f}}_direccion" value="{{.In.ClienteDireccion}}" placeholder="obligatoria en una factura"></label>
       <label>Correo <input type="email" name="{{$f}}_correo" value="{{.In.ClienteEmail}}"></label>
       {{if $d.PorAplicar}}<label class="check"><input type="radio" name="adelantos" value="{{$f}}" {{if .In.Adelantos}}checked{{end}}> Aplicar aquí los adelantos</label>{{end}}
+      <label class="check wide"><input type="checkbox" name="{{$f}}_exportacion" {{if .In.Exportacion}}checked{{end}}> Exportación de servicios de hospedaje
+        (huésped no domiciliado, sin IGV)</label>
+      <p class="wide muted">La exportación va a nombre del huésped con pasaporte u otro documento extranjero, que reside fuera del Perú y lleva hasta
+        60 días en el país (registre su país de residencia y su fecha de ingreso al país). El folio solo lleva noches: pase los consumos al otro
+        folio. Se emite por el envío directo a SUNAT.</p>
       <p class="wide">Por cobrar: <strong>S/ {{amt0 .Saldo}}</strong>{{if and $d.PorAplicar (not .In.Adelantos)}} (sin los adelantos){{end}}</p>
       {{range $d.Medios}}<label>{{index $nm .}} <input name="{{$f}}_{{.}}" value="{{index $m .}}" inputmode="decimal" class="num"></label>{{end}}
       {{if $d.Credito}}<label>Crédito <input name="{{$f}}_{{$d.MedioCredito}}" value="{{index $m $d.MedioCredito}}" inputmode="decimal" class="num"></label>{{end}}

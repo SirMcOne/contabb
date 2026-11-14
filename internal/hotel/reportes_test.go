@@ -31,7 +31,8 @@ func TestReportes(t *testing.T) {
 		Huespedes: []Huesped{{TipoDoc: "1", NumeroDoc: "44556677", Nombres: "ANA", Apellidos: "RUIZ", Procedencia: "Arequipa"}}}, false)
 	must(err)
 	_, err = s.CheckIn(ctx, emp, 0, Entrada{HabitacionID: habs[1].ID, SalidaPrevista: salida, Huespedes: []Huesped{
-		{TipoDoc: "7", NumeroDoc: "X1", Nombres: "JOHN", Apellidos: "SMITH", Nacionalidad: "ESTADOUNIDENSE", PaisResidencia: "Estados Unidos"},
+		{TipoDoc: "7", NumeroDoc: "X1", Nombres: "JOHN", Apellidos: "SMITH", Nacionalidad: "ESTADOUNIDENSE", PaisResidencia: "Estados Unidos",
+			MotivoViaje: "Turismo"},
 		{TipoDoc: "7", NumeroDoc: "X2", Nombres: "JANE", Apellidos: "SMITH", Nacionalidad: "ESTADOUNIDENSE", PaisResidencia: "ESTADOS UNIDOS"}}}, false)
 	must(err)
 	_, err = s.CerrarDia(ctx, emp, 0, hoy)
@@ -93,5 +94,28 @@ func TestReportes(t *testing.T) {
 	}
 	if tot := est.Total(); tot.Arribos != 3 || tot.Pernoctaciones != 3 || est.Nacionales.Arribos != 1 || est.Extranjeros.Pernoctaciones != 2 {
 		t.Errorf("totals %+v %+v %+v", tot, est.Nacionales, est.Extranjeros)
+	}
+	// form T-1: the class of room, arrivals by day and reasons for the trip
+	if c := est.Categorias[1]; c.Clave != "doble" || c.ConBano != 3 || c.SinBano != 0 || c.Plazas != 6 || c.Arribos != 3 || c.HabitacionesNoche != 2 ||
+		c.Pernoctacion != 3 || c.TarifaConBano != 11800 {
+		t.Errorf("class %+v", c)
+	}
+	if len(est.ArribosDia) != est.Dias || est.ArribosDia[hoy.Day()-1] != 3 {
+		t.Errorf("arrivals by day %v", est.ArribosDia)
+	}
+	if m := est.Motivos; m[0].NoResidentes != 1 || m[0].Residentes != 0 || m[8].NoResidentes != 1 || m[8].Residentes != 1 {
+		t.Errorf("reasons %+v", m)
+	}
+	for motivo, want := range map[string]string{"negocios": "Negocios y motivos profesionales", "Visita a familiares": "Visitar a familiares y amigos",
+		"vacaciones": "Vacaciones, recreo y ocio", "": "Otros motivos", "Salud y atención médica": "Salud y atención médica"} {
+		if got := MotivoT1De(motivo); got != want {
+			t.Errorf("reason %q: %s", motivo, got)
+		}
+	}
+	for proc, want := range map[string]string{"Arequipa": "AREQUIPA", "cusco": "CUSCO", "Cuzco": "CUSCO", "Lima Metropolitana": "LIMA", "Ancash": "ÁNCASH",
+		"": "SIN REGIÓN", "Atlantida": "ATLANTIDA"} {
+		if got := RegionDe(proc); got != want {
+			t.Errorf("region %q: %s", proc, got)
+		}
 	}
 }

@@ -726,3 +726,19 @@ func primero(v ...string) string {
 	}
 	return ""
 }
+
+// ActualizarHuesped corrects the residence and travel data of a guest's
+// record: nationality, country of residence, place of origin, reason for
+// the trip, Andean card and date of entry into the country (what the
+// monthly statistics and an exported lodging use).
+func (s *Service) ActualizarHuesped(ctx context.Context, empresa int, h Huesped) error {
+	t, err := s.pool.Exec(ctx, `UPDATE hot_huespedes SET nacionalidad=$3, pais_residencia=$4, procedencia=$5, motivo_viaje=$6, tarjeta_andina=$7,
+			ingreso_pais=$8
+		WHERE id=$1 AND empresa_id=$2`, h.ID, empresa, strings.ToUpper(strings.TrimSpace(h.Nacionalidad)),
+		strings.ToUpper(strings.TrimSpace(h.PaisResidencia)), strings.ToUpper(strings.TrimSpace(h.Procedencia)), strings.TrimSpace(h.MotivoViaje),
+		strings.ToUpper(strings.TrimSpace(h.TarjetaAndina)), h.IngresoPais)
+	if err == nil && t.RowsAffected() == 0 {
+		err = contab.ValidationError{"el huésped no existe"}
+	}
+	return err
+}

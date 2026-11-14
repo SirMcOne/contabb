@@ -59,27 +59,49 @@
 </table></div>
 
 {{else}}{{$e := $d.E}}
-<p class="muted">Arribos (huéspedes que ingresaron en el mes) y pernoctaciones (noches cargadas por cada huésped) para la estadística mensual
-  de MINCETUR. Los residentes en el Perú se agrupan por procedencia; los no residentes, por país de residencia.</p>
+<p class="muted">Las cifras del formulario T-1 de la encuesta mensual de MINCETUR, en el orden de sus capítulos, para trasladarlas al
+  formulario en línea hasta el octavo día hábil del mes siguiente. El capítulo VI (puestos de trabajo) se llena aparte.</p>
+<h2>Capítulo II · Capacidad, alojamiento utilizado y tarifa</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Tipo de habitación</th><th class="num">Habitaciones con baño</th><th class="num">Sin baño</th><th class="num">Plazas-cama</th>
+    <th class="num">Arribos</th><th class="num">Habitaciones-noche</th><th class="num">Pernoctaciones</th><th class="num">Tarifa con baño</th><th class="num">Tarifa sin baño</th></tr></thead>
+  <tbody>{{range $e.Categorias}}<tr><td>{{.Nombre}}</td><td class="num">{{.ConBano}}</td><td class="num">{{.SinBano}}</td><td class="num">{{.Plazas}}</td>
+    <td class="num">{{.Arribos}}</td><td class="num">{{.HabitacionesNoche}}</td><td class="num">{{.Pernoctacion}}</td>
+    <td class="num">{{if .TarifaConBano}}{{amt0 .TarifaConBano}}{{end}}</td><td class="num">{{if .TarifaSinBano}}{{amt0 .TarifaSinBano}}{{end}}</td></tr>{{end}}</tbody>
+  <tfoot>{{$t := $e.Total}}<tr><th>Total</th><th class="num" colspan="2">{{$e.Habitaciones}} habitaciones</th><th class="num">{{$e.Plazas}}</th>
+    <th class="num">{{$t.Arribos}}</th><th class="num">{{$e.Ocupacion.Vendidas}}</th><th class="num">{{$t.Pernoctaciones}}</th><th colspan="2"></th></tr></tfoot>
+</table></div>
 <div class="cards">
-  <div class="card">Habitaciones<span class="num small">{{$e.Habitaciones}}</span></div>
-  <div class="card">Plazas<span class="num small">{{$e.Plazas}}</span></div>
   <div class="card">Ocupación de habitaciones<span class="num small">{{$e.Ocupacion.Porcentaje}} %</span></div>
   <div class="card">Ocupación de plazas<span class="num small">{{$e.TasaCamas}} %</span></div>
+  <div class="card">Permanencia promedio<span class="num small">{{$t.Permanencia}}</span></div>
 </div>
+<h2>Capítulo III · Arribos por día del mes</h2>
 <div class="table-wrap"><table class="grid">
-  <thead><tr><th>Procedencia o país de residencia</th><th class="num">Arribos</th><th class="num">Pernoctaciones</th><th class="num">Permanencia promedio</th></tr></thead>
-  <tbody>
-  <tr><th colspan="4">Residentes en el Perú</th></tr>
-  {{range $e.Origenes}}{{if .Residente}}<tr><td>{{.Lugar}}</td><td class="num">{{.Arribos}}</td><td class="num">{{.Pernoctaciones}}</td><td class="num">{{.Permanencia}}</td></tr>{{end}}{{end}}
-  <tr><th>Total residentes</th><th class="num">{{$e.Nacionales.Arribos}}</th><th class="num">{{$e.Nacionales.Pernoctaciones}}</th><th class="num">{{$e.Nacionales.Permanencia}}</th></tr>
-  <tr><th colspan="4">No residentes</th></tr>
-  {{range $e.Origenes}}{{if not .Residente}}<tr><td>{{.Lugar}}</td><td class="num">{{.Arribos}}</td><td class="num">{{.Pernoctaciones}}</td><td class="num">{{.Permanencia}}</td></tr>{{end}}{{end}}
-  <tr><th>Total no residentes</th><th class="num">{{$e.Extranjeros.Arribos}}</th><th class="num">{{$e.Extranjeros.Pernoctaciones}}</th><th class="num">{{$e.Extranjeros.Permanencia}}</th></tr>
-  </tbody>
-  <tfoot>{{$t := $e.Total}}<tr><th>Total</th><th class="num">{{$t.Arribos}}</th><th class="num">{{$t.Pernoctaciones}}</th><th class="num">{{$t.Permanencia}}</th></tr></tfoot>
+  <thead><tr>{{range $i, $n := $e.ArribosDia}}<th class="num">{{add $i 1}}</th>{{end}}<th class="num">Total</th></tr></thead>
+  <tbody><tr>{{range $e.ArribosDia}}<td class="num">{{.}}</td>{{end}}<td class="num"><strong>{{$t.Arribos}}</strong></td></tr></tbody>
 </table></div>
-<p class="muted">{{$e.Dias}} días · {{$e.Ocupacion.Vendidas}} habitaciones-noche ocupadas de {{$e.Ocupacion.Disponibles}} disponibles. Las plazas son
-  la capacidad de adultos y niños de los tipos de habitación. Traslade estas cifras al formulario mensual de MINCETUR.</p>
+<h2>Capítulo IV · Arribos y pernoctaciones según residencia</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>País (no residentes) o región (residentes en el Perú)</th><th class="num">Arribos</th><th class="num">Pernoctaciones</th><th class="num">Permanencia promedio</th></tr></thead>
+  <tbody>
+  <tr><th colspan="4">No residentes en el Perú, por país de residencia</th></tr>
+  {{range $e.Origenes}}{{if not .Residente}}<tr><td>{{.Lugar}}</td><td class="num">{{.Arribos}}</td><td class="num">{{.Pernoctaciones}}</td><td class="num">{{.Permanencia}}</td></tr>{{end}}{{end}}
+  <tr><th>Total países</th><th class="num">{{$e.Extranjeros.Arribos}}</th><th class="num">{{$e.Extranjeros.Pernoctaciones}}</th><th class="num">{{$e.Extranjeros.Permanencia}}</th></tr>
+  <tr><th colspan="4">Residentes en el Perú, por región de residencia</th></tr>
+  {{range $e.Origenes}}{{if .Residente}}<tr><td>{{.Lugar}}</td><td class="num">{{.Arribos}}</td><td class="num">{{.Pernoctaciones}}</td><td class="num">{{.Permanencia}}</td></tr>{{end}}{{end}}
+  <tr><th>Total regiones</th><th class="num">{{$e.Nacionales.Arribos}}</th><th class="num">{{$e.Nacionales.Pernoctaciones}}</th><th class="num">{{$e.Nacionales.Permanencia}}</th></tr>
+  </tbody>
+  <tfoot><tr><th>Total</th><th class="num">{{$t.Arribos}}</th><th class="num">{{$t.Pernoctaciones}}</th><th class="num">{{$t.Permanencia}}</th></tr></tfoot>
+</table></div>
+<h2>Capítulo V · Motivo principal del viaje (arribos)</h2>
+<div class="table-wrap"><table class="grid narrow">
+  <thead><tr><th>Motivo</th><th class="num">No residentes</th><th class="num">Residentes</th></tr></thead>
+  <tbody>{{range $e.Motivos}}<tr><td>{{.Nombre}}</td><td class="num">{{.NoResidentes}}</td><td class="num">{{.Residentes}}</td></tr>{{end}}</tbody>
+</table></div>
+<p class="muted">{{$e.Dias}} días. Las habitaciones bloqueadas todo el mes no se cuentan como ofertadas. Las clases, el baño y las plazas-cama
+  salen de los tipos de habitación; la tarifa, de la tarifa base del tipo con más habitaciones de cada clase, en soles sin céntimos. La región
+  sale de la procedencia del huésped y el país, de su país de residencia; el motivo, de lo que se anotó en el check-in. Corrija esos datos en
+  cada estadía antes de trasladar las cifras.</p>
 {{end}}
 {{end}}

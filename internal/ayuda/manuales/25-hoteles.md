@@ -28,9 +28,12 @@ En **Hotel → Configuración**:
    cuenta de efectivo. Los adelantos y el check-out se cobran en su turno abierto, y al cerrarlo se registran como en cualquier caja. Para
    cobrar, abra un turno en esa caja cada día.
    Indique también el **producto de anticipo**: un servicio activo, gravado con el IGV, cuya **cuenta de ventas** es la de **anticipos**
-   de Facturación → Configuración (por ejemplo 122101). Sin él no se cobran adelantos.
+   de Facturación → Configuración (por ejemplo 122101). Sin él no se cobran adelantos. Y el **producto de penalidad**, un servicio gravado
+   con su cuenta de ingresos, para la penalidad que se retiene al cancelar una reserva.
 4. Cree los **tipos de habitación**: código, descripción, cuántos adultos y niños admite, camas y la **tarifa base** por noche, con IGV. Un
-   tipo puede tener su propio producto de alojamiento.
+   tipo puede tener su propio producto de alojamiento. Para la estadística de MINCETUR, indique su **clase** (simple, doble y matrimonial,
+   suite, triple, bungaló u otra), si es **sin baño propio** y sus **plazas-cama** (una cama matrimonial, queen o king cuenta dos; una de 1 o
+   1½ plazas, una; vacío: adultos más niños).
 5. Cree las **habitaciones**: número, piso y tipo. Una habitación se puede **bloquear** entre dos fechas con su motivo (mantenimiento,
    pintura): esos días no se reserva y el calendario la muestra rayada.
 6. Si sus precios cambian por temporada o por día de la semana, cree las **tarifas**: tipo, nombre, desde, hasta, días de la semana, precio
@@ -113,8 +116,9 @@ Desde la llegada de una reserva o con **Check-in sin reserva**:
    nombre de **quien paga** (una empresa, por ejemplo). Sin reserva también se revisa que quede una habitación libre del tipo, salvo con
    **hotel_sobreventa**.
 3. Registre a los **huéspedes**, el titular primero: tipo y número de documento, nombres y apellidos, nacionalidad y país de residencia,
-   y lo demás que pida (nacimiento, sexo, contacto, procedencia, profesión, motivo del viaje). Para un extranjero no domiciliado, anote la
-   **tarjeta andina** y la **fecha de ingreso al país**. Un documento ya registrado completa la ficha; un DNI nuevo trae el nombre de RENIEC.
+   y lo demás que pida (nacimiento, sexo, contacto, procedencia, profesión, motivo del viaje). El país de residencia, la **procedencia**
+   (la región, para quien reside en el Perú) y el **motivo del viaje** sugieren los valores de la estadística de MINCETUR. Para un
+   extranjero no domiciliado, anote la **tarjeta andina** y la **fecha de ingreso al país** (la de su control migratorio). Un documento ya registrado completa la ficha; un DNI nuevo trae el nombre de RENIEC.
    El DNI se registra como nacionalidad peruana y residencia en el Perú si no se indica otra.
 
 El check-in abre la **estadía** (E-000001…), deja la reserva **en casa** y asigna la habitación. Con una reserva, paga el cliente de la
@@ -129,6 +133,9 @@ Check-out). Los consumos del punto de venta llegan solos a la cuenta (ver Cargo 
 - **Agregar un cargo**: un producto o servicio del catálogo (lavandería, traslado, minibar), la cantidad y, si no es el del catálogo, el
   precio con IGV. El folio B sirve para separar lo que paga otro (por ejemplo, la empresa paga el alojamiento y el huésped sus consumos).
 - **Anular un cargo** pide el permiso **hotel_anular** y el motivo; su orden de venta queda anulada.
+- **Pasar al folio A o B**: un cargo sin facturar cambia de folio (por ejemplo, para dejar solo las noches en el folio que se exporta).
+- **Corregir los datos de un huésped**: nacionalidad, país de residencia, procedencia, motivo del viaje, tarjeta andina y fecha de ingreso al
+  país, que usan la estadística mensual y la exportación.
 
 ### Cierre del día
 
@@ -190,8 +197,22 @@ y cliente**: la factura de anticipo de una empresa, en la factura de esa empresa
 check-out se detiene antes de emitir nada.
 
 Los adelantos cobrados antes de esta versión no tienen comprobante: siguen como antes (anticipo con el tipo de documento AN al cerrar el
-turno) y en el check-out se descuentan de lo que se cobra. La devolución de un adelanto de una reserva cancelada todavía se hace a mano: una
-nota de crédito del comprobante de anticipo desde Facturación y la salida del dinero fuera del sistema.
+turno) y en el check-out se descuentan de lo que se cobra. Un adelanto con IGV no se deduce en un comprobante de exportación: aplíquelo en el
+otro folio o devuélvalo.
+
+### Cancelación con penalidad y devolución
+
+En una reserva **cancelada** o que **no se presentó** con adelantos por aplicar, **Liquidar los adelantos** pide la **penalidad que se
+retiene** (con IGV, de 0 al total de los adelantos) y cómo se devuelve el resto:
+
+- La penalidad se factura con el **producto de penalidad** en un comprobante del mismo tipo y cliente que los adelantos, que los **deduce**
+  como anticipo: suma cero, porque ya se pagó con ellos. Su asiento pasa ese importe de la cuenta de anticipos al ingreso.
+- Lo que no se retiene se devuelve con una **nota de crédito** de cada comprobante de anticipo (devolución total o disminución del valor),
+  con la serie de nota de crédito de su tipo (BC…, FC…), que saca el importe de la cuenta de anticipos.
+- En **efectivo**, la devolución sale del turno abierto de la caja de la recepción como un retiro; por **transferencia**, contabb lo avisa para
+  registrar el pago en Tesorería.
+
+Los adelantos sin comprobante (de antes de esta versión) se liquidan a mano.
 
 ## Check-out
 
@@ -221,8 +242,22 @@ Tenga en cuenta:
   facturar.
 - Si un grupo tiene un adelanto en la reserva, el primer check-out que lo aplique lo usa entero. Un adelanto que no se aplicó queda como
   anticipo del cliente; el check-out avisa cuánto queda.
-- El **hospedaje de no domiciliados como exportación** (sin IGV) todavía no se emite: el comprobante electrónico de ese caso lleva datos del
-  huésped que se están verificando con SUNAT. Mientras tanto se factura como venta interna.
+
+### Exportación de hospedaje a no domiciliados
+
+El hospedaje a un extranjero no domiciliado es una **exportación de servicios**, sin IGV (Ley del IGV, artículo 33 y Apéndice V), cuando su
+permanencia no pasa de **60 días**. Marque en el folio **Exportación de servicios de hospedaje**:
+
+- el comprobante va a nombre del **huésped**, con **pasaporte** u otro documento extranjero (no DNI ni carné de extranjería);
+- el huésped debe tener registrado su **país de residencia** (fuera del Perú) y su **fecha de ingreso al país**, y no llevar más de 60 días;
+- el folio solo puede llevar **noches**: pase los consumos y servicios al otro folio, que se factura con IGV;
+- sale una boleta (o factura) con el tipo de operación **0202** y todas sus líneas como exportación, con los datos del huésped que pide SUNAT
+  en cada línea (documento, nombre, país de residencia, ingreso al país, ingreso y salida del establecimiento, días de permanencia). El
+  precio es el valor sin IGV de la tarifa.
+
+Se emite por el **envío directo a SUNAT** (con certificado); con NUBEFACT todavía no está disponible. La alimentación incluida también
+puede calificar como exportación; contabb la deja con IGV, del lado seguro. Revise con su contador los requisitos vigentes y cómo se acredita
+la condición de no domiciliado.
 
 ## Reportes
 
@@ -252,14 +287,20 @@ profesión y el motivo del viaje.
 
 ### Estadística mensual
 
-Las cifras del mes para la **encuesta mensual de turismo de establecimientos de hospedaje de MINCETUR**:
+Las cifras del mes para el **formulario T-1** de la encuesta mensual de turismo de establecimientos de hospedaje de MINCETUR, en el orden
+de sus capítulos:
 
-- **arribos**: los huéspedes que hicieron el check-in en el mes;
-- **pernoctaciones**: las noches cargadas en el mes, una por cada huésped de la estadía;
-- **permanencia promedio**: pernoctaciones entre arribos;
-- los **residentes en el Perú** (país de residencia Perú o vacío) por **procedencia**, y los **no residentes** por **país de residencia**;
-- la capacidad (habitaciones y plazas, que son los adultos y niños que admite cada tipo) y la ocupación de habitaciones y de plazas.
+- **Capítulo II**, por clase de habitación (simple, doble y matrimonial, suite, triple, bungaló, otra): las habitaciones **ofertadas** con y
+  sin baño (sin las bloqueadas todo el mes) y sus **plazas-cama**; los **arribos** de personas, las **habitaciones-noche** ocupadas y las
+  **pernoctaciones**; y la **tarifa pública** por día hotelero con impuestos, en soles sin céntimos (la tarifa base del tipo con más
+  habitaciones de esa clase).
+- **Capítulo III**: los arribos por **día del mes**.
+- **Capítulo IV**: arribos y pernoctaciones de los **no residentes** por **país de residencia** y de los **residentes en el Perú** (país de
+  residencia Perú o vacío) por **región**, que sale de la procedencia (Arequipa, Cusco…).
+- **Capítulo V**: los arribos por **motivo principal del viaje** (vacaciones, visitas a familiares, educación, salud, religión, compras,
+  negocios, trabajo, otros), de residentes y no residentes, según lo que se anotó en el check-in.
 
-Para que el reporte salga bien, registre en el check-in la **procedencia** de los huéspedes peruanos y el **país de residencia** de los
-extranjeros, y cierre cada día. contabb no envía la encuesta: traslade las cifras al formulario en línea de MINCETUR, que se presenta hasta el
-octavo día hábil del mes siguiente. Revise que los grupos coincidan con los que pide el formulario vigente.
+Un **arribo** es un huésped el día que llega; una **pernoctación**, cada noche de cada huésped. El capítulo VI (puestos de trabajo) se llena
+aparte. Para que salga bien, registre la clase y las plazas de cada tipo, la procedencia, el país de residencia y el motivo de cada huésped
+(se corrigen en la estadía) y cierre cada día. contabb no envía la encuesta: traslade las cifras al formulario en línea de MINCETUR, que se
+presenta hasta el octavo día hábil del mes siguiente.

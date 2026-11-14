@@ -44,7 +44,7 @@ var afectacion = map[int]string{1: "10", 2: "11", 3: "12", 4: "13", 5: "14", 6: 
 
 // operacion maps NUBEFACT sunat_transaction to SUNAT catalogue 51.
 var operacion = map[int]string{1: "0101", 2: "0200", 4: "0101", 18: "0201", 29: "0401", 30: "1001", 31: "1002", 32: "1003", 33: "1004",
-	34: "2001", 35: "0101"}
+	34: "2001", 35: "0101", cpe.OperacionHospedaje: "0202"}
 
 // catalogue 54 (detracción goods and services) from the NUBEFACT numbering
 var bienDetraccion = map[int]string{1: "001", 2: "002", 3: "003", 4: "004", 5: "005", 7: "007", 8: "008", 9: "009", 10: "010", 11: "011",
@@ -566,6 +566,9 @@ func XML(em Emisor, v *cpe.Comprobante) (*etree.Document, error) {
 			b.cbc(cac(item, "CommodityClassification"), "ItemClassificationCode", it.CodigoSunat, "listID", "UNSPSC",
 				"listAgencyName", "GS1 US", "listName", "Item Classification")
 		}
+		if h := v.Hospedaje; h != nil && v.Operacion == cpe.OperacionHospedaje {
+			b.hospedaje(item, h)
+		}
 		precio := trim(it.ValorUnitario)
 		if gratis {
 			precio = "0"
@@ -573,6 +576,36 @@ func XML(em Emisor, v *cpe.Comprobante) (*etree.Document, error) {
 		b.cbc(cac(ln, "Price"), "PriceAmount", precio, "currencyID", v.Moneda)
 	}
 	return b.doc, nil
+}
+
+// hospedaje adds to a line the non-domiciled guest of an exported lodging
+// (catalogue 55): the values, and the dates and days as a usability period.
+func (b *builder) hospedaje(item *etree.Element, h *cpe.Hospedaje) {
+	propiedad := func(codigo, nombre string) *etree.Element {
+		p := cac(item, "AdditionalItemProperty")
+		b.cbc(p, "Name", nombre)
+		b.cbc(p, "NameCode", codigo, "listName", "Propiedad del item", "listAgencyName", "PE:SUNAT",
+			"listURI", "urn:pe:gob:sunat:cpe:see:gem:catalogos:catalogo55")
+		return p
+	}
+	valor := func(codigo, nombre, v string) {
+		if v != "" {
+			b.cbc(propiedad(codigo, nombre), "Value", v)
+		}
+	}
+	fecha := func(codigo, nombre, f string) {
+		b.cbc(cac(propiedad(codigo, nombre), "UsabilityPeriod"), "StartDate", f)
+	}
+	valor("4009", "Numero de documento del huesped", h.DocNumero)
+	valor("4008", "Tipo de documento de identidad del huesped", h.DocTipo)
+	valor("4000", "Codigo pais de emision del pasaporte", strings.ToUpper(h.PaisPasaporte))
+	valor("4007", "Apellidos y nombres del huesped", recortar(h.Nombre, 200))
+	valor("4001", "Codigo del pais de residencia del sujeto no domiciliado", strings.ToUpper(h.PaisResidencia))
+	fecha("4002", "Fecha de ingreso al pais", h.IngresoPais)
+	fecha("4003", "Fecha de ingreso al establecimiento", h.Ingreso)
+	fecha("4004", "Fecha de salida del establecimiento", h.Salida)
+	fecha("4006", "Fecha de consumo", h.Ingreso)
+	b.cbc(cac(propiedad("4005", "Numero de dias de permanencia"), "UsabilityPeriod"), "DurationMeasure", fmt.Sprint(h.Dias), "unitCode", "DAY")
 }
 
 func or(a, b string) string {

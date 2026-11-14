@@ -10,11 +10,26 @@
 <h2>Huéspedes</h2>
 <div class="table-wrap">
 <table class="grid">
-  <thead><tr><th>Nombre</th><th>Documento</th><th>Nacionalidad</th><th>Residencia</th><th>Tarjeta andina</th><th>Contacto</th></tr></thead>
+  <thead><tr><th>Nombre</th><th>Documento</th><th>Nacionalidad</th><th>Residencia</th><th>Procedencia</th><th>Motivo</th><th>Ingreso al país</th><th>Tarjeta andina</th><th>Contacto</th></tr></thead>
   <tbody>{{range $e.Huespedes}}<tr><td>{{.Nombre}}{{if .Titular}} <span class="badge">titular</span>{{end}}</td><td>{{.Documento}}</td><td>{{.Nacionalidad}}</td>
-    <td>{{.PaisResidencia}}</td><td>{{.TarjetaAndina}}</td><td>{{.Telefono}}{{with .Correo}} {{.}}{{end}}</td></tr>{{end}}</tbody>
+    <td>{{.PaisResidencia}}</td><td>{{.Procedencia}}</td><td>{{.MotivoViaje}}</td><td>{{with .IngresoPais}}{{fecha .}}{{end}}</td><td>{{.TarjetaAndina}}</td>
+    <td>{{.Telefono}}{{with .Correo}} {{.}}{{end}}</td></tr>{{end}}</tbody>
 </table>
 </div>
+<details><summary>Corregir los datos de un huésped</summary>
+{{range $e.Huespedes}}<form method="post" action="/hotel/estadias/{{$e.ID}}/huesped" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="huesped" value="{{.ID}}">
+  <p class="wide"><strong>{{.Nombre}}</strong> · {{.Documento}}</p>
+  <label>Nacionalidad <input name="nacionalidad" value="{{.Nacionalidad}}"></label>
+  <label>País de residencia <input name="pais" value="{{.PaisResidencia}}" list="hot-paises"></label>
+  <label>Procedencia (región, si reside en el Perú) <input name="procedencia" value="{{.Procedencia}}" list="hot-regiones"></label>
+  <label>Motivo del viaje <input name="motivo" value="{{.MotivoViaje}}" list="hot-motivos"></label>
+  <label>Tarjeta andina <input name="tarjeta" value="{{.TarjetaAndina}}"></label>
+  <label>Ingreso al país <input type="date" name="ingreso_pais" value="{{with .IngresoPais}}{{.Format "2006-01-02"}}{{end}}"></label>
+  <div class="actions wide"><button>Guardar datos</button></div>
+</form>{{end}}
+</details>
+{{template "hot_listas" $d}}
 <h2>Cuenta de la habitación</h2>
 <div class="table-wrap">
 <table class="grid">
@@ -26,7 +41,10 @@
     <td class="code">{{if .CpeID}}<a href="/cpe/{{.CpeID}}/impresion">{{.Cpe}}</a>{{end}}</td><td class="num">{{amt0 .Importe}}</td>
     <td>{{if and $abierta (not .Anulado) (not .Facturado) $d.Anular}}<form method="post" action="/hotel/estadias/{{$e.ID}}/anular" class="inline" data-confirm="¿Anular este cargo?">
       <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="cargo" value="{{.ID}}">
-      <input name="motivo" placeholder="Motivo" size="12" required aria-label="Motivo"> <button class="link">Anular</button></form>{{end}}</td></tr>
+      <input name="motivo" placeholder="Motivo" size="12" required aria-label="Motivo"> <button class="link">Anular</button></form>{{end}}
+      {{if and $abierta (not .Anulado) (not .Facturado)}}<form method="post" action="/hotel/estadias/{{$e.ID}}/mover" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="cargo" value="{{.ID}}">
+        <button class="link">Pasar al folio {{if eq .Folio "A"}}B{{else}}A{{end}}</button></form>{{end}}</td></tr>
   {{else}}<tr><td colspan="8" class="empty">Aún no hay cargos: las noches se cargan al cerrar el día.</td></tr>{{end}}
   </tbody>
   <tfoot><tr><th colspan="6">Total</th><th class="num">{{amt0 $e.Total}}</th><th></th></tr>

@@ -158,8 +158,11 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 	if t.TotalConPercepcion != "" {
 		total = amt(t.TotalConPercepcion)
 	}
-	lines := []contab.LineInput{{Cuenta: cobrar, AnexoCodigo: anexo, DH: debe, Importe: total, TipoDoc: tipoDoc, NumDoc: numDoc,
-		FechaDoc: fecha, FechaVen: vence, Glosa: recortar(v.ClienteNombre, 30)}}
+	var lines []contab.LineInput
+	if total != 0 { // a voucher paid in full by advances leaves nothing to collect
+		lines = append(lines, contab.LineInput{Cuenta: cobrar, AnexoCodigo: anexo, DH: debe, Importe: total, TipoDoc: tipoDoc, NumDoc: numDoc,
+			FechaDoc: fecha, FechaVen: vence, Glosa: recortar(v.ClienteNombre, 30)})
+	}
 	// sales by account and the cost centre of the item's area
 	type cuentaCentro struct{ cuenta, centro string }
 	ventas := map[cuentaCentro]money.Amount{}
@@ -239,7 +242,7 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 	if _, err := s.pool.Exec(ctx, `UPDATE cpe SET comprobante_id=$3 WHERE id=$1 AND empresa_id=$2`, id, empresa, vid); err != nil {
 		return "", err
 	}
-	if aviso == "" {
+	if aviso == "" || total == 0 { // paid by advances: no receivable line, still a sale of the register
 		if err := s.registroExacto(ctx, empresa, vid, v, tipoDoc, anexo, tipoAnexo, vence); err != nil {
 			aviso = "El registro de ventas quedó con los importes del asiento: " + err.Error()
 		}
@@ -277,7 +280,7 @@ func (s *Service) registroExacto(ctx context.Context, empresa int, vid int64, v 
 		DocIdentidad: v.ClienteDoc, RazonSocial: v.ClienteNombre, Columna: "1", Moneda: map[string]string{"PEN": "MN", "USD": "US"}[v.Moneda],
 		TipoCambio: tc, Base: mn(t.Gravada), IGV: mn(t.IGV), ISC: mn(t.ISC), ICBPER: mn(t.Bolsas), Otros: mn(t.OtrosCargos),
 	}
-	if v.Operacion == 2 || v.Operacion == 18 {
+	if cpe.EsExportacion(v.Operacion) {
 		r.Exportacion = mn(t.Inafecta)
 		r.NoGravado = mn(t.Exonerada)
 	} else {

@@ -110,8 +110,11 @@ func TestHotelReportesRender(t *testing.T) {
 		"estadistica": {map[string]any{"E": hotel.Estadistica{Anio: 2026, Mes: 12, Dias: 31, Habitaciones: 3, Plazas: 6,
 			Ocupacion: hotel.Ocupacion{Disponibles: 93, Vendidas: 31}, Origenes: []hotel.Origen{{Residente: true, Lugar: "AREQUIPA", Arribos: 1, Pernoctaciones: 2},
 				{Lugar: "ESTADOS UNIDOS", Arribos: 2, Pernoctaciones: 6}}, Nacionales: hotel.Origen{Residente: true, Arribos: 1, Pernoctaciones: 2},
-			Extranjeros: hotel.Origen{Arribos: 2, Pernoctaciones: 6}}}, []string{"AREQUIPA", "ESTADOS UNIDOS", "3.00", "33.3 %", "4.3 %",
-			`<option value="12" selected>Diciembre</option>`, "Total no residentes", "2.67"}},
+			Extranjeros: hotel.Origen{Arribos: 2, Pernoctaciones: 6}, ArribosDia: make([]int, 31),
+			Categorias: []hotel.ClaseT1{{Clave: "doble", Nombre: "Dobles y matrimoniales", ConBano: 3, Plazas: 6, Arribos: 3, HabitacionesNoche: 31,
+				Pernoctacion: 8, TarifaConBano: 15000}}, Motivos: []hotel.MotivoT1{{Nombre: "Vacaciones, recreo y ocio", Residentes: 1, NoResidentes: 2}}}},
+			[]string{"AREQUIPA", "ESTADOS UNIDOS", "3.00", "33.3 %", "4.3 %", `<option value="12" selected>Diciembre</option>`, "Total países",
+				"Total regiones", "2.67", "Dobles y matrimoniales", "150.00", "Vacaciones, recreo y ocio", `<th class="num">31</th>`}},
 	}
 	for vista, c := range casos {
 		data := base(vista)

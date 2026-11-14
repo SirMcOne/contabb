@@ -24,17 +24,18 @@
     <label>Nombres <input name="h_nombres" value="{{$h.Nombres}}"></label>
     <label>Apellidos <input name="h_apellidos" value="{{$h.Apellidos}}"></label>
     <label>Nacionalidad <input name="h_nacionalidad" value="{{$h.Nacionalidad}}" placeholder="PERUANA"></label>
-    <label>País de residencia <input name="h_pais" value="{{$h.PaisResidencia}}" placeholder="PERÚ"></label>
+    <label>País de residencia <input name="h_pais" value="{{$h.PaisResidencia}}" placeholder="PERÚ" list="hot-paises"></label>
     <label>Nacimiento <input type="date" name="h_nacimiento" value="{{with $h.FechaNacimiento}}{{.Format "2006-01-02"}}{{end}}"></label>
     <label>Sexo <select name="h_sexo"><option value=""></option><option {{if eq $h.Sexo "F"}}selected{{end}}>F</option><option {{if eq $h.Sexo "M"}}selected{{end}}>M</option></select></label>
     <label>Teléfono <input name="h_telefono" value="{{$h.Telefono}}" inputmode="tel"></label>
     <label>Correo <input name="h_correo" type="email" value="{{$h.Correo}}"></label>
-    <label>Procedencia <input name="h_procedencia" value="{{$h.Procedencia}}" placeholder="Ciudad"></label>
+    <label>Procedencia (región, si reside en el Perú) <input name="h_procedencia" value="{{$h.Procedencia}}" placeholder="Arequipa" list="hot-regiones"></label>
     <label>Profesión <input name="h_profesion" value="{{$h.Profesion}}"></label>
-    <label>Motivo del viaje <input name="h_motivo" value="{{$h.MotivoViaje}}" placeholder="Turismo, negocios…"></label>
+    <label>Motivo del viaje <input name="h_motivo" value="{{$h.MotivoViaje}}" placeholder="Vacaciones, negocios…" list="hot-motivos"></label>
     <label>Tarjeta andina <input name="h_tarjeta" value="{{$h.TarjetaAndina}}"></label>
     <label>Ingreso al país <input type="date" name="h_ingreso" value="{{with $h.IngresoPais}}{{.Format "2006-01-02"}}{{end}}"></label>
   </fieldset>{{end}}
+  {{template "hot_listas" $d}}
   <label>Observaciones <textarea name="observaciones" rows="2">{{$e.Observaciones}}</textarea></label>
   <div class="actions"><button class="primary">Registrar check-in</button></div>
 </form>

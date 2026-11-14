@@ -306,9 +306,12 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 }
 
 // ValidarAdelantos checks, before invoicing, that a voucher of a type and
-// customer can apply some deposits.
-func (s *Service) ValidarAdelantos(ctx context.Context, empresa int, tipo, clienteDoc string, ventas []int64) error {
+// customer (an export, or not) can apply some deposits.
+func (s *Service) ValidarAdelantos(ctx context.Context, empresa int, tipo, clienteDoc string, exportacion bool, ventas []int64) error {
 	v := cpe.Comprobante{Tipo: tipo, ClienteDoc: clienteDoc}
+	if exportacion {
+		v.Operacion = cpe.OperacionHospedaje
+	}
 	_, _, err := s.deducirAdelantos(ctx, empresa, &v, ventas)
 	return err
 }
@@ -356,6 +359,9 @@ func (s *Service) deducirAdelantos(ctx context.Context, empresa int, v *cpe.Comp
 		switch {
 		case a.numero == 0 || a.estado == "borrador" || a.estado == "anulado" || a.estado == "rechazado" || a.estado == "baja_pendiente":
 			return 0, 0, contab.ValidationError{"el comprobante del adelanto " + a.doc + " no está emitido: emítalo antes de aplicarlo"}
+		case cpe.EsExportacion(v.Operacion):
+			return 0, 0, contab.ValidationError{"el adelanto " + a.doc + " (" + numero + ") salió con IGV y no se deduce en una exportación: " +
+				"aplíquelo en el otro folio o devuélvalo"}
 		case a.tipo != v.Tipo:
 			return 0, 0, contab.ValidationError{fmt.Sprintf("el adelanto %s salió en %s %s: solo se deduce en una %s",
 				a.doc, strings.ToLower(cpe.NombreTipo[a.tipo]), numero, strings.ToLower(cpe.NombreTipo[a.tipo]))}

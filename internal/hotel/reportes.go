@@ -3,6 +3,8 @@ package hotel
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -171,15 +173,112 @@ type Origen struct {
 	Pernoctaciones int // guest-nights charged that month
 }
 
-// Estadistica is the monthly statistics of arrivals and overnight stays a
-// lodging establishment reports: its capacity, its occupancy and its
-// guests by residence.
+// Estadistica is the month's figures of MINCETUR's monthly survey of
+// lodging establishments (form T-1): capacity, rooms used and rate by class
+// of room (chapter II), arrivals by day (III), arrivals and nights by
+// residence (IV) and by reason for the trip (V).
 type Estadistica struct {
 	Anio, Mes                  int
 	Dias, Habitaciones, Plazas int
 	Ocupacion                  Ocupacion // the month's rooms
+	Categorias                 []ClaseT1
+	ArribosDia                 []int // by day of the month, from the 1st
 	Origenes                   []Origen
 	Nacionales, Extranjeros    Origen // subtotals
+	Motivos                    []MotivoT1
+}
+
+// ClaseT1 is a class of room in chapter II of form T-1.
+type ClaseT1 struct {
+	Clave, Nombre                            string
+	ConBano, SinBano, Plazas                 int // rooms offered and their beds
+	Arribos, HabitacionesNoche, Pernoctacion int
+	TarifaConBano, TarifaSinBano             money.Amount // rack rate per night with taxes, in whole soles
+}
+
+// MotivoT1 is a reason for the trip in chapter V of form T-1, with the
+// arrivals of residents and non-residents.
+type MotivoT1 struct {
+	Nombre                   string
+	Residentes, NoResidentes int
+}
+
+// MotivosT1 are the reasons for the trip of form T-1, in its order.
+var MotivosT1 = []string{"Vacaciones, recreo y ocio", "Visitar a familiares y amigos", "Educación y formación", "Salud y atención médica",
+	"Religión / peregrinaciones", "Compras", "Negocios y motivos profesionales", "Trabajo remunerado en el lugar", "Otros motivos"}
+
+// palabrasMotivo classify the reason a guest gave (in capitals, without
+// accents) into a reason of form T-1; the first that matches wins.
+var palabrasMotivo = []struct {
+	motivo   int
+	palabras []string
+}{
+	{6, []string{"NEGOCIO", "PROFESION", "CONGRESO", "CONFERENCIA", "REUNION", "COMERCIAL", "CORPORATIV", "CAPACITACION DE TRABAJO"}},
+	{7, []string{"TRABAJO", "LABORAL", "EMPLEO"}},
+	{1, []string{"FAMILIA", "AMIGO", "VISITA"}},
+	{2, []string{"ESTUDIO", "EDUCA", "CURSO", "FORMACION", "UNIVERSIDAD", "ACADEMI"}},
+	{3, []string{"SALUD", "MEDIC", "CLINICA", "HOSPITAL", "TRATAMIENTO", "TERMAL"}},
+	{4, []string{"RELIGI", "PEREGRIN", "FIESTA PATRONAL"}},
+	{5, []string{"COMPRA"}},
+	{0, []string{"TURISMO", "VACACION", "RECREO", "OCIO", "PASEO", "DESCANSO", "LUNA DE MIEL", "VIAJE DE PLACER", "DEPORTE", "AVENTURA"}},
+}
+
+// MotivoT1De is the reason of form T-1 a guest's reason falls in.
+func MotivoT1De(motivo string) string {
+	m := clavePais(motivo)
+	for _, x := range MotivosT1 {
+		if m == clavePais(x) {
+			return x
+		}
+	}
+	for _, x := range palabrasMotivo {
+		for _, w := range x.palabras {
+			if strings.Contains(m, w) {
+				return MotivosT1[x.motivo]
+			}
+		}
+	}
+	return MotivosT1[len(MotivosT1)-1]
+}
+
+// Regiones are the regions of residence of form T-1 for guests residing in
+// Peru.
+var Regiones = []string{"Amazonas", "Áncash", "Apurímac", "Arequipa", "Ayacucho", "Cajamarca", "Callao", "Cusco", "Huancavelica", "Huánuco",
+	"Ica", "Junín", "La Libertad", "Lambayeque", "Lima", "Loreto", "Madre de Dios", "Moquegua", "Pasco", "Piura", "Puno", "San Martín",
+	"Tacna", "Tumbes", "Ucayali"}
+
+// RegionDe is the region a guest's place of origin names, in capitals: a
+// region (or Cuzco, Ancash…) as written, or the place itself when it is not
+// one.
+func RegionDe(procedencia string) string {
+	p := clavePais(procedencia)
+	if p == "" {
+		return "SIN REGIÓN"
+	}
+	for _, r := range Regiones {
+		if c := clavePais(r); p == c || strings.HasPrefix(p, c+" ") || strings.HasSuffix(p, " "+c) {
+			return strings.ToUpper(r)
+		}
+	}
+	if p == "CUZCO" {
+		return "CUSCO"
+	}
+	return p
+}
+
+// paisDe is a country of residence as the statistics show it: its name in
+// Spanish, in capitals, when it is known.
+func paisDe(pais string) (string, bool) {
+	c := CodigoPais(pais)
+	if c == "" {
+		return clavePais(pais), clavePais(pais) == ""
+	}
+	for _, p := range Paises {
+		if p.Codigo == c {
+			return strings.ToUpper(p.Nombre), c == "PE"
+		}
+	}
+	return clavePais(pais), false
 }
 
 // Total adds up all the guests.
@@ -201,37 +300,138 @@ func (o Origen) Permanencia() string {
 }
 
 // EstadisticaMensual builds the statistics of a month. A guest resides in
-// Peru when the country of residence is Peru or empty.
+// Peru when the country of residence is Peru or empty; residents go by the
+// region of their place of origin, the others by country of residence.
+// Rooms out of order the whole month are not offered.
 func (s *Service) EstadisticaMensual(ctx context.Context, empresa, anio, mes int) (Estadistica, error) {
 	desde := time.Date(anio, time.Month(mes), 1, 0, 0, 0, 0, time.UTC)
 	hasta := desde.AddDate(0, 1, -1)
-	e := Estadistica{Anio: anio, Mes: mes, Dias: hasta.Day()}
-	if err := s.pool.QueryRow(ctx, `SELECT count(*)::int, COALESCE(sum(t.adultos + t.ninos), 0)::int
-		FROM hot_habitaciones h JOIN hot_tipos t ON t.id = h.tipo_id WHERE h.empresa_id=$1 AND h.activo`, empresa).
-		Scan(&e.Habitaciones, &e.Plazas); err != nil {
+	e := Estadistica{Anio: anio, Mes: mes, Dias: hasta.Day(), ArribosDia: make([]int, hasta.Day())}
+	clases := map[string]*ClaseT1{}
+	for _, c := range Categorias {
+		e.Categorias = append(e.Categorias, ClaseT1{Clave: c.Codigo, Nombre: c.Nombre})
+	}
+	for i := range e.Categorias {
+		clases[e.Categorias[i].Clave] = &e.Categorias[i]
+	}
+	// capacity, and the rate of the type with most rooms of each class
+	rows, err := s.pool.Query(ctx, `SELECT t.categoria, t.con_bano, t.plazas, t.precio, count(*)::int
+		FROM hot_habitaciones h JOIN hot_tipos t ON t.id = h.tipo_id
+		WHERE h.empresa_id=$1 AND h.activo AND NOT (h.bloqueo_desde IS NOT NULL AND h.bloqueo_desde <= $2 AND h.bloqueo_hasta >= $3)
+		GROUP BY t.id ORDER BY count(*) DESC, t.precio`, empresa, desde, hasta)
+	if err != nil {
 		return e, err
 	}
+	for rows.Next() {
+		var cat string
+		var bano bool
+		var plazas, n int
+		var precio money.Amount
+		if err := rows.Scan(&cat, &bano, &plazas, &precio, &n); err != nil {
+			rows.Close()
+			return e, err
+		}
+		c := clases[cat]
+		if c == nil {
+			continue
+		}
+		soles := (precio + 50) / 100 * 100 // whole soles
+		if bano {
+			c.ConBano += n
+			if c.TarifaConBano == 0 {
+				c.TarifaConBano = soles
+			}
+		} else {
+			c.SinBano += n
+			if c.TarifaSinBano == 0 {
+				c.TarifaSinBano = soles
+			}
+		}
+		c.Plazas += plazas * n
+		e.Habitaciones += n
+		e.Plazas += plazas * n
+	}
+	rows.Close()
 	dias, err := s.OcupacionDiaria(ctx, empresa, desde, hasta)
 	if err != nil {
 		return e, err
 	}
 	e.Ocupacion = SumarOcupacion(dias)
-	rows, err := s.pool.Query(ctx, `WITH g AS (SELECT x.estadia_id, upper(trim(hu.pais_residencia)) AS pais, upper(trim(hu.procedencia)) AS procedencia
-				FROM hot_estadia_huespedes x JOIN hot_huespedes hu ON hu.id = x.huesped_id),
-			u AS (SELECT g.pais, g.procedencia, 1 AS a, 0 AS p FROM g JOIN hot_estadias e ON e.id = g.estadia_id
-					WHERE e.empresa_id=$1 AND e.llegada BETWEEN $2 AND $3
-				UNION ALL
-				SELECT g.pais, g.procedencia, 0, 1 FROM g JOIN hot_cargos c ON c.estadia_id = g.estadia_id
-					WHERE c.empresa_id=$1 AND c.concepto = 'noche' AND NOT c.anulado AND c.fecha BETWEEN $2 AND $3),
-			r AS (SELECT pais IN ('', 'PERU', 'PERÚ') AS residente, pais, procedencia, a, p FROM u)
-		SELECT residente, CASE WHEN residente THEN COALESCE(NULLIF(procedencia, ''), 'SIN PROCEDENCIA') ELSE pais END, sum(a)::int, sum(p)::int
-		FROM r GROUP BY 1, 2 ORDER BY 1 DESC, 2`, empresa, desde, hasta)
+
+	// each guest's arrival (once, the day the stay began) and nights
+	type fila struct {
+		arribo                  bool
+		cat, pais, proc, motivo string
+	}
+	rows, err = s.pool.Query(ctx, `WITH g AS (SELECT x.estadia_id, hu.pais_residencia, hu.procedencia, hu.motivo_viaje FROM hot_estadia_huespedes x
+				JOIN hot_huespedes hu ON hu.id = x.huesped_id)
+		SELECT true, e.llegada, t.categoria, g.pais_residencia, g.procedencia, g.motivo_viaje
+		FROM g JOIN hot_estadias e ON e.id = g.estadia_id JOIN hot_habitaciones h ON h.id = e.habitacion_id JOIN hot_tipos t ON t.id = h.tipo_id
+		WHERE e.empresa_id=$1 AND e.llegada BETWEEN $2 AND $3
+		UNION ALL
+		SELECT false, c.fecha, t.categoria, g.pais_residencia, g.procedencia, g.motivo_viaje
+		FROM g JOIN hot_cargos c ON c.estadia_id = g.estadia_id JOIN hot_estadias e ON e.id = c.estadia_id
+			JOIN hot_habitaciones h ON h.id = e.habitacion_id JOIN hot_tipos t ON t.id = h.tipo_id
+		WHERE c.empresa_id=$1 AND c.concepto = 'noche' AND NOT c.anulado AND c.fecha BETWEEN $2 AND $3`, empresa, desde, hasta)
 	if err != nil {
 		return e, err
 	}
-	if e.Origenes, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Origen]); err != nil {
+	origenes := map[[2]string]*Origen{}
+	motivos := map[string]*MotivoT1{}
+	for _, m := range MotivosT1 {
+		motivos[m] = &MotivoT1{Nombre: m}
+	}
+	for rows.Next() {
+		var f fila
+		var noche time.Time
+		if err := rows.Scan(&f.arribo, &noche, &f.cat, &f.pais, &f.proc, &f.motivo); err != nil {
+			rows.Close()
+			return e, err
+		}
+		lugar, residente := paisDe(f.pais)
+		if residente {
+			lugar = RegionDe(f.proc)
+		}
+		k := [2]string{map[bool]string{true: "R", false: "N"}[residente], lugar}
+		o := origenes[k]
+		if o == nil {
+			o = &Origen{Residente: residente, Lugar: lugar}
+			origenes[k] = o
+		}
+		c := clases[f.cat]
+		if f.arribo {
+			o.Arribos++
+			if c != nil {
+				c.Arribos++
+			}
+			if d := noche.Day(); d >= 1 && d <= len(e.ArribosDia) {
+				e.ArribosDia[d-1]++
+			}
+			m := motivos[MotivoT1De(f.motivo)]
+			if residente {
+				m.Residentes++
+			} else {
+				m.NoResidentes++
+			}
+			continue
+		}
+		o.Pernoctaciones++
+		if c != nil {
+			c.Pernoctacion++
+		}
+	}
+	rows.Close()
+	// the rooms-night by class: one per night charged
+	if err := s.habitacionesNoche(ctx, empresa, desde, hasta, clases); err != nil {
 		return e, err
 	}
+	for _, o := range origenes {
+		e.Origenes = append(e.Origenes, *o)
+	}
+	sort.Slice(e.Origenes, func(i, j int) bool {
+		a, b := e.Origenes[i], e.Origenes[j]
+		return a.Residente && !b.Residente || a.Residente == b.Residente && a.Lugar < b.Lugar
+	})
 	e.Nacionales.Residente = true
 	for _, o := range e.Origenes {
 		t := &e.Extranjeros
@@ -241,5 +441,31 @@ func (s *Service) EstadisticaMensual(ctx context.Context, empresa, anio, mes int
 		t.Arribos += o.Arribos
 		t.Pernoctaciones += o.Pernoctaciones
 	}
+	for _, m := range MotivosT1 {
+		e.Motivos = append(e.Motivos, *motivos[m])
+	}
 	return e, nil
+}
+
+// habitacionesNoche adds up, by class of room, the nights charged in a
+// range.
+func (s *Service) habitacionesNoche(ctx context.Context, empresa int, desde, hasta time.Time, clases map[string]*ClaseT1) error {
+	rows, err := s.pool.Query(ctx, `SELECT t.categoria, count(*)::int FROM hot_cargos c JOIN hot_estadias e ON e.id = c.estadia_id
+			JOIN hot_habitaciones h ON h.id = e.habitacion_id JOIN hot_tipos t ON t.id = h.tipo_id
+		WHERE c.empresa_id=$1 AND c.concepto = 'noche' AND NOT c.anulado AND c.fecha BETWEEN $2 AND $3 GROUP BY 1`, empresa, desde, hasta)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cat string
+		var n int
+		if err := rows.Scan(&cat, &n); err != nil {
+			return err
+		}
+		if c := clases[cat]; c != nil {
+			c.HabitacionesNoche += n
+		}
+	}
+	return rows.Err()
 }

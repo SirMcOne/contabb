@@ -105,7 +105,8 @@ func (s *Server) renderCheckin(w http.ResponseWriter, r *http.Request, in hotel.
 		in.Huespedes = append(in.Huespedes, hotel.Huesped{TipoDoc: "1"})
 	}
 	s.render(w, r, "hot_checkin", page{Title: "Check-in", S: se, Active: "hot-recepcion", Errors: errs, Data: map[string]any{
-		"E": in, "R": res, "L": linea, "Habitaciones": libres, "TiposDoc": hotel.TiposDoc, "NombreLimpieza": hotel.NombreLimpieza}})
+		"E": in, "R": res, "L": linea, "Habitaciones": libres, "TiposDoc": hotel.TiposDoc, "NombreLimpieza": hotel.NombreLimpieza,
+		"Paises": hotel.Paises, "Regiones": hotel.Regiones, "Motivos": hotel.MotivosT1}})
 }
 
 // fechaCol reads the i-th date of a repeated form field.
@@ -161,7 +162,7 @@ func (s *Server) hotEstadia(w http.ResponseWriter, r *http.Request) {
 	porAplicar, _ := hotel.PorAplicar(adelantos)
 	s.render(w, r, "hot_estadia", page{Title: "Estadía " + e.Codigo(), S: se, Active: "hot-recepcion", Data: map[string]any{
 		"E": e, "NombreConcepto": hotel.NombreConcepto, "Anular": se.Puede("hotel_anular"), "Adelantos": adelantos, "PorAplicar": porAplicar,
-		"Medios": pos.Medios, "NombreMedio": pos.NombreMedio}})
+		"Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Paises": hotel.Paises, "Regiones": hotel.Regiones, "Motivos": hotel.MotivosT1}})
 }
 
 // hotEstadiaAccion adds a charge to a folio, voids one or receives a
@@ -177,6 +178,20 @@ func (s *Server) hotEstadiaAccion(w http.ResponseWriter, r *http.Request) {
 			Cantidad: r.FormValue("cantidad"), Precio: parseMonto(r.FormValue("precio")), Concepto: r.FormValue("concepto"),
 			Descripcion: r.FormValue("descripcion"), Folio: r.FormValue("folio")})
 		msg = "Cargo agregado."
+	case "huesped":
+		var ingreso *time.Time
+		if f := fechaDe(r, "ingreso_pais"); !f.IsZero() {
+			ingreso = &f
+		}
+		err = s.hot.ActualizarHuesped(r.Context(), se.EmpresaID, hotel.Huesped{ID: atoi(r.FormValue("huesped"), 0),
+			Nacionalidad: r.FormValue("nacionalidad"), PaisResidencia: r.FormValue("pais"), Procedencia: r.FormValue("procedencia"),
+			MotivoViaje: r.FormValue("motivo"), TarjetaAndina: r.FormValue("tarjeta"), IngresoPais: ingreso})
+		msg = "Datos del huésped guardados."
+	case "mover":
+		cargo, _ := strconv.ParseInt(r.FormValue("cargo"), 10, 64)
+		var folio string
+		folio, err = s.hot.MoverCargo(r.Context(), se.EmpresaID, cargo)
+		msg = "Cargo pasado al folio " + folio + "."
 	case "anular":
 		cargo, _ := strconv.ParseInt(r.FormValue("cargo"), 10, 64)
 		err = s.hot.AnularCargo(r.Context(), se.EmpresaID, se.UsuarioID, cargo, r.FormValue("motivo"), se.Puede("hotel_anular"))
