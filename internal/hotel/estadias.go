@@ -428,8 +428,35 @@ func (s *Service) CheckIn(ctx context.Context, empresa, usuario int, in Entrada,
 	if cliTipo == "" {
 		cliTipo = tipoDocCliente(cliDoc)
 	}
+	// the guests must fit the room by their ages on arrival (no birth date: an adult)
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return 0, err
+	}
+	var o Ocupantes
+	for _, h := range huespedes {
+		edad := cfg.EdadAdultoDesde
+		if h.FechaNacimiento != nil {
+			edad = Edad(*h.FechaNacimiento, hoy)
+		}
+		switch cfg.ClaseEdad(edad) {
+		case "adulto":
+			o.Adultos++
+		case "nino":
+			o.Ninos++
+		default:
+			o.Infantes++
+		}
+	}
+	t, err := s.tipo(ctx, empresa, hab.TipoID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := t.Acomodar(cfg, o); err != nil {
+		return 0, err
+	}
 	if precio == 0 && in.ReservaID == 0 {
-		c, err := s.Cotizar(ctx, empresa, hab.TipoID, hoy, salida)
+		c, err := s.CotizarOcupacion(ctx, empresa, hab.TipoID, hoy, salida, &o)
 		if err != nil {
 			return 0, err
 		}
@@ -716,7 +743,15 @@ func (s *Service) cargarNoche(ctx context.Context, empresa, usuario int, cfg Con
 	if producto == "" {
 		return contab.ValidationError{"indique el producto del alojamiento en la configuración del hotel"}
 	}
-	_, err := s.cargar(ctx, empresa, usuario, e, dia, NuevoCargo{Producto: producto, Precio: e.Precio, Concepto: "noche",
+	precio := e.Precio
+	if e.ReservaID != 0 {
+		var congelado money.Amount
+		if err := s.pool.QueryRow(ctx, `SELECT n.base + n.adicional FROM hot_reserva_noches n JOIN hot_estadias x ON x.reserva_id = n.reserva_id
+				AND x.reserva_linea = n.linea WHERE x.id=$1 AND n.fecha=$2`, e.ID, dia).Scan(&congelado); err == nil {
+			precio = congelado
+		}
+	}
+	_, err := s.cargar(ctx, empresa, usuario, e, dia, NuevoCargo{Producto: producto, Precio: precio, Concepto: "noche",
 		Descripcion: fmt.Sprintf("Alojamiento hab. %s noche del %s", e.Habitacion, fecha(dia))})
 	return err
 }

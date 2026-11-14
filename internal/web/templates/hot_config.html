@@ -8,6 +8,9 @@
   <label>Producto del alojamiento <input name="producto_alojamiento" value="{{$c.ProductoAlojamiento}}" placeholder="Código de un servicio"></label>
   <label>Producto de anticipo <input name="producto_anticipo" value="{{$c.ProductoAnticipo}}" placeholder="Servicio con cuenta 122"></label>
   <label>Producto de penalidad <input name="producto_penalidad" value="{{$c.ProductoPenalidad}}" placeholder="Servicio gravado"></label>
+  <label>Niño desde (años) <input name="edad_nino" value="{{$c.EdadNinoDesde}}" inputmode="numeric" class="num"></label>
+  <label>Adulto desde (años) <input name="edad_adulto" value="{{$c.EdadAdultoDesde}}" inputmode="numeric" class="num"></label>
+  <label class="check"><input type="checkbox" name="infante_aforo" {{if $c.InfanteAforo}}checked{{end}}> El infante ocupa una plaza del aforo</label>
   <label>Días para confirmar una reserva tentativa <input name="dias_tentativa" value="{{$c.DiasTentativa}}" inputmode="numeric" class="num"></label>
   <label>Caja de la recepción
     <select name="caja"><option value="0">(ninguna)</option>{{range $d.Cajas}}<option value="{{.ID}}" {{if eq .ID $c.CajaID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
@@ -22,9 +25,9 @@
 <h2>Tipos de habitación</h2>
 {{if $d.Tipos}}<div class="table-wrap">
 <table class="grid">
-  <thead><tr><th>Código</th><th>Descripción</th><th class="num">Adultos</th><th class="num">Niños</th><th>Camas</th><th>Clase (MINCETUR)</th><th class="num">Plazas</th><th class="num">Tarifa base</th><th class="num">Habitaciones</th><th>Estado</th></tr></thead>
+  <thead><tr><th>Código</th><th>Descripción</th><th class="num">Adultos</th><th class="num">Niños</th><th>Camas</th><th>Clase (MINCETUR)</th><th class="num">Plazas</th><th class="num">Adicionales</th><th class="num">Tarifa base</th><th class="num">Habitaciones</th><th>Estado</th></tr></thead>
   <tbody>{{range $d.Tipos}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Descripcion}}</td><td class="num">{{.Adultos}}</td>
-    <td class="num">{{.Ninos}}</td><td>{{.Camas}}</td><td>{{index $d.NombreCategoria .Categoria}}{{if .SinBano}}, sin baño{{end}}</td><td class="num">{{.Plazas}}</td><td class="num">{{amt0 .Precio}}</td><td class="num">{{.Habitaciones}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
+    <td class="num">{{.Ninos}}</td><td>{{.Camas}}</td><td>{{index $d.NombreCategoria .Categoria}}{{if .SinBano}}, sin baño{{end}}</td><td class="num">{{.Plazas}}</td><td class="num">{{.MaxAdicionales}}{{if .MaxAdicionales}} ({{amt0 .PrecioAdultoAdicional}} / {{amt0 .PrecioNinoAdicional}}){{end}}</td><td class="num">{{amt0 .Precio}}</td><td class="num">{{.Habitaciones}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
 </table>
 </div>{{end}}
 <details {{if not $d.Tipos}}open{{end}}><summary>Crear o cambiar un tipo</summary>
@@ -38,10 +41,18 @@
   <label>Clase (estadística de MINCETUR) <select name="categoria">{{range $d.Categorias}}<option value="{{.Codigo}}" {{if eq .Codigo "doble"}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
   <label>Plazas-cama <input name="plazas" inputmode="numeric" class="num" placeholder="adultos + niños"></label>
   <label class="check"><input type="checkbox" name="sin_bano"> Sin baño propio</label>
+  <label>Adicionales (camas extra) <input name="max_adicionales" value="0" inputmode="numeric" class="num"></label>
+  <label>Aforo máximo <input name="aforo_maximo" inputmode="numeric" class="num" placeholder="base + adicionales"></label>
+  <label>Cunas (infantes) <input name="max_infantes" value="1" inputmode="numeric" class="num"></label>
+  <label>Adulto adicional por noche (con IGV) <input name="precio_adulto_adicional" inputmode="decimal" class="num"></label>
+  <label>Niño adicional por noche (con IGV) <input name="precio_nino_adicional" inputmode="decimal" class="num"></label>
+  <label>Infante por noche (con IGV) <input name="precio_infante" inputmode="decimal" class="num" placeholder="0.00"></label>
   <label>Tarifa base por noche (con IGV) <input name="precio" inputmode="decimal" class="num"></label>
   <label>Producto propio <input name="producto" placeholder="el de la configuración"></label>
   <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
-  <p class="wide muted">Escriba el código de un tipo existente para cambiarlo. Una cama matrimonial (de 2 plazas, queen o king) cuenta dos
+  <p class="wide muted">Adultos y niños son la ocupación base, incluida en la tarifa. Quien la pase es adicional (hasta los adicionales del
+    tipo) y paga su precio por noche; un niño puede ocupar sin costo una plaza de adulto libre. Escriba el código de un tipo existente para
+    cambiarlo. Una cama matrimonial (de 2 plazas, queen o king) cuenta dos
     plazas-cama; una de 1 o 1½ plazas, una. La clase y las plazas sirven para la estadística mensual de MINCETUR.</p>
   <div class="actions wide"><button>Guardar tipo</button></div>
 </form>

@@ -100,6 +100,9 @@ func TestReportes(t *testing.T) {
 		c.Pernoctacion != 3 || c.TarifaConBano != 11800 {
 		t.Errorf("class %+v", c)
 	}
+	if est.Edades != (Ocupantes{Adultos: 3}) {
+		t.Errorf("arrivals by age %+v", est.Edades)
+	}
 	if len(est.ArribosDia) != est.Dias || est.ArribosDia[hoy.Day()-1] != 3 {
 		t.Errorf("arrivals by day %v", est.ArribosDia)
 	}

@@ -22,20 +22,22 @@
   <h2>Habitaciones</h2>
   <div class="table-wrap">
   <table class="grid">
-    <thead><tr><th>Tipo</th><th>Habitación</th><th class="num">Adultos</th><th class="num">Niños</th><th class="num">Precio por noche</th><th>Huésped</th></tr></thead>
+    <thead><tr><th>Tipo</th><th>Habitación</th><th class="num">Adultos</th><th>Edades de los menores</th><th class="num">Precio por noche</th><th>Huésped</th></tr></thead>
     <tbody>
     {{range $d.Filas}}{{$l := .}}<tr data-hot-linea>
       <td><select name="tipo" aria-label="Tipo"><option value="">—</option>{{range $d.Tipos}}<option value="{{.ID}}" {{if eq .ID $l.TipoID}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></td>
       <td><select name="habitacion" aria-label="Habitación"><option value="">Asignar después</option>{{range $d.Habitaciones}}<option value="{{.ID}}" data-tipo="{{.TipoID}}" {{if eq .ID $l.HabitacionID}}selected{{end}}>{{.Numero}} ({{.Tipo}})</option>{{end}}</select></td>
       <td><input name="adultos" value="{{if $l.Adultos}}{{$l.Adultos}}{{end}}" inputmode="numeric" class="num" size="3" placeholder="1" aria-label="Adultos"></td>
-      <td><input name="ninos" value="{{if $l.Ninos}}{{$l.Ninos}}{{end}}" inputmode="numeric" class="num" size="3" placeholder="0" aria-label="Niños"></td>
+      <td><input name="edades" value="{{$l.Edades}}" size="8" placeholder="{{if and $l.Ninos (not $l.Edades)}}{{$l.Ninos}} sin edad{{else}}8, 2{{end}}" aria-label="Edades de los menores"></td>
       <td><input name="precio" value="{{if $l.Precio}}{{$l.Precio.String}}{{end}}" inputmode="decimal" class="num" size="8" placeholder="según tarifa" aria-label="Precio por noche" data-hot-precio></td>
       <td><input name="huesped" value="{{$l.Huesped}}" placeholder="el cliente" aria-label="Huésped"></td></tr>{{end}}
     </tbody>
   </table>
   </div>
-  <p class="muted">Sin precio, la reserva toma el promedio de las tarifas de cada noche (temporadas y días de la semana); el sugerido aparece al
-    elegir el tipo. La habitación puede asignarse después: mientras tanto la reserva descuenta la disponibilidad de su tipo.</p>
+  <p class="muted">Indique los adultos y la edad de cada menor al llegar, separadas por comas: según la configuración, un menor es niño o
+    infante, y desde cierta edad cuenta como adulto. Quien pase la ocupación base del tipo paga su precio de adicional por noche. Sin precio,
+    la reserva toma el promedio de las tarifas de cada noche (temporadas y días de la semana) más los adicionales; el sugerido aparece al
+    elegir el tipo. Cada noche queda con el precio cotizado al guardar, aunque luego cambien las tarifas. La habitación puede asignarse después: mientras tanto la reserva descuenta la disponibilidad de su tipo.</p>
   <label>Observaciones <textarea name="observaciones" rows="2">{{$r.Observaciones}}</textarea></label>
   {{if $edita}}<div class="actions"><button class="primary">Guardar reserva</button></div>{{end}}
   </fieldset>

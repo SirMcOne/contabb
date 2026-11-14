@@ -77,8 +77,11 @@ type LineaReserva struct {
 	HabitacionID   int // 0: not assigned yet
 	Habitacion     string
 	Adultos, Ninos int
-	Precio         money.Amount // agreed per night, with IGV
+	Precio         money.Amount // agreed per night, with IGV; the average when the nights differ
 	Huesped        string
+	Edades         string // of the minors, "5, 2"; Ninos is how many they are
+
+	noches []Noche // the nights priced when saving
 }
 
 const reservaSelect = `SELECT r.id, r.numero, r.cliente_doc, r.cliente_nombre, r.telefono, r.correo, r.llegada, r.salida, r.canal, r.estado,
@@ -93,7 +96,7 @@ func scanReserva(row pgx.CollectableRow) (Reserva, error) {
 
 func (s *Service) lineasReserva(ctx context.Context, id int64) ([]LineaReserva, error) {
 	rows, err := s.pool.Query(ctx, `SELECT l.linea, l.tipo_id, t.codigo, COALESCE(l.habitacion_id, 0), COALESCE(h.numero, ''), l.adultos, l.ninos,
-			l.precio, l.huesped
+			l.precio, l.huesped, l.edades
 		FROM hot_reserva_habitaciones l JOIN hot_tipos t ON t.id = l.tipo_id LEFT JOIN hot_habitaciones h ON h.id = l.habitacion_id
 		WHERE l.reserva_id=$1 ORDER BY l.linea`, id)
 	if err != nil {
@@ -234,6 +237,10 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 	}
 	var lineas []LineaReserva
 	usadas := map[int]bool{}
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return 0, err
+	}
 	for _, l := range r.Lineas {
 		if l.TipoID == 0 && l.HabitacionID == 0 {
 			continue
@@ -250,18 +257,37 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 		if l.Adultos < 1 {
 			l.Adultos = 1
 		}
-		if l.Adultos > t.Adultos || l.Ninos > t.Ninos {
-			errs = append(errs, fmt.Sprintf("%s%s admite %d adultos y %d niños", n, t.Descripcion, t.Adultos, t.Ninos))
+		edades, err := LeerEdades(l.Edades)
+		if err != nil {
+			errs = append(errs, n+err.Error())
+			continue
+		}
+		o := cfg.Clasificar(l.Adultos, edades)
+		if len(edades) == 0 && l.Ninos > 0 { // children counted without their ages
+			o.Ninos = l.Ninos
+		} else {
+			l.Ninos = len(edades)
+			l.Edades = strings.Trim(strings.Join(strings.Fields(fmt.Sprint(edades)), ", "), "[]")
+		}
+		if _, err := t.Acomodar(cfg, o); err != nil {
+			errs = append(errs, n+err.Error())
+			continue
 		}
 		if l.Precio < 0 {
 			errs = append(errs, n+"el precio no puede ser negativo")
 		}
-		if l.Precio == 0 {
-			c, err := s.Cotizar(ctx, empresa, t.ID, r.Llegada, r.Salida)
+		if r.Llegada.Before(r.Salida) {
+			c, err := s.CotizarOcupacion(ctx, empresa, t.ID, r.Llegada, r.Salida, &o)
 			if err != nil {
 				return 0, err
 			}
-			l.Precio = c.Promedio
+			if l.Precio == 0 || l.Precio == c.Promedio {
+				l.Precio, l.noches = c.Promedio, c.Noches
+			} else { // a price agreed by hand goes for every night
+				for _, x := range c.Noches {
+					l.noches = append(l.noches, Noche{Fecha: x.Fecha, Tarifa: "pactado", Base: l.Precio, Precio: l.Precio})
+				}
+			}
 		}
 		if l.HabitacionID != 0 {
 			h, ok := habPorID[l.HabitacionID]
@@ -350,6 +376,9 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 		if err == nil {
 			_, err = tx.Exec(ctx, `DELETE FROM hot_reserva_habitaciones WHERE reserva_id=$1`, id)
 		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `DELETE FROM hot_reserva_noches WHERE reserva_id=$1`, id)
+		}
 	}
 	if err != nil {
 		return 0, err
@@ -359,9 +388,17 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 		if l.HabitacionID != 0 {
 			hab = &l.HabitacionID
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_habitaciones (reserva_id, linea, tipo_id, habitacion_id, adultos, ninos, precio, huesped)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, l.Linea, l.TipoID, hab, l.Adultos, l.Ninos, l.Precio, l.Huesped); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_habitaciones (reserva_id, linea, tipo_id, habitacion_id, adultos, ninos, precio, huesped,
+				edades)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, l.Linea, l.TipoID, hab, l.Adultos, l.Ninos, l.Precio, l.Huesped, l.Edades); err != nil {
 			return 0, err
+		}
+		// each night's price stays as quoted now: a later change of the rates does not touch it
+		for _, x := range l.noches {
+			if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_noches (reserva_id, linea, fecha, tarifa, base, adicional) VALUES ($1,$2,$3,$4,$5,$6)`,
+				id, l.Linea, x.Fecha, x.Tarifa, x.Base, x.Adicional); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return id, tx.Commit(ctx)

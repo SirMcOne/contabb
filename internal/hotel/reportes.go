@@ -186,6 +186,7 @@ type Estadistica struct {
 	Origenes                   []Origen
 	Nacionales, Extranjeros    Origen // subtotals
 	Motivos                    []MotivoT1
+	Edades                     Ocupantes // the arrivals by age on arrival (no birth date: an adult)
 }
 
 // ClaseT1 is a class of room in chapter II of form T-1.
@@ -363,13 +364,17 @@ func (s *Service) EstadisticaMensual(ctx context.Context, empresa, anio, mes int
 		arribo                  bool
 		cat, pais, proc, motivo string
 	}
-	rows, err = s.pool.Query(ctx, `WITH g AS (SELECT x.estadia_id, hu.pais_residencia, hu.procedencia, hu.motivo_viaje FROM hot_estadia_huespedes x
-				JOIN hot_huespedes hu ON hu.id = x.huesped_id)
-		SELECT true, e.llegada, t.categoria, g.pais_residencia, g.procedencia, g.motivo_viaje
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return e, err
+	}
+	rows, err = s.pool.Query(ctx, `WITH g AS (SELECT x.estadia_id, hu.pais_residencia, hu.procedencia, hu.motivo_viaje, hu.fecha_nacimiento
+				FROM hot_estadia_huespedes x JOIN hot_huespedes hu ON hu.id = x.huesped_id)
+		SELECT true, e.llegada, t.categoria, g.pais_residencia, g.procedencia, g.motivo_viaje, g.fecha_nacimiento
 		FROM g JOIN hot_estadias e ON e.id = g.estadia_id JOIN hot_habitaciones h ON h.id = e.habitacion_id JOIN hot_tipos t ON t.id = h.tipo_id
 		WHERE e.empresa_id=$1 AND e.llegada BETWEEN $2 AND $3
 		UNION ALL
-		SELECT false, c.fecha, t.categoria, g.pais_residencia, g.procedencia, g.motivo_viaje
+		SELECT false, c.fecha, t.categoria, g.pais_residencia, g.procedencia, g.motivo_viaje, g.fecha_nacimiento
 		FROM g JOIN hot_cargos c ON c.estadia_id = g.estadia_id JOIN hot_estadias e ON e.id = c.estadia_id
 			JOIN hot_habitaciones h ON h.id = e.habitacion_id JOIN hot_tipos t ON t.id = h.tipo_id
 		WHERE c.empresa_id=$1 AND c.concepto = 'noche' AND NOT c.anulado AND c.fecha BETWEEN $2 AND $3`, empresa, desde, hasta)
@@ -384,7 +389,8 @@ func (s *Service) EstadisticaMensual(ctx context.Context, empresa, anio, mes int
 	for rows.Next() {
 		var f fila
 		var noche time.Time
-		if err := rows.Scan(&f.arribo, &noche, &f.cat, &f.pais, &f.proc, &f.motivo); err != nil {
+		var nacimiento *time.Time
+		if err := rows.Scan(&f.arribo, &noche, &f.cat, &f.pais, &f.proc, &f.motivo, &nacimiento); err != nil {
 			rows.Close()
 			return e, err
 		}
@@ -406,6 +412,18 @@ func (s *Service) EstadisticaMensual(ctx context.Context, empresa, anio, mes int
 			}
 			if d := noche.Day(); d >= 1 && d <= len(e.ArribosDia) {
 				e.ArribosDia[d-1]++
+			}
+			edad := cfg.EdadAdultoDesde
+			if nacimiento != nil {
+				edad = Edad(*nacimiento, noche)
+			}
+			switch cfg.ClaseEdad(edad) {
+			case "adulto":
+				e.Edades.Adultos++
+			case "nino":
+				e.Edades.Ninos++
+			default:
+				e.Edades.Infantes++
 			}
 			m := motivos[MotivoT1De(f.motivo)]
 			if residente {

@@ -95,12 +95,21 @@
       hab.querySelectorAll("option[data-tipo]").forEach(function (o) { o.hidden = tipo !== "" && o.dataset.tipo !== tipo; });
       var ll = f.querySelector("[name=llegada]").value, sa = f.querySelector("[name=salida]").value;
       if (!tipo || !ll || !sa) { precio.placeholder = "según tarifa"; return; }
-      fetch("/api/hotel/cotizar?tipo=" + tipo + "&llegada=" + ll + "&salida=" + sa)
+      var ad = tr.querySelector("[name=adultos]"), ed = tr.querySelector("[name=edades]");
+      fetch("/api/hotel/cotizar?tipo=" + tipo + "&llegada=" + ll + "&salida=" + sa + "&adultos=" + encodeURIComponent(ad.value || "1") +
+        "&edades=" + encodeURIComponent(ed ? ed.value : ""))
         .then(function (r) { return r.json(); })
-        .then(function (j) { precio.placeholder = j.error ? "según tarifa" : j.promedio + " (" + j.noches + " noches: " + j.total + ")"; });
+        .then(function (j) {
+          precio.placeholder = j.error ? "según tarifa" : j.promedio + " (" + j.noches + " noches: " + j.total + ")";
+          precio.title = j.error || (j.adicional !== "0.00" ? "incluye " + j.adicional + " por noche de adicionales" : "");
+        });
     };
     f.querySelectorAll("[data-hot-linea]").forEach(function (tr) {
       tr.querySelector("[name=tipo]").addEventListener("change", function () { sugerir(tr); });
+      ["adultos", "edades"].forEach(function (n) {
+        var i = tr.querySelector("[name=" + n + "]");
+        if (i) i.addEventListener("change", function () { sugerir(tr); });
+      });
       // a room chosen first sets its type
       tr.querySelector("[name=habitacion]").addEventListener("change", function (e) {
         var o = e.target.selectedOptions[0];

@@ -23,7 +23,9 @@ En **Hotel → Configuración**:
 
 1. Indique la **hora de check-in** y de **check-out**, y el **producto del alojamiento**: un servicio del catálogo con el que se facturarán
    las noches.
-2. Indique en cuántos días debe confirmarse una **reserva tentativa**; si no se confirma, se cancela sola (0: nunca).
+2. Indique en cuántos días debe confirmarse una **reserva tentativa**; si no se confirma, se cancela sola (0: nunca). Y la **política de
+   edades**: desde qué edad un menor es **niño** (antes es **infante**) y desde cuál cuenta como **adulto** (por defecto 3 y 12 años), y si
+   el infante ocupa una plaza del aforo.
 3. Elija la **caja de la recepción**: una caja del punto de venta (Punto de venta → Configuración) con sus series de boleta y factura y su
    cuenta de efectivo. Los adelantos y el check-out se cobran en su turno abierto, y al cerrarlo se registran como en cualquier caja. Para
    cobrar, abra un turno en esa caja cada día.
@@ -33,7 +35,9 @@ En **Hotel → Configuración**:
 4. Cree los **tipos de habitación**: código, descripción, cuántos adultos y niños admite, camas y la **tarifa base** por noche, con IGV. Un
    tipo puede tener su propio producto de alojamiento. Para la estadística de MINCETUR, indique su **clase** (simple, doble y matrimonial,
    suite, triple, bungaló u otra), si es **sin baño propio** y sus **plazas-cama** (una cama matrimonial, queen o king cuenta dos; una de 1 o
-   1½ plazas, una; vacío: adultos más niños).
+   1½ plazas, una; vacío: adultos más niños). Los adultos y niños del tipo son su **ocupación base**, incluida en la tarifa; indique
+   cuántos **adicionales** admite (camas extra), el **aforo máximo**, las **cunas** y el precio por noche, con IGV, de un adulto adicional,
+   un niño adicional y un infante.
 5. Cree las **habitaciones**: número, piso y tipo. Una habitación se puede **bloquear** entre dos fechas con su motivo (mantenimiento,
    pintura): esos días no se reserva y el calendario la muestra rayada.
 6. Si sus precios cambian por temporada o por día de la semana, cree las **tarifas**: tipo, nombre, desde, hasta, días de la semana, precio
@@ -60,8 +64,12 @@ En **Hotel → Reservas** (o **Nueva reserva** en el calendario):
   escriba el pasaporte y el nombre.
 - **Llegada** y **salida**: la reserva toma las noches entre ambas (la de salida no se cuenta).
 - **Canal**: directo, teléfono, correo, web, agencia u otro.
-- **Habitaciones**: una o varias (un grupo), cada una con su tipo, adultos, niños y el precio por noche. Al elegir el tipo se muestra el
-  precio sugerido por las tarifas; si lo deja en blanco, la reserva lo toma. La **habitación** puede asignarse al reservar o después: mientras
+- **Habitaciones**: una o varias (un grupo), cada una con su tipo, los adultos, las **edades de los menores** al llegar (separadas por comas)
+  y el precio por noche. Un menor desde la edad de adulto cuenta como adulto. Los adultos llenan las plazas base de adulto; un niño puede
+  ocupar sin costo una plaza de adulto libre y luego las de niño; los demás son **adicionales** (hasta los del tipo) y pagan su precio por
+  noche, y los infantes el suyo. Al elegir el tipo se muestra el precio sugerido por las tarifas más los adicionales; si lo deja en blanco, la
+  reserva lo toma. Cada noche queda con el **precio cotizado al guardar**: si después cambian las tarifas, la reserva no cambia, y el cierre
+  del día carga ese precio. Un precio escrito a mano vale para todas las noches. La **habitación** puede asignarse al reservar o después: mientras
   no tenga, la reserva descuenta la disponibilidad del tipo.
 
 contabb no deja:
@@ -120,6 +128,9 @@ Desde la llegada de una reserva o con **Check-in sin reserva**:
    (la región, para quien reside en el Perú) y el **motivo del viaje** sugieren los valores de la estadística de MINCETUR. Para un
    extranjero no domiciliado, anote la **tarjeta andina** y la **fecha de ingreso al país** (la de su control migratorio). Un documento ya registrado completa la ficha; un DNI nuevo trae el nombre de RENIEC.
    El DNI se registra como nacionalidad peruana y residencia en el Perú si no se indica otra.
+
+Los huéspedes deben caber en la habitación según su edad a la llegada (con su fecha de nacimiento; sin ella, cuentan como adultos). En una
+estadía sin reserva y sin precio, el precio suma los adicionales.
 
 El check-in abre la **estadía** (E-000001…), deja la reserva **en casa** y asigna la habitación. Con una reserva, paga el cliente de la
 reserva al precio pactado.

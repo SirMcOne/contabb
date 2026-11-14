@@ -123,7 +123,7 @@ func (s *Server) hotReservaGuardar(w http.ResponseWriter, r *http.Request) {
 	res.ID, _ = strconv.ParseInt(r.FormValue("id"), 10, 64)
 	for i := range r.Form["tipo"] {
 		res.Lineas = append(res.Lineas, hotel.LineaReserva{TipoID: atoi(formCol(r, "tipo", i), 0), HabitacionID: atoi(formCol(r, "habitacion", i), 0),
-			Adultos: atoi(formCol(r, "adultos", i), 1), Ninos: atoi(formCol(r, "ninos", i), 0), Precio: parseMonto(formCol(r, "precio", i)),
+			Adultos: atoi(formCol(r, "adultos", i), 1), Edades: formCol(r, "edades", i), Precio: parseMonto(formCol(r, "precio", i)),
 			Huesped: formCol(r, "huesped", i)})
 	}
 	id, err := s.hot.GuardarReserva(r.Context(), se.EmpresaID, se.UsuarioID, res, se.Puede("hotel_sobreventa"))
@@ -178,14 +178,27 @@ func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 
 // apiHotCotizar prices the nights of a stay of a room type, for the form.
 func (s *Server) apiHotCotizar(w http.ResponseWriter, r *http.Request) {
-	c, err := s.hot.Cotizar(r.Context(), sess(r).EmpresaID, atoi(r.URL.Query().Get("tipo"), 0), parseDate(r.URL.Query().Get("llegada")),
-		parseDate(r.URL.Query().Get("salida")))
+	q := r.URL.Query()
+	var o *hotel.Ocupantes
+	if q.Has("adultos") {
+		edades, err := hotel.LeerEdades(q.Get("edades"))
+		if err != nil {
+			m, _ := msgError(err)
+			writeJSON(w, map[string]string{"error": m})
+			return
+		}
+		cfg, _ := s.hot.Config(r.Context(), sess(r).EmpresaID)
+		x := cfg.Clasificar(max(atoi(q.Get("adultos"), 1), 1), edades)
+		o = &x
+	}
+	c, err := s.hot.CotizarOcupacion(r.Context(), sess(r).EmpresaID, atoi(q.Get("tipo"), 0), parseDate(q.Get("llegada")), parseDate(q.Get("salida")), o)
 	if err != nil {
 		m, _ := msgError(err)
 		writeJSON(w, map[string]string{"error": m})
 		return
 	}
-	writeJSON(w, map[string]string{"promedio": c.Promedio.String(), "total": c.Total.String(), "noches": strconv.Itoa(len(c.Noches))})
+	writeJSON(w, map[string]string{"promedio": c.Promedio.String(), "total": c.Total.String(), "noches": strconv.Itoa(len(c.Noches)),
+		"adicional": c.Adicionales.PorNoche.String()})
 }
 
 // apiHotCliente is the customer of a document: registered, or SUNAT's or
@@ -220,6 +233,9 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 				Descripcion: r.FormValue("descripcion"), Adultos: atoi(r.FormValue("adultos"), 2), Ninos: atoi(r.FormValue("ninos"), 0),
 				Camas: r.FormValue("camas"), Precio: parseMonto(r.FormValue("precio")), Producto: r.FormValue("producto"),
 				Categoria: r.FormValue("categoria"), SinBano: r.FormValue("sin_bano") == "on", Plazas: atoi(r.FormValue("plazas"), 0),
+				MaxAdicionales: atoi(r.FormValue("max_adicionales"), 0), AforoMaximo: atoi(r.FormValue("aforo_maximo"), 0),
+				MaxInfantes: atoi(r.FormValue("max_infantes"), 1), PrecioAdultoAdicional: parseMonto(r.FormValue("precio_adulto_adicional")),
+				PrecioNinoAdicional: parseMonto(r.FormValue("precio_nino_adicional")), PrecioInfante: parseMonto(r.FormValue("precio_infante")),
 				Activo: r.FormValue("activo") == "on"})
 			msg = "Tipo de habitación guardado."
 		case "habitacion":
@@ -236,7 +252,8 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 			err = s.hot.GuardarConfig(ctx, se.EmpresaID, hotel.Config{HoraCheckin: r.FormValue("hora_checkin"), HoraCheckout: r.FormValue("hora_checkout"),
 				ProductoAlojamiento: r.FormValue("producto_alojamiento"), DiasTentativa: atoi(r.FormValue("dias_tentativa"), 2),
 				CajaID: atoi(r.FormValue("caja"), 0), ProductoAnticipo: r.FormValue("producto_anticipo"),
-				ProductoPenalidad: r.FormValue("producto_penalidad")})
+				ProductoPenalidad: r.FormValue("producto_penalidad"), EdadNinoDesde: atoi(r.FormValue("edad_nino"), 3),
+				EdadAdultoDesde: atoi(r.FormValue("edad_adulto"), 12), InfanteAforo: r.FormValue("infante_aforo") == "on"})
 		}
 		if err != nil {
 			if s.flashError(w, err) {
