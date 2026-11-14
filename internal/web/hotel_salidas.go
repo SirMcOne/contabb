@@ -19,7 +19,11 @@ import (
 func pagosForm(r *http.Request, prefijo string, credito bool) []pos.Pago {
 	var pagos []pos.Pago
 	for _, m := range pos.Medios {
-		pagos = append(pagos, pos.Pago{Medio: m, Importe: parseMonto(r.FormValue(prefijo + m)), Referencia: r.FormValue(prefijo + "ref_" + m)})
+		p := pos.Pago{Medio: m, Importe: parseMonto(r.FormValue(prefijo + m)), Referencia: r.FormValue(prefijo + "ref_" + m)}
+		if m == "efectivo_usd" {
+			p.VueltoMoneda = r.FormValue(prefijo + "vuelto_moneda")
+		}
+		pagos = append(pagos, p)
 	}
 	if credito {
 		pagos = append(pagos, pos.Pago{Medio: pos.MedioCredito, Importe: parseMonto(r.FormValue(prefijo + pos.MedioCredito))})
@@ -27,10 +31,21 @@ func pagosForm(r *http.Request, prefijo string, credito bool) []pos.Pago {
 	return pagos
 }
 
-// pagoAdelanto is the deposit of a form: its amount, paid by one means.
-func pagoAdelanto(r *http.Request) (money.Amount, []pos.Pago) {
+// pagoAdelanto is the deposit of a form: its amount in soles, paid by one
+// means. In dollars, the dollars handed (empty: those that cover it at the
+// commercial rate) and the currency of the change.
+func (s *Server) pagoAdelanto(r *http.Request) (money.Amount, []pos.Pago) {
 	importe := parseMonto(r.FormValue("importe"))
-	return importe, []pos.Pago{{Medio: r.FormValue("medio"), Importe: importe, Referencia: r.FormValue("referencia")}}
+	p := pos.Pago{Medio: r.FormValue("medio"), Importe: importe, Referencia: r.FormValue("referencia"), VueltoMoneda: r.FormValue("vuelto_moneda")}
+	if pos.MonedaMedio[p.Medio] == "USD" {
+		p.Importe = parseMonto(r.FormValue("dolares"))
+		if p.Importe == 0 {
+			if tc, err := s.fac.TipoCambioComercial(r.Context(), sess(r).EmpresaID, hoy()); err == nil {
+				p.Importe = (importe*1_000_000 + money.Amount(tc.Compra) - 1) / money.Amount(tc.Compra) // rounded up to the cent
+			}
+		}
+	}
+	return importe, []pos.Pago{p}
 }
 
 // folioVista is a folio on the check-out form: what it adds up, how it is
@@ -78,6 +93,7 @@ func (s *Server) renderSalida(w http.ResponseWriter, r *http.Request, e hotel.Es
 		folios = append([]hotel.Folio{{Folio: "A"}}, folios...)
 	}
 	adelantos, _ := s.hot.AdelantosEstadia(ctx, se.EmpresaID, e)
+	tc, errTC := s.fac.TipoCambioComercial(ctx, se.EmpresaID, hoy())
 	porAplicar, _ := hotel.PorAplicar(adelantos)
 	var vista []folioVista
 	for _, f := range folios {
@@ -103,7 +119,8 @@ func (s *Server) renderSalida(w http.ResponseWriter, r *http.Request, e hotel.Es
 		vista = append(vista, v)
 	}
 	s.render(w, r, "hot_salida", page{Title: "Check-out " + e.Codigo(), S: se, Active: "hot-recepcion", Errors: errs, Data: map[string]any{
-		"E": e, "Folios": vista, "Adelantos": adelantos, "PorAplicar": porAplicar, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio,
+		"E": e, "Folios": vista, "Adelantos": adelantos, "PorAplicar": porAplicar, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "TC": tc,
+		"ConTC":   errTC == nil,
 		"Credito": se.Puede("pos_credito"), "MedioCredito": pos.MedioCredito}})
 }
 
@@ -138,22 +155,23 @@ func (s *Server) hotSalidaGuardar(w http.ResponseWriter, r *http.Request) {
 		s.renderSalida(w, r, e, k.Folios, strings.Split(m, "; "))
 		return
 	}
-	var docs []string
-	var vuelto money.Amount
+	var docs, vueltos []string
 	for _, c := range out.Comprobantes {
 		if d, err := s.fac.Documento(ctx, se.EmpresaID, c.CpeID); err == nil && d.Datos.Numero != 0 {
 			docs = append(docs, fmt.Sprintf("%s-%d", d.Datos.Serie, d.Datos.Numero))
 		} else if err == nil {
 			docs = append(docs, d.Datos.Serie+" (borrador)")
 		}
-		vuelto += c.Vuelto
+		if c.Vuelto > 0 {
+			vueltos = append(vueltos, vueltoTexto(c))
+		}
 	}
 	msg := "Check-out registrado."
 	if len(docs) > 0 {
 		msg = "Check-out registrado: " + strings.Join(docs, ", ") + "."
 	}
-	if vuelto > 0 {
-		msg += " Vuelto: S/ " + vuelto.Display() + "."
+	if len(vueltos) > 0 {
+		msg += " Vuelto: " + strings.Join(vueltos, "; ") + "."
 	}
 	setFlash(w, strings.TrimSpace(msg+" "+out.Aviso))
 	http.Redirect(w, r, fmt.Sprintf("/hotel/estadias/%d", e.ID), http.StatusSeeOther)

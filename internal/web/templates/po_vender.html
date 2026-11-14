@@ -63,12 +63,18 @@
         {{range .}}<option value="{{.Codigo}}" {{if eq .Codigo $v.Lista}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
       <p class="muted">Con otra lista, el comprobante sale con sus precios; la pantalla los muestra al recuperar la venta de la espera.</p>{{end}}
     </fieldset>
-    <fieldset><legend>Pago</legend>
-      {{range $d.Medios}}<label>{{index $d.NombreMedio .}} <input name="{{.}}" value="{{index $d.Pagos .}}" inputmode="decimal" class="num" data-pos-medio="{{.}}"></label>
-      {{if ne . "efectivo"}}<label class="muted">Referencia <input name="ref_{{.}}" size="12"></label>{{end}}{{end}}
+    <fieldset {{if $d.ConTC}}data-pos-tc="{{$d.TC.Compra.String}}"{{end}}><legend>Pago</legend>
+      {{range $d.Medios}}{{$usd := usdMedio .}}{{if or (not $usd) $d.ConTC}}<label>{{index $d.NombreMedio .}}{{if $usd}} (US$){{end}} <input name="{{.}}" value="{{index $d.Pagos .}}" inputmode="decimal" class="num" data-pos-medio="{{.}}"{{if $usd}} data-pos-usd{{end}}></label>
+      {{if and (ne . "efectivo") (ne . "efectivo_usd")}}<label class="muted">Referencia <input name="ref_{{.}}" size="12"></label>{{end}}{{end}}{{end}}
+      {{if $d.ConTC}}<p class="muted">Tipo de cambio comercial: compra {{$d.TC.Compra.Display}}. Los dólares que entrega el cliente valen la compra.</p>
+      <fieldset class="pos-vuelto-moneda"><legend>Vuelto en</legend>
+        <label class="check"><input type="radio" name="vuelto_moneda" value="" {{if eq $d.VueltoMoneda ""}}checked{{end}}> Automático</label>
+        <label class="check"><input type="radio" name="vuelto_moneda" value="PEN" {{if eq $d.VueltoMoneda "PEN"}}checked{{end}}> Soles</label>
+        <label class="check"><input type="radio" name="vuelto_moneda" value="USD" {{if eq $d.VueltoMoneda "USD"}}checked{{end}}> Dólares</label></fieldset>{{end}}
       {{if $d.Credito}}<label>Crédito (queda a cuenta) <input name="credito" value="{{index $d.Pagos "credito"}}" inputmode="decimal" class="num" data-pos-medio="credito"></label>{{end}}
       <p class="pos-vuelto">Vuelto: <strong data-pos-vuelto>—</strong></p>
-      <p class="muted">En efectivo, escriba lo que entrega el cliente. Si no escribe ningún pago, se cobra el total en efectivo exacto.</p>
+      <p class="muted">En efectivo, escriba lo que entrega el cliente. Si no escribe ningún pago, se cobra el total en efectivo exacto. Si paga solo
+        con dólares y sobra, el vuelto se sugiere en dólares con su equivalente en soles; elija en qué moneda lo entrega.</p>
     </fieldset>
     <div class="actions"><button class="primary" data-pos-cobrar>Cobrar y emitir</button></div>
     <fieldset><legend>Cuenta en espera</legend>
@@ -85,6 +91,7 @@
   <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="volver" value="vender">
   <label>Tipo <select name="tipo"><option value="retiro">Retiro</option><option value="ingreso">Ingreso</option></select></label>
   <label>Importe <input name="importe" inputmode="decimal" class="num" required></label>
+  {{if $d.Caja.CtaEfectivoME}}<label>Moneda <select name="moneda"><option value="PEN">Soles</option><option value="USD">Dólares</option></select></label>{{end}}
   <label class="wide">Motivo <input name="motivo" required placeholder="A la caja fuerte, sencillo para vuelto…"></label>
   <div class="actions wide"><button>Registrar</button></div>
 </form>

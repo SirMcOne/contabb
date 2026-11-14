@@ -185,19 +185,12 @@ func cantidad(q float64) string {
 
 // ---- diferencia de caja ----
 
-// ContabilizarDiferencia posts the cash short or over of a closed shift:
-// the shortage debits its account against the till's cash, the surplus the
-// other way round. Missing setup is a notice, so the shift still closes;
-// the difference can be posted later.
+// ContabilizarDiferencia posts the cash short or over of a closed shift, in
+// soles and in dollars: the shortage debits its account against the till's
+// cash (the dollar cash, for the dollars), the surplus the other way round.
+// Missing setup is a notice, so the shift still closes; the difference can
+// be posted later.
 func (s *Service) ContabilizarDiferencia(ctx context.Context, empresa, usuario int, turno int64) (string, error) {
-	var hecho *int64
-	if err := s.pool.QueryRow(ctx, `SELECT diferencia_comprobante_id FROM pos_turnos t WHERE id=$1 AND empresa_id=$2`, turno, empresa).
-		Scan(&hecho); err != nil {
-		return "", contab.ValidationError{"el turno no existe"}
-	}
-	if hecho != nil {
-		return "", nil
-	}
 	r, err := s.Turno(ctx, empresa, turno)
 	if err != nil {
 		return "", err
@@ -205,8 +198,21 @@ func (s *Service) ContabilizarDiferencia(ctx context.Context, empresa, usuario i
 	if r.Cerrado == nil {
 		return "", contab.ValidationError{"cierre el turno antes de contabilizar su diferencia"}
 	}
-	dif := r.Diferencia()
-	if dif == 0 {
+	soles, err := s.diferenciaCaja(ctx, empresa, usuario, r, "PEN")
+	if err != nil {
+		return "", err
+	}
+	dolares, err := s.diferenciaCaja(ctx, empresa, usuario, r, "USD")
+	return strings.TrimSpace(soles + " " + dolares), err
+}
+
+// diferenciaCaja posts the short or over of one currency of a closed shift.
+func (s *Service) diferenciaCaja(ctx context.Context, empresa, usuario int, r Resumen, moneda string) (string, error) {
+	hecho, dif, columna, en, simbolo, voucher := r.AsientoDiferencia, r.Diferencia(), "diferencia_comprobante_id", "", "", "MN"
+	if moneda == "USD" {
+		hecho, dif, columna, en, simbolo, voucher = r.AsientoDiferenciaUSD, r.DiferenciaUSD(), "diferencia_usd_comprobante_id", " en dólares", "US$ ", "US"
+	}
+	if hecho != nil || dif == 0 {
 		return "", nil
 	}
 	cfg, err := s.Config(ctx, empresa)
@@ -217,7 +223,7 @@ func (s *Service) ContabilizarDiferencia(ctx context.Context, empresa, usuario i
 	if dif > 0 {
 		que, cuenta = "sobrante", cfg.CtaSobrante
 	}
-	sin := fmt.Sprintf("El %s de caja (%s) no se contabilizó: ", que, abs(dif).Display())
+	sin := fmt.Sprintf("El %s de caja%s (%s%s) no se contabilizó: ", que, en, simbolo, abs(dif).Display())
 	if cuenta == "" {
 		return sin + "indique la cuenta de " + que + "s en la configuración del punto de venta.", nil
 	}
@@ -229,22 +235,32 @@ func (s *Service) ContabilizarDiferencia(ctx context.Context, empresa, usuario i
 		return sin + "indique el subdiario de cobranzas en la configuración de ventas.", nil
 	}
 	var cajaCta, cajaAnexo string
-	s.pool.QueryRow(ctx, `SELECT cta_efectivo, anexo_efectivo FROM pos_cajas WHERE id=$1`, r.CajaID).Scan(&cajaCta, &cajaAnexo)
+	q := `SELECT cta_efectivo, anexo_efectivo FROM pos_cajas WHERE id=$1`
+	if moneda == "USD" {
+		q = `SELECT cta_efectivo_me, anexo_efectivo_me FROM pos_cajas WHERE id=$1`
+	}
+	s.pool.QueryRow(ctx, q, r.CajaID).Scan(&cajaCta, &cajaAnexo)
+	if cajaCta == "" {
+		return sin + "indique la cuenta de efectivo en dólares de la caja.", nil
+	}
 	if cajaAnexo == "" {
 		s.pool.QueryRow(ctx, `SELECT anexo_codigo FROM comprobante_lineas WHERE empresa_id=$1 AND cuenta=$2 AND anexo_codigo <> ''
 			ORDER BY comprobante_id DESC LIMIT 1`, empresa, cajaCta).Scan(&cajaAnexo)
 	}
-	glosa := strings.ToUpper(fmt.Sprintf("%s CAJA %s TURNO %d", que, r.CajaCodigo, turno))
+	glosa := strings.ToUpper(fmt.Sprintf("%s CAJA %s%s TURNO %d", que, r.CajaCodigo, map[string]string{"USD": " US$"}[moneda], r.ID))
 	dh := [2]string{"D", "H"} // shortage: debit the shortage, credit the cash
 	if dif > 0 {
 		dh = [2]string{"H", "D"}
 	}
 	c := r.Cerrado.In(peru)
 	in := contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: time.Date(c.Year(), c.Month(), c.Day(), 0, 0, 0, 0, time.UTC),
-		Moneda: "MN", Conversion: contab.ConvVenta, Glosa: glosa, Lines: []contab.LineInput{
+		Moneda: voucher, Conversion: contab.ConvVenta, Glosa: glosa, Lines: []contab.LineInput{
 			{Cuenta: cuenta, DH: dh[0], Importe: abs(dif), Glosa: glosa},
 			{Cuenta: cajaCta, AnexoCodigo: cajaAnexo, DH: dh[1], Importe: abs(dif), Glosa: glosa},
 		}}
+	if moneda == "USD" {
+		in.Conversion = contab.ConvCompra
+	}
 	id, err := s.contab.Save(ctx, empresa, usuario, in)
 	var ve contab.ValidationError
 	if errors.As(err, &ve) {
@@ -253,10 +269,10 @@ func (s *Service) ContabilizarDiferencia(ctx context.Context, empresa, usuario i
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE pos_turnos SET diferencia_comprobante_id=$3 WHERE id=$1 AND empresa_id=$2`, turno, empresa, id); err != nil {
+	if _, err := s.pool.Exec(ctx, `UPDATE pos_turnos SET `+columna+`=$3 WHERE id=$1 AND empresa_id=$2`, r.ID, empresa, id); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Se contabilizó el %s de caja de %s.", que, abs(dif).Display()), nil
+	return fmt.Sprintf("Se contabilizó el %s de caja%s de %s%s.", que, en, simbolo, abs(dif).Display()), nil
 }
 
 func abs(a money.Amount) money.Amount {

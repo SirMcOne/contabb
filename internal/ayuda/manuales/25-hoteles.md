@@ -25,7 +25,9 @@ En **Hotel → Configuración**:
    las noches.
 2. Indique en cuántos días debe confirmarse una **reserva tentativa**; si no se confirma, se cancela sola (0: nunca). Y la **política de
    edades**: desde qué edad un menor es **niño** (antes es **infante**) y desde cuál cuenta como **adulto** (por defecto 3 y 12 años), y si
-   el infante ocupa una plaza del aforo.
+   el infante ocupa una plaza del aforo. Y la **política del rack**, para las reservas sin plan tarifario: hasta cuántos días antes de la
+   llegada se cancela gratis, la **penalidad** después (en noches o en porcentaje de la estadía) y el **adelanto** que se pide para confirmar
+   (porcentaje de la estadía; 0: ninguno).
 3. Elija la **caja de la recepción**: una caja del punto de venta (Punto de venta → Configuración) con sus series de boleta y factura y su
    cuenta de efectivo. Los adelantos y el check-out se cobran en su turno abierto, y al cerrarlo se registran como en cualquier caja. Para
    cobrar, abra un turno en esa caja cada día.
@@ -41,7 +43,36 @@ En **Hotel → Configuración**:
 5. Cree las **habitaciones**: número, piso y tipo. Una habitación se puede **bloquear** entre dos fechas con su motivo (mantenimiento,
    pintura): esos días no se reserva y el calendario la muestra rayada.
 6. Si sus precios cambian por temporada o por día de la semana, cree las **tarifas**: tipo, nombre, desde, hasta, días de la semana, precio
-   por noche con IGV y estancia mínima.
+   por noche con IGV y estancia mínima. Una temporada puede tener sus propios precios de adulto, niño e infante adicional (en blanco, los
+   del tipo).
+7. Cree los **planes tarifarios** que venda además del rack (la tarifa normal, en soles): código, nombre, **moneda** y cómo se derivan del rack (un porcentaje,
+   como −10 % para el no reembolsable, y un importe por noche, como +25 con desayuno), qué incluyen y su política: días de cancelación
+   gratuita o **no reembolsable**, penalidad y adelanto para confirmar. Un plan puede tener **temporadas propias**: al crear una tarifa, elija
+   el plan. Un plan **en dólares** (para agencias y canales internacionales, a precio fijo) no se deriva del rack: sus noches salen solo de
+   sus temporadas, en dólares, con los precios en dólares de sus adicionales; una noche sin temporada no se vende en ese plan. Un plan con
+   temporadas no cambia de moneda.
+8. Cree los **paquetes** que venda: alojamiento con productos del catálogo bajo un precio único (paquete romántico, fin de semana
+   familiar). Cada **componente** es un producto con su cantidad, **por noche** o **por estadía**, y **por habitación, adulto, niño o
+   huésped**; indique si es **alimentación** y su **centro de costo** (el departamento: alimentos y bebidas, spa). El paquete puede fijar un
+   plan tarifario (su precio de habitación y su política) y un **precio por noche** con IGV para la ocupación base.
+9. Cree las **promociones**: **código promocional** (vale cuando la reserva trae el código), **reserva anticipada** (reservando al menos
+   tantos días antes), **última hora** (reservando hasta tantos días antes), con su porcentaje; o **estancia larga** («quédese 4, pague 3»).
+   Cada una tiene su ventana de reserva y de llegada, los tipos y planes donde vale (ninguno: todos), un **cupo** de habitaciones y si es
+   **acumulable**.
+10. Cree las **restricciones de venta** que necesite: por tipo (o para todos) y entre dos fechas, **cerrado a la venta** (ninguna noche de
+   esos días se vende), **sin llegadas** (CTA), **sin salidas** (CTD), y la estancia **mínima** y **máxima** de una llegada en esos días.
+
+### Tipo de cambio del hotel
+
+El hotel usa el **tipo de cambio comercial** de la empresa (soles por dólar), el mismo de las cajas del punto de venta, que solo sirve para
+convertir ante el huésped:
+
+- una tarifa en dólares facturada en soles se multiplica por la **venta**;
+- un importe en soles que se cobra en dólares se divide por la **compra**.
+
+En **Configuración → Tipo de cambio comercial** (en el hotel o en el punto de venta: es el mismo dato) se fija la compra y la venta de un
+día. Un día sin tipo fijado toma el de SUNAT con los **márgenes** de la empresa: la compra de SUNAT menos el margen de compra y la venta de SUNAT más el margen de venta,
+redondeados a tres decimales. Los asientos, el registro de ventas y el IGV usan siempre el tipo de cambio de SUNAT.
 
 ### Cómo se calcula el precio
 
@@ -56,6 +87,23 @@ Por ejemplo, con una tarifa «Fin de semana» de viernes y sábado a S/ 180 con 
 jueves a domingo cuesta 150 + 180 + 180 = S/ 510, un promedio de S/ 170 por noche. Una sola noche de viernes cuesta S/ 150, porque no cumple el
 mínimo.
 
+En un **plan tarifario**, cada noche es la del rack (temporada o tarifa base, más los adicionales) con el ajuste del plan, redondeado al
+céntimo: con −10 %, la estadía de jueves a domingo del ejemplo cuesta 135 + 162 + 162 = S/ 459. Si el plan tiene una temporada propia que
+cubre la noche, la noche toma su precio sin ajuste. Un plan deriva siempre del rack, nunca de otro plan, para que el redondeo no se
+acumule.
+
+Un **paquete** suma a las noches sus componentes, al precio de venta del catálogo. Si tiene **precio por noche**, la estadía cuesta ese
+precio por las noches (más los adicionales), y ese importe se **reparte** entre el alojamiento y los componentes en proporción a su precio
+de venta individual (NIIF 15); el redondeo va al alojamiento. Por ejemplo, un paquete de S/ 300 por noche con dos desayunos de S/ 30 por
+noche y un masaje de S/ 100 por estadía, en dos noches de S/ 200: las partes valen 400 + 120 + 100 = S/ 620, y los S/ 600 del paquete se
+reparten 387.11 al alojamiento, 116.12 a los desayunos y 96.77 al masaje.
+
+Las **promociones** que valen se descuentan de las noches (no de los componentes). Si varias valen, gana la de mayor descuento; las
+acumulables se suman entre sí cuando juntas descuentan más. En una estancia larga, el valor de las noches gratis (las más baratas) se reparte
+entre todas las noches, así cada noche se factura con su precio: el descuento reduce la base imponible del alojamiento, no es una operación
+gratuita. Las promociones no valen con un precio escrito a mano ni en un paquete de precio propio. Un cupo se libera al cancelarse la
+reserva.
+
 ## Reservas
 
 En **Hotel → Reservas** (o **Nueva reserva** en el calendario):
@@ -64,19 +112,28 @@ En **Hotel → Reservas** (o **Nueva reserva** en el calendario):
   escriba el pasaporte y el nombre.
 - **Llegada** y **salida**: la reserva toma las noches entre ambas (la de salida no se cuenta).
 - **Canal**: directo, teléfono, correo, web, agencia u otro.
+- **Moneda**: soles o dólares. Todas las habitaciones de la reserva usan planes de esa moneda (el rack es en soles); su total, el adelanto
+  que pide y la penalidad quedan en esa moneda. Un grupo que necesita las dos monedas se divide en dos reservas. Una reserva con adelantos no
+  cambia de moneda.
 - **Habitaciones**: una o varias (un grupo), cada una con su tipo, los adultos, las **edades de los menores** al llegar (separadas por comas)
-  y el precio por noche. Un menor desde la edad de adulto cuenta como adulto. Los adultos llenan las plazas base de adulto; un niño puede
+  el **plan** (rack o uno de los planes tarifarios), el **paquete** si lo lleva y el precio por noche (con el paquete, incluye sus
+  componentes). La reserva puede traer un **código promocional**. Un menor desde la edad de adulto cuenta como adulto. Los adultos llenan las plazas base de adulto; un niño puede
   ocupar sin costo una plaza de adulto libre y luego las de niño; los demás son **adicionales** (hasta los del tipo) y pagan su precio por
   noche, y los infantes el suyo. Al elegir el tipo se muestra el precio sugerido por las tarifas más los adicionales; si lo deja en blanco, la
   reserva lo toma. Cada noche queda con el **precio cotizado al guardar**: si después cambian las tarifas, la reserva no cambia, y el cierre
-  del día carga ese precio. Un precio escrito a mano vale para todas las noches. La **habitación** puede asignarse al reservar o después: mientras
+  del día carga ese precio. Un precio escrito a mano vale para todas las noches. Cada habitación queda también con la **política de su
+  plan** al guardar (la reserva la muestra), aunque después cambie el plan; con un paquete, también sus componentes a su precio repartido, y
+  las promociones que recibió. Una habitación con paquete se vende siempre a su cotización: al cambiar la reserva se vuelve a cotizar. La **habitación** puede asignarse al reservar o después: mientras
   no tenga, la reserva descuenta la disponibilidad del tipo.
 
 contabb no deja:
 
 - reservar una habitación que otra reserva ya tiene en esas noches, ni una habitación bloqueada;
 - reservar más habitaciones de un tipo de las que quedan libres alguna noche, salvo con el permiso **hotel_sobreventa**;
-- reservar más huéspedes de los que admite el tipo.
+- reservar más huéspedes de los que admite el tipo;
+- vender contra una **restricción** de esos días (cerrado a la venta, sin llegadas o sin salidas, estancia mínima o máxima), salvo con el
+  permiso **hotel_sobreventa**. Al elegir el tipo, el precio sugerido se marca y avisa la restricción. Una reserva ya hecha que se cambia sin
+  tocar sus fechas ni agregar tipos no se revisa: la restricción vale para lo que se vende después.
 
 ### Estados
 
@@ -90,7 +147,13 @@ contabb no deja:
 | No se presentó | No llegó: el cierre del día lo marca |
 
 Una reserva tentativa o confirmada se puede cambiar: fechas, habitaciones y precios. Al cambiarla, solo lo que agrega necesita
-disponibilidad. **Confirmar** pasa una tentativa a confirmada; **Cancelar** pide el motivo.
+disponibilidad. **Confirmar** pasa una tentativa a confirmada, si ya recibió el **adelanto** que pide la política de sus habitaciones;
+**Cancelar** pide el motivo.
+
+Al cancelar, contabb calcula la **penalidad de la política**: ninguna si se cancela hasta los días de cancelación gratuita antes de la
+llegada; después, o siempre si el plan es no reembolsable, las noches o el porcentaje de la estadía de la política. Cuando la reserva no se
+presenta, el cierre del día aplica la penalidad aunque la cancelación fuera gratuita. La reserva la muestra y se propone al liquidar los
+adelantos.
 
 ## Calendario
 
@@ -159,6 +222,19 @@ El cierre del día (auditoría nocturna) se hace una vez por día:
 
 Un día se cierra una sola vez y una noche nunca se carga dos veces. La recepción propone el día siguiente al último cerrado.
 
+
+Con el cierre, una estadía con paquete recibe también sus **componentes**: los de cada noche con su noche, y los de la estadía con la
+primera noche cargada. Cada componente es una **línea propia** del folio y del comprobante, con su producto (su cuenta de ventas y su IGV),
+su precio repartido y su centro de costo. Una noche con promoción lleva el descuento en su descripción.
+
+Una noche de una reserva en dólares se carga en **soles** a la venta del tipo de cambio del hotel de ese día. El cargo guarda el importe en
+dólares y el tipo de cambio, y su descripción los muestra (por ejemplo, «US$ 100.00 a 3.800»). Los adelantos de una reserva en dólares se
+cobran en soles: el adelanto que pide la política y la penalidad propuesta se convierten a la venta del tipo de cambio del hotel de hoy.
+
+Los adelantos y el check-out se pueden **pagar en dólares** (efectivo, tarjeta o transferencia en dólares) en la caja de la recepción, como
+en el punto de venta: los dólares valen la compra del tipo de cambio comercial y el vuelto sale en la moneda que elija el recepcionista. En
+un adelanto en dólares, el importe sigue en soles y se indican los dólares entregados (sin indicarlos, se cobran los que cubren el
+importe). El comprobante sale en soles.
 ## Cargo a habitación
 
 Una caja del punto de venta (restaurante, bar, minibar) puede cargar sus ventas a la cuenta de una habitación en casa. Márquela en **Punto de
@@ -214,7 +290,7 @@ otro folio o devuélvalo.
 ### Cancelación con penalidad y devolución
 
 En una reserva **cancelada** o que **no se presentó** con adelantos por aplicar, **Liquidar los adelantos** pide la **penalidad que se
-retiene** (con IGV, de 0 al total de los adelantos) y cómo se devuelve el resto:
+retiene** (con IGV, de 0 al total de los adelantos; se propone la de la política, hasta los adelantos) y cómo se devuelve el resto:
 
 - La penalidad se factura con el **producto de penalidad** en un comprobante del mismo tipo y cliente que los adelantos, que los **deduce**
   como anticipo: suma cero, porque ya se pagó con ellos. Su asiento pasa ese importe de la cuenta de anticipos al ingreso.
@@ -255,6 +331,9 @@ Tenga en cuenta:
   anticipo del cliente; el check-out avisa cuánto queda.
 
 ### Exportación de hospedaje a no domiciliados
+
+Los componentes de **alimentación** de un paquete pueden ir con el hospedaje exportado; los demás componentes llevan IGV y se pasan al otro
+folio.
 
 El hospedaje a un extranjero no domiciliado es una **exportación de servicios**, sin IGV (Ley del IGV, artículo 33 y Apéndice V), cuando su
 permanencia no pasa de **60 días**. Marque en el folio **Exportación de servicios de hospedaje**:

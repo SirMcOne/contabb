@@ -95,18 +95,25 @@
       hab.querySelectorAll("option[data-tipo]").forEach(function (o) { o.hidden = tipo !== "" && o.dataset.tipo !== tipo; });
       var ll = f.querySelector("[name=llegada]").value, sa = f.querySelector("[name=salida]").value;
       if (!tipo || !ll || !sa) { precio.placeholder = "según tarifa"; return; }
-      var ad = tr.querySelector("[name=adultos]"), ed = tr.querySelector("[name=edades]");
+      var ad = tr.querySelector("[name=adultos]"), ed = tr.querySelector("[name=edades]"), pl = tr.querySelector("[name=plan]");
+      var pq = tr.querySelector("[name=paquete]"), cod = f.querySelector("[name=codigo_promocional]"), id = f.querySelector("[name=id]");
       fetch("/api/hotel/cotizar?tipo=" + tipo + "&llegada=" + ll + "&salida=" + sa + "&adultos=" + encodeURIComponent(ad.value || "1") +
-        "&edades=" + encodeURIComponent(ed ? ed.value : ""))
+        "&edades=" + encodeURIComponent(ed ? ed.value : "") + "&plan=" + encodeURIComponent(pl ? pl.value : "") +
+        "&paquete=" + encodeURIComponent(pq ? pq.value : "") + "&codigo=" + encodeURIComponent(cod ? cod.value : "") +
+        "&reserva=" + encodeURIComponent(id ? id.value : ""))
         .then(function (r) { return r.json(); })
         .then(function (j) {
-          precio.placeholder = j.error ? "según tarifa" : j.promedio + " (" + j.noches + " noches: " + j.total + ")";
-          precio.title = j.error || (j.adicional !== "0.00" ? "incluye " + j.adicional + " por noche de adicionales" : "");
+          precio.placeholder = j.error ? "según tarifa" : (j.simbolo ? j.simbolo + " " : "") + j.promedio + " (" + j.noches + " noches: " + j.total + ")";
+          var t = [j.error || "", j.aviso ? "Restricción: " + j.aviso : "", j.adicional && j.adicional !== "0.00" ? "incluye " + j.adicional +
+            " por noche de adicionales" : "", j.paquete || "", j.promociones ? "Promoción: " + j.promociones : "", j.politica || ""];
+          precio.title = t.filter(function (x) { return x; }).join(". ");
+          precio.classList.toggle("warn", !!j.aviso);
+          if (pl) pl.title = j.politica || "";
         });
     };
     f.querySelectorAll("[data-hot-linea]").forEach(function (tr) {
       tr.querySelector("[name=tipo]").addEventListener("change", function () { sugerir(tr); });
-      ["adultos", "edades"].forEach(function (n) {
+      ["adultos", "edades", "plan", "paquete"].forEach(function (n) {
         var i = tr.querySelector("[name=" + n + "]");
         if (i) i.addEventListener("change", function () { sugerir(tr); });
       });
@@ -119,7 +126,7 @@
       if (o && o.dataset.tipo && !tr.querySelector("[name=tipo]").value) tr.querySelector("[name=tipo]").value = o.dataset.tipo;
       if (tr.querySelector("[name=tipo]").value) sugerir(tr);
     });
-    ["llegada", "salida"].forEach(function (k) {
+    ["llegada", "salida", "codigo_promocional", "moneda"].forEach(function (k) {
       f.querySelector("[name=" + k + "]").addEventListener("change", function () {
         f.querySelectorAll("[data-hot-linea]").forEach(sugerir);
       });
@@ -148,15 +155,28 @@
         tr.querySelector("[data-pos-importe]").textContent = imp ? fmt(imp) : "";
         total += imp;
       });
-      var otros = 0, efectivo = 0;
+      // dollars are worth the commercial buying rate
+      var tcEl = f.querySelector("[data-pos-tc]"), tc = tcEl ? num(tcEl.dataset.posTc) : 0;
+      var otros = 0, efectivo = 0, dolares = 0;
       f.querySelectorAll("[data-pos-medio]").forEach(function (i) {
-        if (i.dataset.posMedio === "efectivo") { efectivo = num(i.value); } else { otros += num(i.value); }
+        var v = num(i.value);
+        if (i.dataset.posMedio === "efectivo") { efectivo = v; }
+        else if (i.dataset.posMedio === "efectivo_usd") { dolares = v; }
+        else if (i.hasAttribute("data-pos-usd")) { otros += Math.round(v * tc * 100) / 100; }
+        else { otros += v; }
       });
       f.querySelector("[data-pos-total]").textContent = total ? fmt(total) : "—";
-      var debe = total - otros;
-      var vuelto = efectivo > 0 && debe > 0 ? efectivo - debe : 0;
-      f.querySelector("[data-pos-vuelto]").textContent = vuelto < 0 ? "faltan " + fmt(-vuelto) : fmt(vuelto);
+      var debe = total - otros, valorUSD = Math.round(dolares * tc * 100) / 100;
+      var vuelto = (efectivo > 0 || dolares > 0) && debe > 0 ? efectivo + valorUSD - debe : 0;
+      var texto = vuelto < 0 ? "faltan S/ " + fmt(-vuelto) : "S/ " + fmt(vuelto);
+      var elegido = f.querySelector("[name=vuelto_moneda]:checked"), en = elegido ? elegido.value : "";
+      // change in dollars: suggested when only dollars were handed, always with its value in soles
+      if (vuelto > 0 && dolares > 0 && tc > 0 && (en === "USD" || en === "" && efectivo === 0) && efectivo <= debe) {
+        texto = "US$ " + fmt(Math.round(vuelto / tc * 100) / 100) + " (S/ " + fmt(vuelto) + ")";
+      }
+      f.querySelector("[data-pos-vuelto]").textContent = texto;
     };
+    f.querySelectorAll("[name=vuelto_moneda]").forEach(function (r) { r.addEventListener("change", calcular); });
     f.addEventListener("input", calcular);
     // a barcode reader ends with Enter: go to the next row, do not submit
     f.addEventListener("keydown", function (e) {

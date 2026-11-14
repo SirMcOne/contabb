@@ -17,6 +17,19 @@ Cómo registrar asientos, corregirlos o anularlos, y cerrar el mes.
 - Cada línea cumple las reglas de su cuenta: anexo, centro de costo, documento o vencimiento obligatorios.
 - El periodo no debe estar **cerrado**.
 
+### Diferencia de cambio realizada
+
+Un asiento en dólares que **cancela documentos en dólares** (una cobranza, un pago) no convierte esas líneas al tipo de cambio del día: cada
+documento sale con **sus propios soles**, los del tipo de cambio con que se registró (si se cancela todo su saldo, todos los soles que le
+quedan; si es parcial, la parte proporcional). El dinero y las demás líneas se convierten al tipo de cambio del asiento, y la diferencia en
+soles va sola a la cuenta de **ganancia** (haber) o de **pérdida** (debe) por diferencia de cambio, en una línea sin dólares. Así el
+documento queda sin saldo en las dos monedas.
+
+Por ejemplo, una factura de US$ 100 registrada a 3.519 (S/ 351.90) que se paga a 3.610 (S/ 361.00) deja una pérdida de S/ 9.10.
+
+Las cuentas se indican en **Empresa**. Un asiento con soles fijados por la diferencia de cambio no se modifica desde el formulario: se anula
+y se registra de nuevo desde su módulo. El ajuste de los saldos abiertos al tipo de cambio de cierre del mes no se hace todavía.
+
 ### Líneas automáticas
 
 Al grabar, contabb agrega las líneas de las **cuentas automáticas**: el destino de los gastos (clase 9 contra 79) y la variación de existencias (20/61), según el plan de cuentas y los centros de costo. Esas líneas se marcan como automáticas y se recalculan cada vez que se modifica el asiento.

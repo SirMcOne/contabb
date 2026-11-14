@@ -250,3 +250,53 @@ func TestCicloDeVenta(t *testing.T) {
 		t.Fatalf("commissions: %+v", com)
 	}
 }
+
+// TestCobroEnDolares collects an invoice in dollars: the receivable goes out
+// at its own soles (the selling rate of its date) and the cash comes in at
+// the buying rate, so the receipt carries the realized exchange loss.
+func TestCobroEnDolares(t *testing.T) {
+	s, cs, ctx, emp := setup(t)
+	if err := s.GuardarConfig(ctx, emp, Config{SubdiarioCobros: "03", ValidezCotizacion: 10}); err != nil {
+		t.Fatal(err)
+	}
+	ruc := "20100070970"
+	var tipo string
+	s.pool.QueryRow(ctx, `SELECT tipo_anexo FROM cuentas WHERE empresa_id=$1 AND codigo='121201'`, emp).Scan(&tipo)
+	s.pool.Exec(ctx, `INSERT INTO anexos (empresa_id, tipo, codigo, descripcion, ruc) VALUES ($1, $2, $3, 'CLIENTE', $3)`, emp, tipo, ruc)
+	if _, err := cs.Save(ctx, emp, 0, contab.VoucherInput{Subdiario: "01", Fecha: day("2026-09-01"), Moneda: "US", Glosa: "VENTA F001-7",
+		Lines: []contab.LineInput{
+			{Cuenta: "121201", AnexoCodigo: ruc, DH: "D", Importe: 10000, TipoDoc: "FT", NumDoc: "F001-7", FechaDoc: day("2026-09-01"), FechaVen: day("2026-10-01")},
+			{Cuenta: "701111", DH: "H", Importe: 10000},
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := s.CuentasPorCobrar(ctx, emp, FiltroCxC{})
+	if err != nil || len(docs) != 1 || docs[0].Moneda != "US" {
+		t.Fatalf("documents %+v %v", docs, err)
+	}
+	rid, _, err := s.Cobrar(ctx, emp, 0, Cobranza{Fecha: day("2026-11-09"), Moneda: "US", CuentaCaja: "101101",
+		Lineas: []CobroLinea{{Cuenta: "121201", Anexo: ruc, TipoDoc: "FT", NumDoc: "F001-7", Importe: 10000}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Cobranza(ctx, emp, rid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := cs.Get(ctx, emp, c.ComprobanteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range v.Lines {
+		if !l.Automatica {
+			got = append(got, l.Cuenta+" "+l.DH+" "+l.Importe.String()+" "+l.ImporteMN.String())
+		}
+	}
+	if strings.Join(got, ", ") != "101101 D 100.00 340.00, 121201 H 100.00 350.00, 676101 D 0.00 10.00" {
+		t.Errorf("receipt in dollars: %s", strings.Join(got, ", "))
+	}
+	if docs, _ = s.CuentasPorCobrar(ctx, emp, FiltroCxC{}); len(docs) != 0 {
+		t.Errorf("collected document still open %+v", docs)
+	}
+}

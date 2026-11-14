@@ -444,8 +444,8 @@ const DiasExportacion = 60
 // stay of at most 60 days.
 func exportacion(e Estadia, f Folio, fs FolioSalida, hoy time.Time) (*cpe.Hospedaje, error) {
 	for _, c := range f.Cargos {
-		if c.Concepto != "noche" {
-			return nil, contab.ValidationError{"el folio " + f.Folio + " lleva consumos o servicios: páselos al otro folio para exportar solo el alojamiento"}
+		if c.Concepto != "noche" && c.Concepto != "alimentacion" {
+			return nil, contab.ValidationError{"el folio " + f.Folio + " lleva consumos o servicios: páselos al otro folio para exportar solo el alojamiento y su alimentación"}
 		}
 	}
 	doc := strings.ToUpper(strings.TrimSpace(fs.ClienteDoc))

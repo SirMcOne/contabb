@@ -355,10 +355,13 @@ func (s *Server) registroGuardar(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) empresaForm(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
-	var codigo, nombre, ruc string
-	s.pool.QueryRow(r.Context(), `SELECT codigo, nombre, ruc FROM empresas WHERE id=$1`, se.EmpresaID).Scan(&codigo, &nombre, &ruc)
+	var codigo, nombre, ruc, ganancia, perdida string
+	s.pool.QueryRow(r.Context(), `SELECT codigo, nombre, ruc, cta_dif_cambio_ganancia, cta_dif_cambio_perdida FROM empresas WHERE id=$1`, se.EmpresaID).
+		Scan(&codigo, &nombre, &ruc, &ganancia, &perdida)
+	reglas := se.Localizacion().Registro()
 	s.render(w, r, "empresa", page{Title: "Empresa", S: se, Active: "empresa",
-		Data: map[string]string{"Codigo": codigo, "Nombre": nombre, "RUC": ruc}})
+		Data: map[string]string{"Codigo": codigo, "Nombre": nombre, "RUC": ruc, "Ganancia": ganancia, "Perdida": perdida,
+			"GananciaDef": reglas.DifCambioGanancia, "PerdidaDef": reglas.DifCambioPerdida}})
 }
 
 func (s *Server) empresaGuardar(w http.ResponseWriter, r *http.Request) {
@@ -369,6 +372,10 @@ func (s *Server) empresaGuardar(w http.ResponseWriter, r *http.Request) {
 	} else if _, err := s.pool.Exec(r.Context(), `UPDATE empresas SET nombre=$2, ruc=$3 WHERE id=$1`, sess(r).EmpresaID, nombre, ruc); err != nil {
 		s.serverError(w, err)
 		return
+	} else if err := s.svc.GuardarCuentasDifCambio(r.Context(), sess(r).EmpresaID, r.FormValue("dif_ganancia"), r.FormValue("dif_perdida")); err != nil {
+		if s.flashError(w, err) {
+			return
+		}
 	} else {
 		setFlash(w, "Datos de la empresa guardados.")
 	}

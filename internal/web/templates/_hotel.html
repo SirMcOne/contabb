@@ -1,6 +1,7 @@
 {{/* hot_adelantos lists the deposits of a booking or stay and, when
      .Abierta, the form that receives one at the reception till. Its data:
-     Lista, Accion (the form's URL), Abierta, Medios, NombreMedio, CSRF. */}}
+     Lista, Accion (the form's URL), Abierta, Medios, NombreMedio, CSRF;
+     ConTC and TC, the commercial rate, to take it in dollars. */}}
 {{define "hot_adelantos"}}
 <h2>Adelantos</h2>
 {{if .Lista}}<div class="table-wrap">
@@ -18,6 +19,10 @@
   {{$nm := .NombreMedio}}<label>Medio
     <select name="medio">{{range .Medios}}<option value="{{.}}">{{index $nm .}}</option>{{end}}</select></label>
   <label>Referencia <input name="referencia" placeholder="operación, últimos dígitos"></label>
+  {{if .ConTC}}<label>Dólares entregados <input name="dolares" inputmode="decimal" class="num" placeholder="los que cubren el importe"></label>
+  <label>Vuelto en <select name="vuelto_moneda"><option value="">Automático</option><option value="PEN">Soles</option><option value="USD">Dólares</option></select></label>
+  <p class="wide muted">El importe va en soles. Con un medio en dólares, los dólares valen la compra del tipo de cambio comercial
+    ({{.TC.Compra.Display}}); sin indicar los dólares entregados, se cobran los que cubren el importe.</p>{{end}}
   <p class="wide muted">Se cobra en el turno abierto de la caja de la recepción con su boleta o factura de anticipo (en el hospedaje el IGV
     nace al cobrar), a nombre de quien paga. En el check-out se deduce en el comprobante del mismo cliente y tipo.</p>
   <div class="actions wide"><button>Cobrar adelanto</button></div>

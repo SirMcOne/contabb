@@ -48,8 +48,34 @@ type Reserva struct {
 	Observaciones, Motivo     string
 	Usuario                   string
 	Creado                    time.Time
+	Penalidad                 money.Amount // what its policy gave when cancelled or not shown
+	CodigoPromocional         string
+	Moneda                    string // PEN or USD: its rooms' plans, total, deposit asked and penalty
 	Lineas                    []LineaReserva
+	Promociones               []PromoReserva      // read with the booking alone
+	Componentes               []ComponenteReserva // read with the booking alone
 }
+
+// PromoReserva is a promotion a room of a booking got.
+type PromoReserva struct {
+	Linea     int
+	Nombre    string
+	Descuento money.Amount
+}
+
+// ComponenteReserva is a component of a room's package, at its allocated
+// price; Cargado when charged to the stay.
+type ComponenteReserva struct {
+	Linea       int
+	Fecha       *time.Time
+	Descripcion string
+	Cantidad    string
+	Importe     money.Amount
+	Cargado     bool
+}
+
+// Simbolo is the symbol of the booking's currency.
+func (r Reserva) Simbolo() string { return SimboloMoneda[r.Moneda] }
 
 // Codigo is the booking's printed number.
 func (r Reserva) Codigo() string { return fmt.Sprintf("R-%06d", r.Numero) }
@@ -69,6 +95,26 @@ func (r Reserva) Total() money.Amount {
 	return t
 }
 
+// Adelanto is the deposit the policies of its rooms ask to confirm it.
+func (r Reserva) Adelanto() money.Amount {
+	var t money.Amount
+	for _, l := range r.Lineas {
+		t += l.Politica.Adelanto(l.Precio * money.Amount(r.Noches()))
+	}
+	return t
+}
+
+// PenalidadSegun is the penalty the policies of its rooms give when it is
+// cancelled on a day, or not shown.
+func (r Reserva) PenalidadSegun(dia time.Time, noShow bool) money.Amount {
+	antes := int(r.Llegada.Sub(dia).Hours() / 24)
+	var t money.Amount
+	for _, l := range r.Lineas {
+		t += l.Politica.PenalidadPara(l.Precio, r.Noches(), antes, noShow)
+	}
+	return t
+}
+
 // LineaReserva is a room of a booking: its type and, once assigned, the room.
 type LineaReserva struct {
 	Linea          int
@@ -80,23 +126,31 @@ type LineaReserva struct {
 	Precio         money.Amount // agreed per night, with IGV; the average when the nights differ
 	Huesped        string
 	Edades         string // of the minors, "5, 2"; Ninos is how many they are
+	PlanID         int    // 0: the rack
+	Plan           string // its name when saved
+	Politica              // the plan's when saved
+	PaqueteID      int    // 0: none
+	Paquete        string // its name when saved
 
-	noches []Noche // the nights priced when saving
+	noches      []Noche // the nights priced when saving
+	componentes []ComponenteCotizado
+	promociones []PromoAplicada
 }
 
 const reservaSelect = `SELECT r.id, r.numero, r.cliente_doc, r.cliente_nombre, r.telefono, r.correo, r.llegada, r.salida, r.canal, r.estado,
-		r.observaciones, r.motivo, COALESCE(u.alias, ''), r.creado
+		r.observaciones, r.motivo, COALESCE(u.alias, ''), r.creado, r.penalidad, r.codigo_promocional, r.moneda
 	FROM hot_reservas r LEFT JOIN usuarios u ON u.id = r.usuario_id`
 
 func scanReserva(row pgx.CollectableRow) (Reserva, error) {
 	var r Reserva
 	return r, row.Scan(&r.ID, &r.Numero, &r.ClienteDoc, &r.ClienteNombre, &r.Telefono, &r.Correo, &r.Llegada, &r.Salida, &r.Canal, &r.Estado,
-		&r.Observaciones, &r.Motivo, &r.Usuario, &r.Creado)
+		&r.Observaciones, &r.Motivo, &r.Usuario, &r.Creado, &r.Penalidad, &r.CodigoPromocional, &r.Moneda)
 }
 
 func (s *Service) lineasReserva(ctx context.Context, id int64) ([]LineaReserva, error) {
 	rows, err := s.pool.Query(ctx, `SELECT l.linea, l.tipo_id, t.codigo, COALESCE(l.habitacion_id, 0), COALESCE(h.numero, ''), l.adultos, l.ninos,
-			l.precio, l.huesped, l.edades
+			l.precio, l.huesped, l.edades, COALESCE(l.plan_id, 0), l.plan, l.dias_cancelacion, l.no_reembolsable, l.penalidad_tipo, l.penalidad,
+			l.adelanto_porcentaje, COALESCE(l.paquete_id, 0), l.paquete
 		FROM hot_reserva_habitaciones l JOIN hot_tipos t ON t.id = l.tipo_id LEFT JOIN hot_habitaciones h ON h.id = l.habitacion_id
 		WHERE l.reserva_id=$1 ORDER BY l.linea`, id)
 	if err != nil {
@@ -118,7 +172,22 @@ func (s *Service) Reserva(ctx context.Context, empresa int, id int64) (Reserva, 
 	if err != nil {
 		return r, err
 	}
-	r.Lineas, err = s.lineasReserva(ctx, id)
+	if r.Lineas, err = s.lineasReserva(ctx, id); err != nil {
+		return r, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT linea, nombre, descuento FROM hot_reserva_promociones WHERE reserva_id=$1 ORDER BY linea, nombre`, id)
+	if err != nil {
+		return r, err
+	}
+	if r.Promociones, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PromoReserva]); err != nil {
+		return r, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT linea, fecha, descripcion, trim_scale(cantidad)::text, importe, cargo_id IS NOT NULL
+		FROM hot_reserva_componentes WHERE reserva_id=$1 ORDER BY linea, fecha NULLS FIRST, id`, id)
+	if err != nil {
+		return r, err
+	}
+	r.Componentes, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ComponenteReserva])
 	return r, err
 }
 
@@ -184,12 +253,14 @@ func (s *Service) reservaEnHabitacion(ctx context.Context, empresa, habitacion i
 
 // GuardarReserva creates a booking (ID 0) or changes one still tentative or
 // confirmed. A room assigned must be of its type, not blocked and free;
-// a type cannot take more rooms than it has free any night, unless
-// sobreventa (the hotel_sobreventa permission) allows it. A room with no
-// agreed price takes the rates' suggestion.
+// a type cannot take more rooms than it has free any night, nor be sold
+// against the restrictions of its days, unless sobreventa (the
+// hotel_sobreventa permission) allows it. A room with no agreed price takes
+// its plan's quote; each keeps the plan's policy as it is now.
 func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Reserva, sobreventa bool) (int64, error) {
 	r.ClienteDoc, r.ClienteNombre = strings.ToUpper(strings.TrimSpace(r.ClienteDoc)), strings.TrimSpace(r.ClienteNombre)
 	r.Telefono, r.Correo, r.Observaciones = strings.TrimSpace(r.Telefono), strings.TrimSpace(r.Correo), strings.TrimSpace(r.Observaciones)
+	r.CodigoPromocional = strings.ToUpper(strings.TrimSpace(r.CodigoPromocional))
 	if r.Canal == "" {
 		r.Canal = "directo"
 	}
@@ -203,6 +274,12 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 	if NombreCanal[r.Canal] == "" {
 		errs = append(errs, "canal no válido")
 	}
+	if r.Moneda == "" {
+		r.Moneda = "PEN"
+	}
+	if SimboloMoneda[r.Moneda] == "" {
+		errs = append(errs, "la reserva va en soles o en dólares")
+	}
 	estado := Tentativa
 	var ant Reserva
 	if r.ID != 0 {
@@ -215,6 +292,13 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 			return 0, contab.ValidationError{"la reserva está " + strings.ToLower(NombreEstado[ant.Estado]) + ": ya no se cambia"}
 		}
 		estado = ant.Estado
+		if ant.Moneda != r.Moneda {
+			if lista, err := s.AdelantosReserva(ctx, empresa, r.ID); err != nil {
+				return 0, err
+			} else if len(lista) > 0 {
+				errs = append(errs, "la reserva tiene adelantos: no cambia de moneda")
+			}
+		}
 	}
 	if len(errs) > 0 {
 		return 0, errs
@@ -273,17 +357,70 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 			errs = append(errs, n+err.Error())
 			continue
 		}
+		l.Paquete = ""
+		if l.PaqueteID != 0 {
+			q, err := s.paquete(ctx, empresa, l.PaqueteID)
+			if err == nil && !q.Activo {
+				err = contab.ValidationError{"el paquete " + q.Codigo + " no está activo"}
+			}
+			if err != nil {
+				errs = append(errs, n+err.Error())
+				continue
+			}
+			l.Paquete = q.Nombre
+			if q.PlanID != 0 { // the package's plan prices the room and gives the policy
+				l.PlanID = q.PlanID
+			}
+		}
+		p, err := s.plan(ctx, empresa, l.PlanID)
+		if err == nil && !p.Activo {
+			err = contab.ValidationError{"el plan " + p.Codigo + " no está activo"}
+		}
+		if err != nil {
+			errs = append(errs, n+err.Error())
+			continue
+		}
+		if p.Moneda != r.Moneda {
+			errs = append(errs, fmt.Sprintf("%sla reserva es en %s y el plan %s en %s: elija un plan en la moneda de la reserva", n,
+				SimboloMoneda[r.Moneda], primero(p.Codigo, p.Nombre), SimboloMoneda[p.Moneda]))
+			continue
+		}
+		l.Plan, l.Politica = p.Nombre, p.Politica
+		// a stay already sold keeps its days: the restrictions hold for new dates and types
+		nueva := r.ID == 0 || !r.Llegada.Equal(ant.Llegada) || !r.Salida.Equal(ant.Salida)
+		if !nueva {
+			nueva = true
+			for _, x := range ant.Lineas {
+				if x.TipoID == t.ID {
+					nueva = false
+				}
+			}
+		}
+		if !sobreventa && r.Llegada.Before(r.Salida) && nueva {
+			if err := s.RevisarRestricciones(ctx, empresa, t.ID, r.Llegada, r.Salida); err != nil {
+				errs = append(errs, n+err.Error())
+				continue
+			}
+		}
 		if l.Precio < 0 {
 			errs = append(errs, n+"el precio no puede ser negativo")
 		}
 		if r.Llegada.Before(r.Salida) {
-			c, err := s.CotizarOcupacion(ctx, empresa, t.ID, r.Llegada, r.Salida, &o)
-			if err != nil {
-				return 0, err
+			reservado := Hoy()
+			if r.ID != 0 {
+				reservado = ant.Creado
 			}
-			if l.Precio == 0 || l.Precio == c.Promedio {
-				l.Precio, l.noches = c.Promedio, c.Noches
-			} else { // a price agreed by hand goes for every night
+			c, err := s.CotizarPedido(ctx, empresa, Pedido{Tipo: t.ID, Plan: l.PlanID, Paquete: l.PaqueteID, Llegada: r.Llegada, Salida: r.Salida,
+				Ocupantes: &o, Codigo: r.CodigoPromocional, Reservado: time.Date(reservado.Year(), reservado.Month(), reservado.Day(), 0, 0, 0, 0, time.UTC),
+				Salvo: r.ID})
+			if err != nil {
+				errs = append(errs, n+err.Error())
+				continue
+			}
+			// a package always goes at its quote; a price agreed by hand goes for every night, with no promotion
+			if l.Precio == 0 || l.Precio == c.Promedio || l.PaqueteID != 0 {
+				l.Precio, l.noches, l.componentes, l.promociones = c.Promedio, c.Noches, c.Componentes, c.Promociones
+			} else {
 				for _, x := range c.Noches {
 					l.noches = append(l.noches, Noche{Fecha: x.Fecha, Tarifa: "pactado", Base: l.Precio, Precio: l.Precio})
 				}
@@ -365,16 +502,21 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 	id := r.ID
 	if id == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO hot_reservas (empresa_id, numero, cliente_doc, cliente_nombre, telefono, correo, llegada, salida, canal, estado,
-				observaciones, usuario_id)
-			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, 0) FROM hot_reservas WHERE empresa_id=$1
+				observaciones, usuario_id, codigo_promocional, moneda)
+			SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, 0), $12, $13 FROM hot_reservas WHERE empresa_id=$1
 			RETURNING id`, empresa, r.ClienteDoc, r.ClienteNombre, r.Telefono, r.Correo, r.Llegada, r.Salida, r.Canal, estado, r.Observaciones,
-			usuario).Scan(&id)
+			usuario, r.CodigoPromocional, r.Moneda).Scan(&id)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE hot_reservas SET cliente_doc=$3, cliente_nombre=$4, telefono=$5, correo=$6, llegada=$7, salida=$8, canal=$9,
 				observaciones=$10, modificado=now() WHERE id=$1 AND empresa_id=$2`, id, empresa, r.ClienteDoc, r.ClienteNombre, r.Telefono, r.Correo,
 			r.Llegada, r.Salida, r.Canal, r.Observaciones)
 		if err == nil {
-			_, err = tx.Exec(ctx, `DELETE FROM hot_reserva_habitaciones WHERE reserva_id=$1`, id)
+			_, err = tx.Exec(ctx, `UPDATE hot_reservas SET codigo_promocional=$2, moneda=$3 WHERE id=$1`, id, r.CodigoPromocional, r.Moneda)
+		}
+		for _, t := range []string{"hot_reserva_promociones", "hot_reserva_componentes", "hot_reserva_habitaciones"} {
+			if err == nil {
+				_, err = tx.Exec(ctx, `DELETE FROM `+t+` WHERE reserva_id=$1`, id)
+			}
 		}
 		if err == nil {
 			_, err = tx.Exec(ctx, `DELETE FROM hot_reserva_noches WHERE reserva_id=$1`, id)
@@ -388,15 +530,32 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 		if l.HabitacionID != 0 {
 			hab = &l.HabitacionID
 		}
+		p := l.Politica
 		if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_habitaciones (reserva_id, linea, tipo_id, habitacion_id, adultos, ninos, precio, huesped,
-				edades)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, l.Linea, l.TipoID, hab, l.Adultos, l.Ninos, l.Precio, l.Huesped, l.Edades); err != nil {
+				edades, plan_id, plan, dias_cancelacion, no_reembolsable, penalidad_tipo, penalidad, adelanto_porcentaje, paquete_id, paquete)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10, 0),$11,$12,$13,$14,$15,$16,NULLIF($17, 0),$18)`, id, l.Linea, l.TipoID, hab, l.Adultos,
+			l.Ninos, l.Precio, l.Huesped, l.Edades, l.PlanID, l.Plan, p.DiasCancelacion, p.NoReembolsable, p.PenalidadTipo, p.Penalidad,
+			p.AdelantoPorcentaje, l.PaqueteID, l.Paquete); err != nil {
 			return 0, err
+		}
+		for _, x := range l.promociones {
+			if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_promociones (reserva_id, linea, promocion_id, nombre, descuento) VALUES ($1,$2,$3,$4,$5)`,
+				id, l.Linea, x.ID, x.Nombre, x.Descuento); err != nil {
+				return 0, err
+			}
+		}
+		for _, x := range l.componentes {
+			if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_componentes (reserva_id, linea, fecha, producto, descripcion, cantidad, importe,
+					alimentacion, centro_costo)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, l.Linea, x.Fecha, x.Producto, x.Descripcion, x.Cantidad, x.Importe, x.Alimentacion,
+				x.CentroCosto); err != nil {
+				return 0, err
+			}
 		}
 		// each night's price stays as quoted now: a later change of the rates does not touch it
 		for _, x := range l.noches {
-			if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_noches (reserva_id, linea, fecha, tarifa, base, adicional) VALUES ($1,$2,$3,$4,$5,$6)`,
-				id, l.Linea, x.Fecha, x.Tarifa, x.Base, x.Adicional); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO hot_reserva_noches (reserva_id, linea, fecha, tarifa, base, adicional, ajuste, descuento)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, l.Linea, x.Fecha, x.Tarifa, x.Base, x.Adicional, x.Ajuste, x.Descuento); err != nil {
 				return 0, err
 			}
 		}
@@ -404,8 +563,34 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 	return id, tx.Commit(ctx)
 }
 
-// Confirmar confirms a tentative booking.
+// Confirmar confirms a tentative booking, once it has the deposit its
+// policies ask.
 func (s *Service) Confirmar(ctx context.Context, empresa int, id int64) error {
+	r, err := s.Reserva(ctx, empresa, id)
+	if err != nil {
+		return err
+	}
+	if pide := r.Adelanto(); pide > 0 && r.Estado == Tentativa {
+		lista, err := s.AdelantosReserva(ctx, empresa, id)
+		if err != nil {
+			return err
+		}
+		if r.Moneda == "USD" { // the deposits are taken in soles: at the hotel's rate of today
+			tc, err := s.TipoCambioHotel(ctx, empresa, Hoy())
+			if err != nil {
+				return err
+			}
+			pide = tc.ASoles(pide)
+		}
+		var recibido money.Amount
+		for _, a := range lista {
+			recibido += a.Importe
+		}
+		if recibido < pide {
+			return contab.ValidationError{fmt.Sprintf("la política de la reserva pide un adelanto de S/ %s para confirmarla; recibido S/ %s",
+				pide.Display(), recibido.Display())}
+		}
+	}
 	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='confirmada', modificado=now() WHERE id=$1 AND empresa_id=$2 AND estado='tentativa'`,
 		id, empresa)
 	if err == nil && t.RowsAffected() == 0 {
@@ -414,14 +599,19 @@ func (s *Service) Confirmar(ctx context.Context, empresa int, id int64) error {
 	return err
 }
 
-// Cancelar cancels a booking not checked in yet, with its reason.
+// Cancelar cancels a booking not checked in yet, with its reason, and
+// keeps the penalty its policies give today.
 func (s *Service) Cancelar(ctx context.Context, empresa int, id int64, motivo string) error {
 	motivo = strings.TrimSpace(motivo)
 	if motivo == "" {
 		return contab.ValidationError{"indique el motivo de la cancelación"}
 	}
-	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='cancelada', motivo=$3, modificado=now()
-		WHERE id=$1 AND empresa_id=$2 AND estado IN ('tentativa', 'confirmada')`, id, empresa, motivo)
+	r, err := s.Reserva(ctx, empresa, id)
+	if err != nil {
+		return err
+	}
+	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='cancelada', motivo=$3, penalidad=$4, modificado=now()
+		WHERE id=$1 AND empresa_id=$2 AND estado IN ('tentativa', 'confirmada')`, id, empresa, motivo, r.PenalidadSegun(Hoy(), false))
 	if err == nil && t.RowsAffected() == 0 {
 		return contab.ValidationError{"solo se cancela una reserva tentativa o confirmada"}
 	}

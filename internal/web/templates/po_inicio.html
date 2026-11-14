@@ -16,6 +16,7 @@
     {{else}}<td class="muted">cerrada</td>
     <td>{{if $cobra}}<form method="post" action="/pos/cajas/{{.ID}}/abrir" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
       <label>Fondo de caja <input name="fondo" inputmode="decimal" class="num" size="8" placeholder="0.00"></label>
+      {{if .CtaEfectivoME}}<label>Fondo en dólares <input name="fondo_usd" inputmode="decimal" class="num" size="8" placeholder="0.00"></label>{{end}}
       <button class="primary">Abrir turno</button></form>{{else}}<span class="muted">El cajero debe abrir el turno.</span>{{end}}</td>{{end}}</tr>
   {{else}}<tr><td colspan="4" class="empty">No hay cajas. Créelas en la <a href="/pos/config">configuración del punto de venta</a>.</td></tr>{{end}}
   </tbody>

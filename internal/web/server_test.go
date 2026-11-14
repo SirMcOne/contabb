@@ -1083,20 +1083,21 @@ func TestHotelRender(t *testing.T) {
 		"hot_reservas": {"Lista": []hotel.Reserva{res}, "F": hotel.FiltroReservas{Desde: d("2026-12-01"), Hasta: d("2026-12-31")},
 			"NombreEstado": hotel.NombreEstado, "Estados": []string{"tentativa", "confirmada"}},
 		"hot_reserva": {"R": res, "Filas": append(res.Lineas, hotel.LineaReserva{}), "Tipos": []hotel.Tipo{tipo}, "Habitaciones": []hotel.Habitacion{hab, hab2},
-			"Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal, "NombreEstado": hotel.NombreEstado},
+			"Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal, "NombreEstado": hotel.NombreEstado, "Monedas": hotel.Monedas,
+			"Simbolo": hotel.SimboloMoneda},
 		"hot_config": {"Cfg": hotel.Config{HoraCheckin: "14:00", HoraCheckout: "12:00", ProductoAlojamiento: "ALOJ", DiasTentativa: 2, ProductoAnticipo: "ANT",
 			ProductoPenalidad: "PEN"}, "Categorias": hotel.Categorias, "NombreCategoria": hotel.NombreCategoria,
 			"Tipos": []hotel.Tipo{tipo}, "Habitaciones": []hotel.Habitacion{hab, hab2},
 			"Tarifas": []hotel.Tarifa{{ID: 1, TipoID: 1, Tipo: "MAT", Nombre: "Fin de semana", Desde: d("2026-01-01"), Hasta: d("2026-12-31"), Dias: "56",
-				Precio: 18000, EstanciaMinima: 2, Activo: true}},
+				Precio: 18000, EstanciaMinima: 2, Activo: true, Moneda: "PEN"}}, "Simbolo": hotel.SimboloMoneda, "Monedas": hotel.Monedas,
 			"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"7", "Do"}}},
 	}
 	want := map[string][]string{
 		"hot_calendario": {`href="/hotel/reservas/9"`, "ANA PEREZ", "Bloqueada: Pintura", "MAT · libres", `class="num lleno"`, "nueva?habitacion=4&amp;llegada=2026-12-03",
 			"R-000009", "desde=2026-12-06"},
 		"hot_reservas": {"R-000009", "ANA PEREZ", "MAT 101", "340.00", "Tentativa"},
-		"hot_reserva":  {"Reserva R-000009 · Tentativa", `value="12345678"`, `data-buscar-cliente="/api/hotel/cliente"`, `value="3" data-tipo="1" selected`, `value="170.00"`, "/hotel/reservas/9/confirmar", "/hotel/reservas/9/cancelar", "data-hot-reserva"},
-		"hot_config":   {`name="hora_checkin" value="14:00"`, `name="producto_anticipo" value="ANT"`, `name="producto_penalidad" value="PEN"`, "Dobles y matrimoniales", `name="plazas"`, "Matrimonial", "04/12/2026 a 04/12/2026: Pintura", "Fin de semana", "180.00", `name="que" value="tarifa"`},
+		"hot_reserva":  {"Reserva R-000009 · Tentativa", `value="12345678"`, `data-buscar-cliente="/api/hotel/cliente"`, `value="3" data-tipo="1" selected`, `value="170.00"`, "/hotel/reservas/9/confirmar", "/hotel/reservas/9/cancelar", "data-hot-reserva", `name="moneda"`},
+		"hot_config":   {`name="hora_checkin" value="14:00"`, `name="producto_anticipo" value="ANT"`, `name="producto_penalidad" value="PEN"`, "Dobles y matrimoniales", `name="plazas"`, "Matrimonial", "04/12/2026 a 04/12/2026: Pintura", "Fin de semana", "S/ 180.00", `name="que" value="tarifa"`, `name="que" value="tipo_cambio"`},
 	}
 	for nombre, data := range paginas {
 		var buf strings.Builder

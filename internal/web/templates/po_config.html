@@ -10,8 +10,13 @@
   <label>Anexo de la cuenta <input name="anexo_billetera" value="{{$c.AnexoBilletera}}"></label>
   <label>Transferencia <input name="cta_transferencia" value="{{$c.CtaTransferencia}}" inputmode="numeric"></label>
   <label>Anexo de la cuenta <input name="anexo_transferencia" value="{{$c.AnexoTransferencia}}"></label>
+  <label>Tarjeta en dólares <input name="cta_tarjeta_me" value="{{$c.CtaTarjetaME}}" inputmode="numeric" placeholder="104201"></label>
+  <label>Anexo de la cuenta <input name="anexo_tarjeta_me" value="{{$c.AnexoTarjetaME}}"></label>
+  <label>Transferencia en dólares <input name="cta_transferencia_me" value="{{$c.CtaTransferenciaME}}" inputmode="numeric" placeholder="104201"></label>
+  <label>Anexo de la cuenta <input name="anexo_transferencia_me" value="{{$c.AnexoTransferenciaME}}"></label>
   <p class="wide muted">Las cuentas de caja y bancos (10) donde llegan los cobros que no son en efectivo; el efectivo va a la cuenta de cada caja. El anexo
-    es la cuenta corriente cuando la cuenta lo exige. Los recibos de cobranza usan el subdiario de cobranzas de la configuración de ventas.</p>
+    es la cuenta corriente cuando la cuenta lo exige. Los cobros con tarjeta o transferencia en dólares van a las cuentas en moneda extranjera
+    (104); Yape y Plin solo operan en soles. Los recibos de cobranza usan el subdiario de cobranzas de la configuración de ventas.</p>
   <h2 class="wide">Diferencia de caja</h2>
   <label>Cuenta de faltantes <input name="cta_faltante" value="{{$c.CtaFaltante}}" inputmode="numeric" placeholder="659901"></label>
   <label>Cuenta de sobrantes <input name="cta_sobrante" value="{{$c.CtaSobrante}}" inputmode="numeric" placeholder="759901"></label>
@@ -83,6 +88,7 @@
   <div class="actions wide"><button>Guardar mesa</button></div>
 </form>
 </details>
+{{template "tipo_cambio" (dict "TC" $d.TC "CSRF" $csrf "Accion" "/pos/config")}}
 <h2>Cajas</h2>
 {{range $d.Cajas}}{{template "po_caja" (dict "C" . "D" $d "CSRF" $csrf)}}{{end}}
 <h3>Nueva caja</h3>
@@ -108,6 +114,9 @@
   <label>Ancho del ticket <select name="ancho_ticket"><option value="80">80 mm</option><option value="58" {{if and $c (eq $c.AnchoTicket 58)}}selected{{end}}>58 mm</option></select></label>
   <label>Cuenta del efectivo <input name="cta_efectivo" value="{{if $c}}{{$c.CtaEfectivo}}{{end}}" inputmode="numeric" placeholder="101101" required></label>
   <label>Anexo de la cuenta <input name="anexo_efectivo" value="{{if $c}}{{$c.AnexoEfectivo}}{{end}}"></label>
+  <label>Cuenta del efectivo en dólares <input name="cta_efectivo_me" value="{{if $c}}{{$c.CtaEfectivoME}}{{end}}" inputmode="numeric" placeholder="101201"></label>
+  <label>Anexo de la cuenta <input name="anexo_efectivo_me" value="{{if $c}}{{$c.AnexoEfectivoME}}{{end}}"></label>
+  <p class="wide muted">Con cuenta del efectivo en dólares (1012), la caja recibe dólares en efectivo: el turno lleva su fondo y su arqueo en dólares.</p>
   <label class="check"><input type="checkbox" name="activo" {{if or (not $c) $c.Activo}}checked{{end}}> Activa</label>
   <div class="actions wide"><button>{{if $c}}Guardar caja{{else}}Crear caja{{end}}</button></div>
 </form>

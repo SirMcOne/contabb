@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"contabb/internal/facturacion"
 	"contabb/internal/hotel"
 	"contabb/internal/money"
 	"contabb/internal/pos"
@@ -107,10 +108,21 @@ func (s *Server) renderReserva(w http.ResponseWriter, r *http.Request, res hotel
 		adelantos, _ = s.hot.AdelantosReserva(r.Context(), se.EmpresaID, res.ID)
 		porAplicar, _ = hotel.PorAplicar(adelantos)
 	}
+	planes, _ := s.hot.Planes(r.Context(), se.EmpresaID, true)
+	tc, errTC := s.fac.TipoCambioComercial(r.Context(), se.EmpresaID, hoy())
+	// the deposits are in soles: a penalty in dollars is proposed at the hotel's rate of today
+	penalidadSoles := res.Penalidad
+	if res.Moneda == "USD" && res.Penalidad > 0 {
+		if tc, err := s.hot.TipoCambioHotel(r.Context(), se.EmpresaID, hotel.Hoy()); err == nil {
+			penalidadSoles = tc.ASoles(res.Penalidad)
+		}
+	}
+	paquetes, _ := s.hot.Paquetes(r.Context(), se.EmpresaID, true)
 	s.render(w, r, "hot_reserva", page{Title: titulo, S: se, Active: "hot-reservas", Errors: errs, Data: map[string]any{
 		"R": res, "Filas": filas, "Tipos": tipos, "Habitaciones": habs, "Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal,
-		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio,
-		"PorAplicar": porAplicar}})
+		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "TC": tc, "ConTC": errTC == nil,
+		"PorAplicar": porAplicar, "Retener": min(penalidadSoles, porAplicar), "PenalidadSoles": penalidadSoles, "Planes": planes,
+		"Paquetes": paquetes, "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda}})
 }
 
 // hotReservaGuardar saves a booking from its form.
@@ -119,12 +131,13 @@ func (s *Server) hotReservaGuardar(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	res := hotel.Reserva{ClienteDoc: r.FormValue("cliente_doc"), ClienteNombre: r.FormValue("cliente_nombre"), Telefono: r.FormValue("telefono"),
 		Correo: r.FormValue("correo"), Llegada: fechaDe(r, "llegada"), Salida: fechaDe(r, "salida"), Canal: r.FormValue("canal"),
-		Observaciones: r.FormValue("observaciones"), Estado: hotel.Tentativa}
+		Observaciones: r.FormValue("observaciones"), Estado: hotel.Tentativa, CodigoPromocional: r.FormValue("codigo_promocional"),
+		Moneda: r.FormValue("moneda")}
 	res.ID, _ = strconv.ParseInt(r.FormValue("id"), 10, 64)
 	for i := range r.Form["tipo"] {
 		res.Lineas = append(res.Lineas, hotel.LineaReserva{TipoID: atoi(formCol(r, "tipo", i), 0), HabitacionID: atoi(formCol(r, "habitacion", i), 0),
 			Adultos: atoi(formCol(r, "adultos", i), 1), Edades: formCol(r, "edades", i), Precio: parseMonto(formCol(r, "precio", i)),
-			Huesped: formCol(r, "huesped", i)})
+			Huesped: formCol(r, "huesped", i), PlanID: atoi(formCol(r, "plan", i), 0), PaqueteID: atoi(formCol(r, "paquete", i), 0)})
 	}
 	id, err := s.hot.GuardarReserva(r.Context(), se.EmpresaID, se.UsuarioID, res, se.Puede("hotel_sobreventa"))
 	if err != nil {
@@ -153,7 +166,7 @@ func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 	case "cancelar":
 		err, msg = s.hot.Cancelar(r.Context(), se.EmpresaID, id, r.FormValue("motivo")), "Reserva cancelada."
 	case "adelanto":
-		importe, pagos := pagoAdelanto(r)
+		importe, pagos := s.pagoAdelanto(r)
 		var res pos.Resultado
 		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, importe, pagos)
 		msg = s.mensajeAdelanto(r, res)
@@ -191,14 +204,30 @@ func (s *Server) apiHotCotizar(w http.ResponseWriter, r *http.Request) {
 		x := cfg.Clasificar(max(atoi(q.Get("adultos"), 1), 1), edades)
 		o = &x
 	}
-	c, err := s.hot.CotizarOcupacion(r.Context(), sess(r).EmpresaID, atoi(q.Get("tipo"), 0), parseDate(q.Get("llegada")), parseDate(q.Get("salida")), o)
+	tipo, llegada, salida := atoi(q.Get("tipo"), 0), parseDate(q.Get("llegada")), parseDate(q.Get("salida"))
+	reserva, _ := strconv.ParseInt(q.Get("reserva"), 10, 64)
+	c, err := s.hot.CotizarPedido(r.Context(), sess(r).EmpresaID, hotel.Pedido{Tipo: tipo, Plan: atoi(q.Get("plan"), 0), Paquete: atoi(q.Get("paquete"), 0),
+		Llegada: llegada, Salida: salida, Ocupantes: o, Codigo: q.Get("codigo"), Salvo: reserva})
 	if err != nil {
 		m, _ := msgError(err)
 		writeJSON(w, map[string]string{"error": m})
 		return
 	}
+	aviso := ""
+	if err := s.hot.RevisarRestricciones(r.Context(), sess(r).EmpresaID, tipo, llegada, salida); err != nil {
+		aviso, _ = msgError(err)
+	}
+	var promos []string
+	for _, p := range c.Promociones {
+		promos = append(promos, p.Nombre+" -"+p.Descuento.Display())
+	}
+	paquete := ""
+	if c.Paquete != nil {
+		paquete = c.Paquete.Nombre + ": " + c.Paquete.Texto()
+	}
 	writeJSON(w, map[string]string{"promedio": c.Promedio.String(), "total": c.Total.String(), "noches": strconv.Itoa(len(c.Noches)),
-		"adicional": c.Adicionales.PorNoche.String()})
+		"adicional": c.Adicionales.PorNoche.String(), "politica": c.Plan.Texto(), "aviso": aviso, "promociones": strings.Join(promos, "; "),
+		"paquete": paquete, "moneda": c.Moneda, "simbolo": hotel.SimboloMoneda[c.Moneda]})
 }
 
 // apiHotCliente is the customer of a document: registered, or SUNAT's or
@@ -246,14 +275,50 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 		case "tarifa":
 			err = s.hot.GuardarTarifa(ctx, se.EmpresaID, hotel.Tarifa{ID: atoi(r.FormValue("id"), 0), TipoID: atoi(r.FormValue("tipo"), 0),
 				Nombre: r.FormValue("nombre"), Desde: fechaDe(r, "desde"), Hasta: fechaDe(r, "hasta"), Dias: strings.Join(r.Form["dias"], ""),
-				Precio: parseMonto(r.FormValue("precio")), EstanciaMinima: atoi(r.FormValue("estancia_minima"), 1), Activo: r.FormValue("activo") == "on"})
+				Precio: parseMonto(r.FormValue("precio")), EstanciaMinima: atoi(r.FormValue("estancia_minima"), 1), Activo: r.FormValue("activo") == "on",
+				PlanID: atoi(r.FormValue("plan"), 0), PrecioAdultoAdicional: montoOpcional(r.FormValue("precio_adulto_adicional")),
+				PrecioNinoAdicional: montoOpcional(r.FormValue("precio_nino_adicional")), PrecioInfante: montoOpcional(r.FormValue("precio_infante"))})
 			msg = "Tarifa guardada."
+		case "plan":
+			err = s.hot.GuardarPlan(ctx, se.EmpresaID, hotel.Plan{Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"),
+				AjustePorcentaje: parseMonto(r.FormValue("ajuste_porcentaje")), AjusteImporte: parseMonto(r.FormValue("ajuste_importe")),
+				Incluye: r.FormValue("incluye"), Politica: politicaDe(r), Activo: r.FormValue("activo") == "on", Moneda: r.FormValue("moneda")})
+			msg = "Plan tarifario guardado."
+		case "restriccion":
+			err = s.hot.GuardarRestriccion(ctx, se.EmpresaID, hotel.Restriccion{TipoID: atoi(r.FormValue("tipo"), 0), Desde: fechaDe(r, "desde"),
+				Hasta: fechaDe(r, "hasta"), Cerrado: r.FormValue("cerrado") == "on", CerradoLlegada: r.FormValue("cerrado_llegada") == "on",
+				CerradoSalida: r.FormValue("cerrado_salida") == "on", EstanciaMinima: atoi(r.FormValue("estancia_minima"), 0),
+				EstanciaMaxima: atoi(r.FormValue("estancia_maxima"), 0), Motivo: r.FormValue("motivo")})
+			msg = "Restricción guardada."
+		case "paquete":
+			p := hotel.Paquete{Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"), PlanID: atoi(r.FormValue("plan"), 0),
+				PrecioNoche: montoOpcional(r.FormValue("precio_noche")), Activo: r.FormValue("activo") == "on"}
+			for i := range r.Form["producto"] {
+				p.Componentes = append(p.Componentes, hotel.Componente{Producto: formCol(r, "producto", i), Cantidad: formCol(r, "cantidad", i),
+					Frecuencia: formCol(r, "frecuencia", i), Por: formCol(r, "por", i), Alimentacion: formCol(r, "alimentacion", i) == "on",
+					CentroCosto: formCol(r, "centro_costo", i)})
+			}
+			err = s.hot.GuardarPaquete(ctx, se.EmpresaID, p)
+			msg = "Paquete guardado."
+		case "promocion":
+			err = s.hot.GuardarPromocion(ctx, se.EmpresaID, hotel.Promocion{Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"),
+				Tipo: r.FormValue("tipo_promocion"), DescuentoPorcentaje: parseMonto(r.FormValue("descuento")), Dias: atoi(r.FormValue("dias"), 0),
+				NochesMinimas: atoi(r.FormValue("noches_minimas"), 0), NochesGratis: atoi(r.FormValue("noches_gratis"), 0),
+				ReservaDesde: fechaForm(r, "reserva_desde"), ReservaHasta: fechaForm(r, "reserva_hasta"), EstadiaDesde: fechaForm(r, "estadia_desde"),
+				EstadiaHasta: fechaForm(r, "estadia_hasta"), Tipos: enteros(r.Form["tipos"]), Planes: enteros(r.Form["planes"]),
+				Cupo: atoi(r.FormValue("cupo"), 0), Acumulable: r.FormValue("acumulable") == "on", Activo: r.FormValue("activo") == "on"})
+			msg = "Promoción guardada."
+		case "tipo_cambio", "tipo_cambio_eliminar", "tc_margenes":
+			msg, err = s.guardarTipoCambio(r)
+		case "restriccion_eliminar":
+			err = s.hot.EliminarRestriccion(ctx, se.EmpresaID, atoi(r.FormValue("id"), 0))
+			msg = "Restricción eliminada."
 		default:
 			err = s.hot.GuardarConfig(ctx, se.EmpresaID, hotel.Config{HoraCheckin: r.FormValue("hora_checkin"), HoraCheckout: r.FormValue("hora_checkout"),
 				ProductoAlojamiento: r.FormValue("producto_alojamiento"), DiasTentativa: atoi(r.FormValue("dias_tentativa"), 2),
 				CajaID: atoi(r.FormValue("caja"), 0), ProductoAnticipo: r.FormValue("producto_anticipo"),
 				ProductoPenalidad: r.FormValue("producto_penalidad"), EdadNinoDesde: atoi(r.FormValue("edad_nino"), 3),
-				EdadAdultoDesde: atoi(r.FormValue("edad_adulto"), 12), InfanteAforo: r.FormValue("infante_aforo") == "on"})
+				EdadAdultoDesde: atoi(r.FormValue("edad_adulto"), 12), InfanteAforo: r.FormValue("infante_aforo") == "on", Politica: politicaDe(r)})
 		}
 		if err != nil {
 			if s.flashError(w, err) {
@@ -273,8 +338,79 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 	tipos, _ := s.hot.Tipos(ctx, se.EmpresaID, false)
 	habs, _ := s.hot.Habitaciones(ctx, se.EmpresaID, false)
 	tarifas, _ := s.hot.Tarifas(ctx, se.EmpresaID)
+	planes, _ := s.hot.Planes(ctx, se.EmpresaID, false)
+	restricciones, _ := s.hot.Restricciones(ctx, se.EmpresaID)
+	paquetes, _ := s.hot.Paquetes(ctx, se.EmpresaID, false)
+	promociones, _ := s.hot.Promociones(ctx, se.EmpresaID)
 	cajas, _ := s.pos.Cajas(ctx, se.EmpresaID, true)
 	s.render(w, r, "hot_config", page{Title: "Configuración del hotel", S: se, Active: "hot-config", Data: map[string]any{
-		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Categorias": hotel.Categorias, "NombreCategoria": hotel.NombreCategoria,
+		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Planes": planes, "Restricciones": restricciones, "Paquetes": paquetes,
+		"Promociones": promociones, "TC": s.tipoCambioVista(r), "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda,
+		"TiposPromocion": hotel.NombreTipoPromocion, "Frecuencias": hotel.NombreFrecuencia, "Pors": hotel.NombrePor, "Categorias": hotel.Categorias, "NombreCategoria": hotel.NombreCategoria,
 		"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"2", "Ma"}, {"3", "Mi"}, {"4", "Ju"}, {"5", "Vi"}, {"6", "Sá"}, {"7", "Do"}}}})
+}
+
+// politicaDe reads a cancellation policy from a form: percentages and
+// nights go in hundredths, as amounts.
+func politicaDe(r *http.Request) hotel.Politica {
+	return hotel.Politica{DiasCancelacion: atoi(r.FormValue("dias_cancelacion"), 0), NoReembolsable: r.FormValue("no_reembolsable") == "on",
+		PenalidadTipo: r.FormValue("penalidad_tipo"), Penalidad: parseMonto(r.FormValue("penalidad")),
+		AdelantoPorcentaje: parseMonto(r.FormValue("adelanto_porcentaje"))}
+}
+
+// montoOpcional reads an amount that may be left empty (nil).
+func montoOpcional(v string) *money.Amount {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	a := parseMonto(v)
+	return &a
+}
+
+// enteros reads the ids checked in a form.
+func enteros(v []string) []int32 {
+	out := []int32{}
+	for _, x := range v {
+		if n := atoi(x, -1); n >= 0 {
+			out = append(out, int32(n))
+		}
+	}
+	return out
+}
+
+// vistaTC is the company's commercial rate for its configuration section.
+type vistaTC struct {
+	Hoy                       facturacion.TipoCambio
+	Aviso                     string
+	Lista                     []facturacion.TipoCambio
+	MargenCompra, MargenVenta money.Amount
+}
+
+func (s *Server) tipoCambioVista(r *http.Request) vistaTC {
+	se := sess(r)
+	var v vistaTC
+	var err error
+	if v.Hoy, err = s.fac.TipoCambioComercial(r.Context(), se.EmpresaID, hoy()); err != nil {
+		v.Aviso, _ = msgError(err)
+	}
+	v.Lista, _ = s.fac.TiposCambioComerciales(r.Context(), se.EmpresaID)
+	v.MargenCompra, v.MargenVenta, _ = s.fac.MargenesTC(r.Context(), se.EmpresaID)
+	return v
+}
+
+// guardarTipoCambio saves the commercial rate of a day, removes it, or
+// saves the margins, from the section the hotel and the tills share.
+func (s *Server) guardarTipoCambio(r *http.Request) (string, error) {
+	se := sess(r)
+	switch r.FormValue("que") {
+	case "tipo_cambio":
+		compra, _ := money.ParseRate(r.FormValue("compra"))
+		venta, _ := money.ParseRate(r.FormValue("venta"))
+		return "Tipo de cambio guardado.", s.fac.GuardarTipoCambioComercial(r.Context(), se.EmpresaID,
+			facturacion.TipoCambio{Fecha: fechaDe(r, "fecha"), Compra: compra, Venta: venta})
+	case "tipo_cambio_eliminar":
+		return "Tipo de cambio eliminado.", s.fac.EliminarTipoCambioComercial(r.Context(), se.EmpresaID, fechaDe(r, "fecha"))
+	}
+	return "Márgenes del tipo de cambio guardados.", s.fac.GuardarMargenesTC(r.Context(), se.EmpresaID, parseMonto(r.FormValue("margen_compra")),
+		parseMonto(r.FormValue("margen_venta")))
 }

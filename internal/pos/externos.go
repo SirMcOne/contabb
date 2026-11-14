@@ -38,6 +38,7 @@ type Adelanto struct {
 	Importe                   money.Amount
 	Pagos                     []Pago
 	Producto                  string // the service its voucher is issued with; empty: no voucher
+	VueltoMoneda              string
 }
 
 // CobrarAdelanto records a deposit at an open shift. With a product it is
@@ -72,7 +73,11 @@ func (s *Service) adelantoSinComprobante(ctx context.Context, empresa int, turno
 	if len(errs) > 0 {
 		return 0, errs
 	}
-	pagos, recibido, _, err := Cobro(a.Importe, a.Pagos)
+	tc, err := s.tcPara(ctx, empresa, a.Pagos)
+	if err != nil {
+		return 0, err
+	}
+	cob, err := CobroMonedas(a.Importe, a.Pagos, tc, a.VueltoMoneda)
 	if err != nil {
 		return 0, err
 	}
@@ -82,16 +87,13 @@ func (s *Service) adelantoSinComprobante(ctx context.Context, empresa int, turno
 	}
 	defer tx.Rollback(ctx)
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre)
-		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, empresa, turno, a.Importe, recibido, strings.TrimSpace(a.Documento),
-		strings.TrimSpace(a.ClienteDoc), strings.ToUpper(strings.TrimSpace(a.ClienteNombre))).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre, recibido_usd)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, empresa, turno, a.Importe, cob.Recibido, strings.TrimSpace(a.Documento),
+		strings.TrimSpace(a.ClienteDoc), strings.ToUpper(strings.TrimSpace(a.ClienteNombre)), cob.RecibidoUSD).Scan(&id); err != nil {
 		return 0, err
 	}
-	for _, p := range pagos {
-		if _, err := tx.Exec(ctx, `INSERT INTO pos_pagos (venta_id, medio, importe, referencia) VALUES ($1,$2,$3,$4)`,
-			id, p.Medio, p.Importe, p.Referencia); err != nil {
-			return 0, err
-		}
+	if err := insertarPagos(ctx, tx, id, cob.Pagos); err != nil {
+		return 0, err
 	}
 	return id, tx.Commit(ctx)
 }
@@ -144,7 +146,7 @@ func (s *Service) adelantoConComprobante(ctx context.Context, empresa, usuario i
 	if err != nil {
 		return Resultado{}, err
 	}
-	r, err := s.Facturar(ctx, empresa, usuario, turno, Cobranza{CpeID: cid, Pagos: a.Pagos, Anticipo: doc})
+	r, err := s.Facturar(ctx, empresa, usuario, turno, Cobranza{CpeID: cid, Pagos: a.Pagos, Anticipo: doc, VueltoMoneda: a.VueltoMoneda})
 	if err != nil {
 		s.fac.Eliminar(ctx, empresa, cid)
 	}
@@ -193,6 +195,7 @@ type Cobranza struct {
 	Adelantos    []int64
 	PuedeCredito bool
 	Anticipo     string // the voucher is a deposit's: what it is for (R-000001)
+	VueltoMoneda string
 }
 
 // Facturar charges a voucher draft at an open shift: it takes the till's
@@ -243,16 +246,21 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 		return Resultado{}, contab.ValidationError{fmt.Sprintf("los adelantos (%s) superan el comprobante (%s)", adelantos.Display(), total.Display())}
 	}
 	resto := total - adelantos
-	pagos, recibido, vuelto, err := Cobro(resto, k.Pagos)
+	tc, err := s.tcPara(ctx, empresa, k.Pagos)
 	if err != nil {
 		return Resultado{}, err
 	}
+	cob, err := CobroMonedas(resto, k.Pagos, tc, k.VueltoMoneda)
+	if err != nil {
+		return Resultado{}, err
+	}
+	pagos := cob.Pagos
 	v.MedioPago = "CONTADO"
 	var credito money.Amount
 	for _, p := range pagos {
-		switch p.Medio {
-		case "efectivo":
-		case MedioCredito:
+		switch m, _ := medio(p.Medio); {
+		case m.Efectivo:
+		case p.Medio == MedioCredito:
 			credito = p.Importe
 		default:
 			v.MedioPago = strings.ToUpper(NombreMedio[p.Medio])
@@ -275,23 +283,20 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	if _, err := s.fac.Guardar(ctx, empresa, usuario, k.CpeID, v); err != nil {
 		return Resultado{}, err
 	}
-	r := Resultado{CpeID: k.CpeID, Total: resto, Vuelto: vuelto}
+	r := Resultado{CpeID: k.CpeID, Total: resto, Vuelto: cob.Vuelto, VueltoMoneda: cob.VueltoMoneda, VueltoSoles: cob.VueltoSoles}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return r, err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-		empresa, turno, k.CpeID, resto, recibido, k.Anticipo, map[bool]string{true: v.ClienteDoc}[k.Anticipo != ""],
-		map[bool]string{true: v.ClienteNombre}[k.Anticipo != ""]).Scan(&r.VentaID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre, recibido_usd)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+		empresa, turno, k.CpeID, resto, cob.Recibido, k.Anticipo, map[bool]string{true: v.ClienteDoc}[k.Anticipo != ""],
+		map[bool]string{true: v.ClienteNombre}[k.Anticipo != ""], cob.RecibidoUSD).Scan(&r.VentaID); err != nil {
 		return r, err
 	}
-	for _, p := range pagos {
-		if _, err := tx.Exec(ctx, `INSERT INTO pos_pagos (venta_id, medio, importe, referencia) VALUES ($1,$2,$3,$4)`,
-			r.VentaID, p.Medio, p.Importe, p.Referencia); err != nil {
-			return r, err
-		}
+	if err := insertarPagos(ctx, tx, r.VentaID, pagos); err != nil {
+		return r, err
 	}
 	if len(k.Adelantos) > 0 {
 		if _, err := tx.Exec(ctx, `UPDATE pos_ventas SET aplica_cpe_id=$3 WHERE empresa_id=$1 AND id = ANY($2)`, empresa, k.Adelantos, k.CpeID); err != nil {

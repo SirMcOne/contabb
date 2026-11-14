@@ -76,6 +76,14 @@ func (s *Server) comprobanteForm(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, fmt.Sprintf("/comprobantes/%d", id), http.StatusSeeOther)
 			return
 		}
+		for _, l := range v.Lines {
+			if l.MN != 0 || l.US != 0 {
+				// the form carries no fixed soles: it would lose them
+				setFlash(w, "El comprobante tiene importes en soles fijados por la diferencia de cambio; para cambiarlo, anúlelo y regístrelo de nuevo desde su módulo.")
+				http.Redirect(w, r, fmt.Sprintf("/comprobantes/%d", id), http.StatusSeeOther)
+				return
+			}
+		}
 		f = voucherForm{ID: v.ID, Numero: v.Numero, Subdiario: v.Subdiario, Fecha: v.Fecha.Format("2006-01-02"), Moneda: v.Moneda,
 			Conversion: v.Conversion, TipoCambio: v.TipoCambio.String(), Glosa: v.Glosa}
 		for _, l := range v.Lines {

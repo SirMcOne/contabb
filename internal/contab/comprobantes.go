@@ -66,6 +66,14 @@ type LineInput struct {
 	FechaDoc    time.Time
 	FechaVen    time.Time
 	Glosa       string
+	// MN fixes the soles of a line of a voucher in dollars instead of
+	// converting it at the voucher's rate: the historic value of the
+	// document it settles, or the line of the exchange difference (with
+	// Importe 0). Zero converts.
+	MN money.Amount
+	// US fixes the dollars of a line of a voucher in soles: cash in dollars
+	// at its own amount. Zero converts.
+	US money.Amount
 }
 
 type VoucherInput struct {
@@ -257,10 +265,10 @@ func (s *Service) save(ctx context.Context, empresa, usuario int, in VoucherInpu
 
 	for i, l := range lines {
 		if _, err := tx.Exec(ctx, `INSERT INTO comprobante_lineas (comprobante_id, secuencia, empresa_id, cuenta, anexo_tipo, anexo_codigo,
-				centro_costo, dh, importe, importe_mn, importe_us, tipo_doc, num_doc, fecha_doc, fecha_ven, glosa, automatica)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+				centro_costo, dh, importe, importe_mn, importe_us, tipo_doc, num_doc, fecha_doc, fecha_ven, glosa, automatica, mn_fijo, us_fijo)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
 			id, i+1, empresa, l.Cuenta, l.AnexoTipo, l.AnexoCodigo, l.CentroCosto, l.DH, l.Importe, l.ImporteMN, l.ImporteUS,
-			l.TipoDoc, l.NumDoc, nullTime(l.FechaDoc), nullTime(l.FechaVen), l.Glosa, l.Automatica); err != nil {
+			l.TipoDoc, l.NumDoc, nullTime(l.FechaDoc), nullTime(l.FechaVen), l.Glosa, l.Automatica, l.MN != 0, l.US != 0); err != nil {
 			return 0, err
 		}
 	}
@@ -348,7 +356,18 @@ func (s *Service) buildLines(ctx context.Context, tx pgx.Tx, empresa int, in Vou
 		if li.DH != "D" && li.DH != "H" {
 			errs = append(errs, fmt.Sprintf("línea %d: indique Debe o Haber", n))
 		}
-		if li.Importe <= 0 {
+		if in.Moneda != "US" {
+			li.MN = 0
+		} else {
+			li.US = 0
+		}
+		if li.US < 0 {
+			errs = append(errs, fmt.Sprintf("línea %d: el importe en dólares no puede ser negativo", n))
+		}
+		switch {
+		case li.MN < 0:
+			errs = append(errs, fmt.Sprintf("línea %d: el importe en soles no puede ser negativo", n))
+		case li.Importe < 0 || li.Importe == 0 && li.MN == 0:
 			errs = append(errs, fmt.Sprintf("línea %d: el importe debe ser mayor que cero", n))
 		}
 		if a.tipoAnexo != "" {
@@ -385,6 +404,12 @@ func (s *Service) buildLines(ctx context.Context, tx pgx.Tx, empresa int, in Vou
 
 		l := Line{LineInput: li, AnexoTipo: a.tipoAnexo}
 		convert(&l, in.Moneda, in.TipoCambio)
+		if li.MN != 0 {
+			l.ImporteMN = li.MN
+		}
+		if li.US != 0 {
+			l.ImporteUS = li.US
+		}
 		out = append(out, l)
 
 		// class 9 destination, in cascade: the line's cost center (or its
@@ -430,6 +455,25 @@ func (s *Service) buildLines(ctx context.Context, tx pgx.Tx, empresa int, in Vou
 		return nil, ValidationError{fmt.Sprintf("el comprobante no cuadra: Debe %s, Haber %s, diferencia %s",
 			d.Display(), h.Display(), (d - h).Display())}, nil
 	}
+	// with soles fixed, the voucher must add up in soles as given: the
+	// exchange difference line (CuadrarCambio) absorbs the rest
+	var dmn, hmn money.Amount
+	fijo := false
+	for _, l := range out {
+		fijo = fijo || l.MN != 0
+		if l.DH == "D" {
+			dmn += l.ImporteMN
+		} else {
+			hmn += l.ImporteMN
+		}
+	}
+	if fijo {
+		if dmn != hmn {
+			return nil, ValidationError{fmt.Sprintf("el comprobante no cuadra en soles: Debe %s, Haber %s; falta la línea de diferencia de cambio",
+				dmn.Display(), hmn.Display())}, nil
+		}
+		return out, nil, nil
+	}
 	balanceRounding(out, in.Moneda)
 	return out, nil, nil
 }
@@ -468,9 +512,11 @@ func balanceRounding(lines []Line, moneda string) {
 	if diff < 0 {
 		side, diff = "H", -diff
 	}
+	// a line with its dollars fixed (cash in dollars) keeps them
+	fija := func(l *Line) bool { return moneda == "MN" && l.US != 0 }
 	best := -1
 	for i := range lines {
-		if lines[i].DH == side && (best < 0 || *other(&lines[i]) > *other(&lines[best])) {
+		if lines[i].DH == side && !fija(&lines[i]) && (best < 0 || *other(&lines[i]) > *other(&lines[best])) {
 			best = i
 		}
 	}
@@ -575,7 +621,7 @@ func (s *Service) Get(ctx context.Context, empresa int, id int64) (*Voucher, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT l.secuencia, l.cuenta, COALESCE(k.descripcion,''), l.anexo_tipo, l.anexo_codigo,
 			COALESCE(a.descripcion,''), l.centro_costo, l.dh, l.importe::text, l.importe_mn::text, l.importe_us::text, l.tipo_doc,
-			l.num_doc, COALESCE(l.fecha_doc, '0001-01-01'), COALESCE(l.fecha_ven, '0001-01-01'), l.glosa, l.automatica
+			l.num_doc, COALESCE(l.fecha_doc, '0001-01-01'), COALESCE(l.fecha_ven, '0001-01-01'), l.glosa, l.automatica, l.mn_fijo, l.us_fijo
 		FROM comprobante_lineas l
 		LEFT JOIN cuentas k ON k.empresa_id=l.empresa_id AND k.codigo=l.cuenta
 		LEFT JOIN anexos a ON a.empresa_id=l.empresa_id AND a.tipo=l.anexo_tipo AND a.codigo=l.anexo_codigo
@@ -586,9 +632,16 @@ func (s *Service) Get(ctx context.Context, empresa int, id int64) (*Voucher, err
 	defer rows.Close()
 	for rows.Next() {
 		var l Line
+		var fijo, usFijo bool
 		if err := rows.Scan(&l.Secuencia, &l.Cuenta, &l.CuentaDesc, &l.AnexoTipo, &l.AnexoCodigo, &l.AnexoDesc, &l.CentroCosto, &l.DH,
-			&l.Importe, &l.ImporteMN, &l.ImporteUS, &l.TipoDoc, &l.NumDoc, &l.FechaDoc, &l.FechaVen, &l.Glosa, &l.Automatica); err != nil {
+			&l.Importe, &l.ImporteMN, &l.ImporteUS, &l.TipoDoc, &l.NumDoc, &l.FechaDoc, &l.FechaVen, &l.Glosa, &l.Automatica, &fijo, &usFijo); err != nil {
 			return nil, err
+		}
+		if fijo {
+			l.MN = l.ImporteMN
+		}
+		if usFijo {
+			l.US = l.ImporteUS
 		}
 		if l.FechaDoc.Year() == 1 {
 			l.FechaDoc = time.Time{}

@@ -4,7 +4,7 @@
   <h1>Check-out · estadía {{$e.Codigo}} · habitación {{$e.Habitacion}}</h1>
   <div class="actions-inline"><a class="button" href="/hotel/estadias/{{$e.ID}}">Volver a la estadía</a></div>
 </div>
-<p class="muted">{{$e.Titular.Nombre}} · llegó el {{fecha $e.Llegada}} · salida prevista {{fecha $e.SalidaPrevista}} · S/ {{amt0 $e.Precio}} por noche ·
+<p class="muted">{{$e.Titular.Nombre}} · llegó el {{fecha $e.Llegada}} · salida prevista {{fecha $e.SalidaPrevista}} · {{if eq $e.Moneda "USD"}}US${{else}}S/{{end}} {{amt0 $e.Precio}} por noche ·
   paga {{$e.ClienteNombre}}</p>
 {{if $d.PorAplicar}}<p>Adelantos por aplicar: <strong>S/ {{amt0 $d.PorAplicar}}</strong>. Se descuentan del folio que elija.</p>{{end}}
 
@@ -38,7 +38,11 @@
         60 días en el país (registre su país de residencia y su fecha de ingreso al país). El folio solo lleva noches: pase los consumos al otro
         folio. Se emite por el envío directo a SUNAT.</p>
       <p class="wide">Por cobrar: <strong>S/ {{amt0 .Saldo}}</strong>{{if and $d.PorAplicar (not .In.Adelantos)}} (sin los adelantos){{end}}</p>
-      {{range $d.Medios}}<label>{{index $nm .}} <input name="{{$f}}_{{.}}" value="{{index $m .}}" inputmode="decimal" class="num"></label>{{end}}
+      {{range $d.Medios}}{{$usd := usdMedio .}}{{if or (not $usd) $d.ConTC}}<label>{{index $nm .}}{{if $usd}} (US$){{end}} <input name="{{$f}}_{{.}}" value="{{index $m .}}" inputmode="decimal" class="num"></label>{{end}}{{end}}
+      {{if $d.ConTC}}<label>Vuelto en <select name="{{$f}}_vuelto_moneda"><option value="">Automático</option><option value="PEN">Soles</option>
+        <option value="USD">Dólares</option></select></label>
+      <p class="wide muted">Tipo de cambio comercial: compra {{$d.TC.Compra.Display}}. Los dólares que entrega el cliente valen la compra; si paga solo con
+        dólares y sobra, el vuelto se sugiere en dólares.</p>{{end}}
       {{if $d.Credito}}<label>Crédito <input name="{{$f}}_{{$d.MedioCredito}}" value="{{index $m $d.MedioCredito}}" inputmode="decimal" class="num"></label>{{end}}
       <p class="wide muted">Con RUC sale factura; si no, boleta. Lo que no se indique en otro medio se cobra en efectivo{{if $d.Credito}}; el crédito usa la
         línea de crédito del cliente{{end}}.</p>

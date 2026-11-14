@@ -5,7 +5,7 @@
   <div class="actions-inline"><a class="button" href="/hotel/calendario?desde={{$r.Llegada.Format "2006-01-02"}}">Calendario</a></div>
 </div>
 {{if $r.ID}}<p class="muted">Creada el {{fechahora $r.Creado}}{{with $r.Usuario}} por {{.}}{{end}}{{with $r.Motivo}} · motivo: {{.}}{{end}} ·
-  {{$r.Noches}} noches · total S/ {{amt0 $r.Total}}</p>{{end}}
+  {{$r.Noches}} noches · total {{$r.Simbolo}} {{amt0 $r.Total}}</p>{{end}}
 <form method="post" action="/hotel/reservas" class="stack" data-hot-reserva>
   <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{if $r.ID}}{{$r.ID}}{{end}}">
   <fieldset {{if not $edita}}disabled{{end}}>
@@ -17,18 +17,22 @@
     <label>Correo <input name="correo" type="email" value="{{$r.Correo}}"></label>
     <label>Llegada <input type="date" name="llegada" value="{{$r.Llegada.Format "2006-01-02"}}" required></label>
     <label>Salida <input type="date" name="salida" value="{{$r.Salida.Format "2006-01-02"}}" required></label>
+    <label>Moneda <select name="moneda">{{range $d.Monedas}}<option value="{{.}}" {{if eq . $r.Moneda}}selected{{end}}>{{index $d.Simbolo .}} · {{if eq . "USD"}}Dólares{{else}}Soles{{end}}</option>{{end}}</select></label>
+    <label>Código promocional <input name="codigo_promocional" value="{{$r.CodigoPromocional}}" autocomplete="off"></label>
     <label>Canal <select name="canal">{{range $d.Canales}}<option value="{{.}}" {{if eq . $r.Canal}}selected{{end}}>{{index $d.NombreCanal .}}</option>{{end}}</select></label>
   </div>
   <h2>Habitaciones</h2>
   <div class="table-wrap">
   <table class="grid">
-    <thead><tr><th>Tipo</th><th>Habitación</th><th class="num">Adultos</th><th>Edades de los menores</th><th class="num">Precio por noche</th><th>Huésped</th></tr></thead>
+    <thead><tr><th>Tipo</th><th>Habitación</th><th class="num">Adultos</th><th>Edades de los menores</th><th>Plan</th><th>Paquete</th><th class="num">Precio por noche</th><th>Huésped</th></tr></thead>
     <tbody>
     {{range $d.Filas}}{{$l := .}}<tr data-hot-linea>
       <td><select name="tipo" aria-label="Tipo"><option value="">—</option>{{range $d.Tipos}}<option value="{{.ID}}" {{if eq .ID $l.TipoID}}selected{{end}}>{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></td>
       <td><select name="habitacion" aria-label="Habitación"><option value="">Asignar después</option>{{range $d.Habitaciones}}<option value="{{.ID}}" data-tipo="{{.TipoID}}" {{if eq .ID $l.HabitacionID}}selected{{end}}>{{.Numero}} ({{.Tipo}})</option>{{end}}</select></td>
       <td><input name="adultos" value="{{if $l.Adultos}}{{$l.Adultos}}{{end}}" inputmode="numeric" class="num" size="3" placeholder="1" aria-label="Adultos"></td>
       <td><input name="edades" value="{{$l.Edades}}" size="8" placeholder="{{if and $l.Ninos (not $l.Edades)}}{{$l.Ninos}} sin edad{{else}}8, 2{{end}}" aria-label="Edades de los menores"></td>
+      <td><select name="plan" aria-label="Plan"><option value="0">Rack</option>{{range $d.Planes}}<option value="{{.ID}}" {{if eq .ID $l.PlanID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}{{if and $l.PlanID (not $edita)}}<option value="{{$l.PlanID}}" selected>{{$l.Plan}}</option>{{end}}</select></td>
+      <td><select name="paquete" aria-label="Paquete"><option value="0">—</option>{{range $d.Paquetes}}<option value="{{.ID}}" {{if eq .ID $l.PaqueteID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}{{if and $l.PaqueteID (not $edita)}}<option value="{{$l.PaqueteID}}" selected>{{$l.Paquete}}</option>{{end}}</select></td>
       <td><input name="precio" value="{{if $l.Precio}}{{$l.Precio.String}}{{end}}" inputmode="decimal" class="num" size="8" placeholder="según tarifa" aria-label="Precio por noche" data-hot-precio></td>
       <td><input name="huesped" value="{{$l.Huesped}}" placeholder="el cliente" aria-label="Huésped"></td></tr>{{end}}
     </tbody>
@@ -37,7 +41,17 @@
   <p class="muted">Indique los adultos y la edad de cada menor al llegar, separadas por comas: según la configuración, un menor es niño o
     infante, y desde cierta edad cuenta como adulto. Quien pase la ocupación base del tipo paga su precio de adicional por noche. Sin precio,
     la reserva toma el promedio de las tarifas de cada noche (temporadas y días de la semana) más los adicionales; el sugerido aparece al
-    elegir el tipo. Cada noche queda con el precio cotizado al guardar, aunque luego cambien las tarifas. La habitación puede asignarse después: mientras tanto la reserva descuenta la disponibilidad de su tipo.</p>
+    elegir el tipo. Un plan tarifario cambia el precio sobre el rack y trae su política de cancelación y adelanto. Cada noche queda con el
+    precio cotizado al guardar, aunque luego cambien las tarifas, y cada habitación con la política de su plan. Una reserva va en una moneda:
+    todas sus habitaciones usan planes de esa moneda (el rack es en soles). Las noches en dólares se cargan en soles al tipo de cambio del
+    hotel de cada día, y la cuenta guarda el importe en dólares y el tipo de cambio. Un paquete suma sus
+    componentes (el precio por noche los incluye) y se vende siempre a su cotización. Las promociones que valen (código, reserva anticipada,
+    última hora, estancia larga) se descuentan solas, salvo con un precio escrito a mano o un paquete de precio propio. La habitación puede asignarse después: mientras tanto la reserva descuenta la disponibilidad de su tipo.</p>
+  {{if $r.ID}}<ul class="muted">{{range $r.Lineas}}<li>Habitación {{.Linea}} ({{.Tipo}}, {{if .Plan}}{{.Plan}}{{else}}Rack{{end}}{{with .Paquete}}, paquete {{.}}{{end}}): {{.Politica.Texto}}.</li>{{end}}
+    {{range $r.Promociones}}<li>Habitación {{.Linea}}: promoción {{.Nombre}}, -{{$r.Simbolo}} {{amt0 .Descuento}}.</li>{{end}}
+    {{range $r.Componentes}}<li>Habitación {{.Linea}}{{with .Fecha}}, noche del {{fecha .}}{{end}}: {{.Cantidad}} × {{.Descripcion}} (paquete), S/ {{amt0 .Importe}}{{if .Cargado}}, cargado{{end}}.</li>{{end}}
+    {{if eq $r.Estado "tentativa"}}{{with $r.Adelanto}}<li>Adelanto que pide para confirmarse: {{$r.Simbolo}} {{amt0 .}}{{if eq $r.Moneda "USD"}} (se cobra en soles al tipo de cambio del hotel){{end}}.</li>{{end}}{{end}}
+    {{if and $r.Penalidad (or (eq $r.Estado "cancelada") (eq $r.Estado "no_show"))}}<li>Penalidad según la política: {{$r.Simbolo}} {{amt0 $r.Penalidad}}.</li>{{end}}</ul>{{end}}
   <label>Observaciones <textarea name="observaciones" rows="2">{{$r.Observaciones}}</textarea></label>
   {{if $edita}}<div class="actions"><button class="primary">Guardar reserva</button></div>{{end}}
   </fieldset>
@@ -47,16 +61,17 @@
 {{if and $r.ID $r.Editable}}<form method="post" action="/hotel/reservas/{{$r.ID}}/cancelar" class="inline" data-confirm="¿Cancelar la reserva {{$r.Codigo}}?">
   <input type="hidden" name="csrf" value="{{$csrf}}"><input name="motivo" placeholder="Motivo de la cancelación" required aria-label="Motivo">
   <button class="danger">Cancelar reserva</button></form>{{end}}
-{{if $r.ID}}{{template "hot_adelantos" (dict "Lista" .Data.Adelantos "Accion" (printf "/hotel/reservas/%d/adelanto" $r.ID)
+{{if $r.ID}}{{template "hot_adelantos" (dict "ConTC" .Data.ConTC "TC" .Data.TC "Lista" .Data.Adelantos "Accion" (printf "/hotel/reservas/%d/adelanto" $r.ID)
   "Abierta" (or $r.Editable (eq $r.Estado "en_casa")) "Medios" .Data.Medios "NombreMedio" .Data.NombreMedio "CSRF" $csrf)}}{{end}}
 {{if and $r.ID .Data.PorAplicar (or (eq $r.Estado "cancelada") (eq $r.Estado "no_show"))}}
 <h2>Liquidar los adelantos</h2>
 <form method="post" action="/hotel/reservas/{{$r.ID}}/liquidar" class="form-grid" data-confirm="¿Liquidar los adelantos de la reserva {{$r.Codigo}}?">
   <input type="hidden" name="csrf" value="{{$csrf}}">
-  <label>Penalidad que se retiene (con IGV) <input name="retener" value="0.00" inputmode="decimal" class="num"></label>
+  <label>Penalidad que se retiene (con IGV) <input name="retener" value="{{.Data.Retener.String}}" inputmode="decimal" class="num"></label>
   <label>Se devuelve por <select name="medio"><option value="efectivo">Efectivo, de la caja de la recepción</option>
     <option value="transferencia">Transferencia</option></select></label>
-  <p class="wide muted">Adelantos por aplicar: S/ {{amt0 .Data.PorAplicar}}. La penalidad se factura con el producto de penalidad y se paga con los
+  <p class="wide muted">Adelantos por aplicar: S/ {{amt0 .Data.PorAplicar}}. Se propone la penalidad de la política ({{$r.Simbolo}} {{amt0 $r.Penalidad}}{{if eq $r.Moneda "USD"}}, S/ {{amt0 .Data.PenalidadSoles}} al tipo de cambio del hotel de hoy{{end}}),
+    hasta los adelantos; puede cambiarla. La penalidad se factura con el producto de penalidad y se paga con los
     adelantos (el comprobante los deduce y suma cero); el resto se devuelve con una nota de crédito de cada comprobante de anticipo. El efectivo
     sale del turno abierto de la caja de la recepción.</p>
   <div class="actions wide"><button>Liquidar adelantos</button></div>

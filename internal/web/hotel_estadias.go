@@ -160,9 +160,10 @@ func (s *Server) hotEstadia(w http.ResponseWriter, r *http.Request) {
 	}
 	adelantos, _ := s.hot.AdelantosEstadia(r.Context(), se.EmpresaID, e)
 	porAplicar, _ := hotel.PorAplicar(adelantos)
+	tc, errTC := s.fac.TipoCambioComercial(r.Context(), se.EmpresaID, hoy())
 	s.render(w, r, "hot_estadia", page{Title: "Estadía " + e.Codigo(), S: se, Active: "hot-recepcion", Data: map[string]any{
 		"E": e, "NombreConcepto": hotel.NombreConcepto, "Anular": se.Puede("hotel_anular"), "Adelantos": adelantos, "PorAplicar": porAplicar,
-		"Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Paises": hotel.Paises, "Regiones": hotel.Regiones, "Motivos": hotel.MotivosT1}})
+		"Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "TC": tc, "ConTC": errTC == nil, "Paises": hotel.Paises, "Regiones": hotel.Regiones, "Motivos": hotel.MotivosT1}})
 }
 
 // hotEstadiaAccion adds a charge to a folio, voids one or receives a
@@ -197,7 +198,7 @@ func (s *Server) hotEstadiaAccion(w http.ResponseWriter, r *http.Request) {
 		err = s.hot.AnularCargo(r.Context(), se.EmpresaID, se.UsuarioID, cargo, r.FormValue("motivo"), se.Puede("hotel_anular"))
 		msg = "Cargo anulado."
 	case "adelanto":
-		importe, pagos := pagoAdelanto(r)
+		importe, pagos := s.pagoAdelanto(r)
 		var res pos.Resultado
 		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, 0, id, importe, pagos)
 		msg = s.mensajeAdelanto(r, res)

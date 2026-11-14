@@ -126,6 +126,7 @@ type Estadia struct {
 	Numero                    int
 	ReservaID                 int64
 	Reserva                   string
+	Moneda                    string // of its price: its booking's (the nights in dollars are charged in soles)
 	HabitacionID              int
 	Habitacion, Tipo          string
 	Llegada, SalidaPrevista   time.Time
@@ -189,9 +190,11 @@ type Cargo struct {
 // Facturado tells whether the charge's order is already in a voucher.
 func (c Cargo) Facturado() bool { return c.CpeID != 0 }
 
-var NombreConcepto = map[string]string{"noche": "Noche", "consumo": "Consumo", "servicio": "Servicio", "ajuste": "Ajuste"}
+var NombreConcepto = map[string]string{"noche": "Noche", "consumo": "Consumo", "servicio": "Servicio", "ajuste": "Ajuste", "paquete": "Paquete",
+	"alimentacion": "Alimentación (paquete)"}
 
-const estadiaSelect = `SELECT e.id, e.numero, COALESCE(e.reserva_id, 0), COALESCE('R-' || lpad(r.numero::text, 6, '0'), ''), e.habitacion_id, h.numero, t.codigo,
+const estadiaSelect = `SELECT e.id, e.numero, COALESCE(e.reserva_id, 0), COALESCE('R-' || lpad(r.numero::text, 6, '0'), ''), COALESCE(r.moneda, 'PEN'),
+		e.habitacion_id, h.numero, t.codigo,
 		e.llegada, e.salida_prevista, e.checkin, e.checkout, e.precio, e.cliente_tipo, e.cliente_doc, e.cliente_nombre, e.estado, e.observaciones,
 		COALESCE(u.alias, '')
 	FROM hot_estadias e JOIN hot_habitaciones h ON h.id = e.habitacion_id JOIN hot_tipos t ON t.id = h.tipo_id
@@ -199,7 +202,7 @@ const estadiaSelect = `SELECT e.id, e.numero, COALESCE(e.reserva_id, 0), COALESC
 
 func scanEstadia(row pgx.CollectableRow) (Estadia, error) {
 	var e Estadia
-	return e, row.Scan(&e.ID, &e.Numero, &e.ReservaID, &e.Reserva, &e.HabitacionID, &e.Habitacion, &e.Tipo, &e.Llegada, &e.SalidaPrevista,
+	return e, row.Scan(&e.ID, &e.Numero, &e.ReservaID, &e.Reserva, &e.Moneda, &e.HabitacionID, &e.Habitacion, &e.Tipo, &e.Llegada, &e.SalidaPrevista,
 		&e.Checkin, &e.Checkout, &e.Precio, &e.ClienteTipo, &e.ClienteDoc, &e.ClienteNombre, &e.Estado, &e.Observaciones, &e.Usuario)
 }
 
@@ -531,9 +534,14 @@ type NuevoCargo struct {
 	Producto    string
 	Cantidad    string
 	Precio      money.Amount // per unit, with IGV; 0: the catalogue's
-	Concepto    string       // servicio, consumo or ajuste
+	Concepto    string       // servicio, consumo, ajuste, or a package's paquete or alimentacion
 	Descripcion string       // "": the product's
 	Folio       string
+	CentroCosto string // of its sales line
+	// a charge converted from another currency: what it was and the rate
+	MonedaOrigen  string
+	ImporteOrigen money.Amount
+	TCOrigen      money.Rate
 }
 
 // valorSinIGV is a price with IGV less the IGV of an item at a rate
@@ -575,7 +583,7 @@ func (s *Service) cargar(ctx context.Context, empresa, usuario int, e Estadia, d
 		cant = "1"
 	}
 	item := cpe.Item{Producto: p.Codigo, Unidad: p.Unidad, CodigoSunat: p.CodigoSunat, Descripcion: primero(strings.TrimSpace(c.Descripcion), p.Descripcion),
-		Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas}
+		Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas, CentroCosto: c.CentroCosto}
 	tasa, err := s.fac.TasaComprobante(ctx, empresa, dia.Format("2006-01-02"), []cpe.Item{item})
 	if err != nil {
 		return 0, err
@@ -601,8 +609,17 @@ func (s *Service) cargar(ctx context.Context, empresa, usuario int, e Estadia, d
 		folio = "A"
 	}
 	var id int64
-	err = s.pool.QueryRow(ctx, `INSERT INTO hot_cargos (empresa_id, estadia_id, fecha, concepto, descripcion, importe, orden_id, folio, usuario_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9, 0)) RETURNING id`, empresa, e.ID, dia, c.Concepto, item.Descripcion, importe, orden, folio, usuario).Scan(&id)
+	var origen *money.Amount
+	var tc *money.Rate
+	if c.MonedaOrigen == "" || c.MonedaOrigen == "PEN" {
+		c.MonedaOrigen = "PEN"
+	} else {
+		origen, tc = &c.ImporteOrigen, &c.TCOrigen
+	}
+	err = s.pool.QueryRow(ctx, `INSERT INTO hot_cargos (empresa_id, estadia_id, fecha, concepto, descripcion, importe, orden_id, folio, usuario_id,
+			moneda_origen, importe_origen, tc_origen)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9, 0),$10,$11,$12) RETURNING id`, empresa, e.ID, dia, c.Concepto, item.Descripcion, importe, orden, folio,
+		usuario, c.MonedaOrigen, origen, tc).Scan(&id)
 	if err != nil {
 		s.fac.AnularOrden(ctx, empresa, orden)
 		if strings.Contains(err.Error(), "hot_cargos_noche") {
@@ -716,13 +733,28 @@ func (s *Service) CerrarDia(ctx context.Context, empresa, usuario int, dia time.
 		}
 		r.Noches++
 	}
-	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas r SET estado='no_show', modificado=now()
+	rows, err = s.pool.Query(ctx, `UPDATE hot_reservas r SET estado='no_show', modificado=now()
 		WHERE r.empresa_id=$1 AND r.estado IN ('tentativa', 'confirmada') AND r.llegada <= $2
-			AND NOT EXISTS (SELECT 1 FROM hot_estadias e WHERE e.reserva_id = r.id)`, empresa, dia)
+			AND NOT EXISTS (SELECT 1 FROM hot_estadias e WHERE e.reserva_id = r.id)
+		RETURNING r.id`, empresa, dia)
 	if err != nil {
 		return r, err
 	}
-	r.NoShow = int(t.RowsAffected())
+	noShow, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return r, err
+	}
+	r.NoShow = len(noShow)
+	// each keeps the penalty its policies give for not showing
+	for _, id := range noShow {
+		res, err := s.Reserva(ctx, empresa, id)
+		if err != nil {
+			return r, err
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET penalidad=$2 WHERE id=$1`, id, res.PenalidadSegun(dia, true)); err != nil {
+			return r, err
+		}
+	}
 	// the rooms occupied are made up the next morning
 	if _, err := s.pool.Exec(ctx, `UPDATE hot_habitaciones h SET estado_limpieza='sucia', limpieza_cambio=now(), limpieza_usuario_id=NULLIF($2, 0)
 		WHERE h.empresa_id=$1 AND h.estado_limpieza = 'limpia'
@@ -744,16 +776,85 @@ func (s *Service) cargarNoche(ctx context.Context, empresa, usuario int, cfg Con
 		return contab.ValidationError{"indique el producto del alojamiento en la configuración del hotel"}
 	}
 	precio := e.Precio
+	desc := fmt.Sprintf("Alojamiento hab. %s noche del %s", e.Habitacion, fecha(dia))
 	if e.ReservaID != 0 {
-		var congelado money.Amount
-		if err := s.pool.QueryRow(ctx, `SELECT n.base + n.adicional FROM hot_reserva_noches n JOIN hot_estadias x ON x.reserva_id = n.reserva_id
-				AND x.reserva_linea = n.linea WHERE x.id=$1 AND n.fecha=$2`, e.ID, dia).Scan(&congelado); err == nil {
+		var congelado, descuento money.Amount
+		if err := s.pool.QueryRow(ctx, `SELECT n.base + n.adicional + n.ajuste - n.descuento, n.descuento FROM hot_reserva_noches n
+				JOIN hot_estadias x ON x.reserva_id = n.reserva_id AND x.reserva_linea = n.linea WHERE x.id=$1 AND n.fecha=$2`, e.ID, dia).
+			Scan(&congelado, &descuento); err == nil {
 			precio = congelado
+			if descuento > 0 { // the discount shows in the voucher
+				desc += fmt.Sprintf(" (promoción: -%s)", descuento.Display())
+			}
 		}
 	}
-	_, err := s.cargar(ctx, empresa, usuario, e, dia, NuevoCargo{Producto: producto, Precio: precio, Concepto: "noche",
-		Descripcion: fmt.Sprintf("Alojamiento hab. %s noche del %s", e.Habitacion, fecha(dia))})
-	return err
+	nc := NuevoCargo{Producto: producto, Precio: precio, Concepto: "noche", Descripcion: desc}
+	if e.Moneda == "USD" {
+		// a night in dollars is charged in soles at the hotel's selling rate of the day
+		tc, err := s.TipoCambioHotel(ctx, empresa, dia)
+		if err != nil {
+			return err
+		}
+		nc.MonedaOrigen, nc.ImporteOrigen, nc.TCOrigen = "USD", precio, tc.Venta
+		nc.Precio = tc.ASoles(precio)
+		nc.Descripcion += fmt.Sprintf(" (US$ %s a %s)", precio.Display(), tc.Venta.Display())
+	}
+	if _, err := s.cargar(ctx, empresa, usuario, e, dia, nc); err != nil {
+		return err
+	}
+	return s.cargarComponentes(ctx, empresa, usuario, e, dia)
+}
+
+// cargarComponentes charges a stay with the components of its booking's
+// package that go with a night (those of the stay, with the first night
+// charged), each as its own line at its allocated price.
+func (s *Service) cargarComponentes(ctx context.Context, empresa, usuario int, e Estadia, dia time.Time) error {
+	if e.ReservaID == 0 {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT c.id, c.producto, c.descripcion, trim_scale(c.cantidad)::text, c.importe, c.alimentacion, c.centro_costo
+		FROM hot_reserva_componentes c JOIN hot_estadias x ON x.reserva_id = c.reserva_id AND x.reserva_linea = c.linea
+		WHERE x.id=$1 AND c.cargo_id IS NULL AND (c.fecha = $2 OR c.fecha IS NULL) ORDER BY c.fecha NULLS FIRST, c.id`, e.ID, dia)
+	if err != nil {
+		return err
+	}
+	type componente struct {
+		id                       int64
+		producto, desc, cantidad string
+		importe                  money.Amount
+		alimentacion             bool
+		centro                   string
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (componente, error) {
+		var c componente
+		return c, row.Scan(&c.id, &c.producto, &c.desc, &c.cantidad, &c.importe, &c.alimentacion, &c.centro)
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range list {
+		if c.importe <= 0 {
+			continue
+		}
+		concepto := "paquete"
+		if c.alimentacion {
+			concepto = "alimentacion"
+		}
+		desc := c.desc
+		if c.cantidad != "1" {
+			desc = c.cantidad + " × " + desc
+		}
+		// one line for the whole quantity, so the allocated price adds up to the cent
+		cargo, err := s.cargar(ctx, empresa, usuario, e, dia, NuevoCargo{Producto: c.producto, Precio: c.importe, Concepto: concepto,
+			Descripcion: desc + " (paquete)", CentroCosto: c.centro})
+		if err != nil {
+			return err
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE hot_reserva_componentes SET cargo_id=$2 WHERE id=$1`, c.id, cargo); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func primero(v ...string) string {

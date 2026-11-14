@@ -270,6 +270,8 @@ var funcs = template.FuncMap{
 		return template.HTML(out.String())
 	},
 	"neg": func(a money.Amount) bool { return a < 0 },
+	// usdMedio tells whether a means of payment of the till is in dollars
+	"usdMedio": func(medio string) bool { return pos.MonedaMedio[medio] == "USD" },
 	"abs": func(a money.Amount) money.Amount {
 		if a < 0 {
 			return -a

@@ -18,7 +18,8 @@ En **Licencia → Empresas** el administrador ve las empresas de la licencia. Ca
 - subdiarios, monedas y tipos de documento en las tablas generales;
 - un plan de cuentas **básico**, **intermedio** (PCGE hasta 5 dígitos) o **completo**, que luego se puede ampliar o importar.
 
-Los datos de la empresa activa se modifican en **Empresa** (razón social y RUC).
+Los datos de la empresa activa se modifican en **Empresa**: razón social, RUC y las cuentas de **diferencia de cambio** (ganancia y
+pérdida). En blanco, se usan las del plan contable de su país: 776101 y 676101 en el PCGE.
 
 ## Usuarios
 

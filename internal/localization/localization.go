@@ -49,6 +49,9 @@ type ReglasRegistro struct {
 	CuentaImpuesto   string     // prefix of the sales tax (VAT) account
 	TasaImpuesto     money.Rate // sales tax rate, in millionths (0.18 = 180_000)
 	TipoDocIDFiscal  string     // identity-document type that holds a tax ID ("6" RUC in Peru)
+	// the accounts of the realized exchange difference, gain and loss, when
+	// the company sets none
+	DifCambioGanancia, DifCambioPerdida string
 }
 
 // FilaTabla is a row of a general table.

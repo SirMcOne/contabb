@@ -31,7 +31,9 @@ func TestHospedajeNoDomiciliado(t *testing.T) {
 		func(c *cpe.Comprobante) { x := *h; x.Dias = 61; c.Hospedaje = &x },
 		func(c *cpe.Comprobante) { x := *h; x.DocTipo = "1"; c.Hospedaje = &x },
 		func(c *cpe.Comprobante) { x := *h; x.IngresoPais = ""; c.Hospedaje = &x },
-		func(c *cpe.Comprobante) { c.Items = []cpe.Item{c.Items[0], {Unidad: "NIU", Descripcion: "AGUA", Cantidad: "1", ValorUnitario: "2", TipoIGV: 1}} },
+		func(c *cpe.Comprobante) {
+			c.Items = []cpe.Item{c.Items[0], {Unidad: "NIU", Descripcion: "AGUA", Cantidad: "1", ValorUnitario: "2", TipoIGV: 1}}
+		},
 	} {
 		c := *v
 		mal(&c)

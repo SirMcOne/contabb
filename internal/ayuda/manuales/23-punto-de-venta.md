@@ -23,6 +23,8 @@ para llevar y delivery, los envían a cocina y dan la precuenta, pero no cobran 
 En **Punto de venta → Configuración**:
 
 1. Indique las **cuentas de los medios de pago**: tarjeta, Yape / Plin y transferencia. Son cuentas de caja y bancos (10) y, si la cuenta lo exige, se indica su anexo (la cuenta corriente).
+   Para cobrar con **tarjeta** o **transferencia en dólares**, indique también sus cuentas en moneda extranjera (por ejemplo, la cuenta
+   corriente en dólares, 104). Yape y Plin solo operan en soles.
 2. Cree las **cajas**. Para cada una indique:
    - la serie de boletas, y la de facturas si la caja las emite (deben estar habilitadas en Facturación → Configuración);
    - la **lista de precios**, si la caja no vende al precio del producto;
@@ -35,7 +37,8 @@ En **Punto de venta → Configuración**:
      el comprobante siempre se envía al cobrar, porque el OSE firma y envía a la vez;
    - qué **atiende**: mostrador, para llevar, delivery y mesas;
    - si **carga consumos a las habitaciones del hotel** (ver el manual de Hotel, «Cargo a habitación»);
-   - la **cuenta del efectivo** (por ejemplo, 101101).
+   - la **cuenta del efectivo** (por ejemplo, 101101) y, si la caja recibe dólares en efectivo, la **cuenta del efectivo en dólares**
+     (por ejemplo, 101102, caja en moneda extranjera).
 3. Indique las cuentas de la **diferencia de caja**: la de faltantes (un gasto 659, o una cuenta por cobrar al cajero 141) y la de sobrantes (759).
 4. Elija qué hacer con la **venta sin stock**: venderla igual, venderla y avisar, o no venderla.
 5. Si las cajas emiten **notas de venta**, márquelo e indique la **cuenta de anticipos de clientes** (por ejemplo 122101).
@@ -45,6 +48,13 @@ En **Punto de venta → Configuración**:
    delivery** (un servicio del catálogo).
 
 Los recibos de cobranza del cierre y el asiento de la diferencia de caja usan el **subdiario de cobranzas** de la configuración de ventas.
+
+### Tipo de cambio comercial
+
+La empresa tiene **un tipo de cambio comercial**, el mismo para todas las cajas y para el hotel: en **Configuración → Tipo de cambio
+comercial** se fija la compra y la venta de un día, o los **márgenes** sobre el de SUNAT para los días sin tipo fijado. Los dólares que
+entrega el cliente valen la **compra**. Los asientos, el registro de ventas y el IGV usan siempre el tipo de cambio de SUNAT, y la
+diferencia va a la cuenta de diferencia de cambio de la empresa (ver **Empresa**).
 
 ### Áreas
 
@@ -73,7 +83,7 @@ producto no es el que trae impreso.
 
 ## Abrir el turno
 
-En **Punto de venta → Vender**, cada caja muestra si tiene un turno abierto. Para abrirlo, indique el **fondo de caja** (el sencillo con que empieza) y pulse **Abrir turno**.
+En **Punto de venta → Vender**, cada caja muestra si tiene un turno abierto. Para abrirlo, indique el **fondo de caja** (el sencillo con que empieza) y, si la caja recibe dólares, el **fondo en dólares**, y pulse **Abrir turno**.
 
 Una caja tiene un solo turno abierto a la vez.
 
@@ -91,6 +101,12 @@ Una caja tiene un solo turno abierto a la vez.
    - Con **tarjeta**, **Yape / Plin** o **transferencia**, el importe y la referencia (el número del voucher u operación).
    - Se puede combinar: parte con tarjeta y el resto en efectivo.
    - Si no se escribe ningún pago, se cobra el total en efectivo exacto.
+   - En **dólares**: efectivo, tarjeta o transferencia en dólares, en US$. Valen la compra del tipo de cambio comercial del día. Se pueden
+     combinar con soles: por ejemplo, US$ 50 y el resto en soles.
+   - El **vuelto**: si el cliente paga solo con dólares y sobra, la pantalla sugiere el vuelto en dólares y muestra su equivalente en soles.
+     El cajero elige en **Vuelto en** si lo entrega en soles o en dólares (automático: en dólares cuando solo se entregaron dólares). El
+     vuelto en dólares sale de los dólares entregados; el vuelto en soles, primero de los soles entregados y el resto del cajón de soles.
+     El turno registra cada salida en su moneda, para que el arqueo cuadre.
 4. **Cobrar y emitir** registra la venta y envía el comprobante. Después, **Imprimir ticket** lo abre en el ancho de la impresora térmica,
    con el código QR, y **Último comprobante** muestra el comprobante completo.
 
@@ -102,7 +118,8 @@ Atajos de teclado: **F2** cobra, **F4** pone la venta en espera y **Esc** borra 
 Con el permiso **pos_precios**, el cajero puede elegir otra **lista de precios** para esa venta, por ejemplo la de mayoristas. El comprobante
 sale con los precios de esa lista.
 
-No se venden en el punto de venta los productos con precio en dólares ni los que se controlan por número de serie: véndalos desde Facturación.
+No se venden en el punto de venta los productos con precio en dólares ni los que se controlan por número de serie: véndalos desde
+Facturación. El comprobante sale en soles aunque se pague en dólares.
 
 Si la caja envía al cobrar y el comprobante no se puede enviar (por ejemplo, sin conexión con SUNAT):
 
@@ -210,15 +227,19 @@ el siguiente turno.
 
 ### Ingresos y retiros de efectivo
 
-Durante el turno, registre lo que entra o sale del cajón que no es una venta, con su motivo: un retiro a la caja fuerte, el sencillo que se trae para el vuelto. Cuentan en el efectivo esperado.
+Durante el turno, registre lo que entra o sale del cajón que no es una venta, con su motivo y su moneda: un retiro a la caja fuerte, el sencillo que se trae para el vuelto. Cuentan en el efectivo esperado de su moneda.
 
 ## Cerrar el turno
 
 En **Arqueo y cierre**, el **efectivo esperado** es:
 
-> fondo + ventas en efectivo + ingresos − retiros
+> fondo + ventas en efectivo + ingresos − retiros − vuelto en soles de pagos en dólares
 
-Cuente el efectivo del cajón, escríbalo y pulse **Cerrar turno**. Con **Enviar a SUNAT los comprobantes firmados del turno** (marcado por
+y, si la caja recibe dólares, los **dólares esperados**:
+
+> fondo en dólares + efectivo en dólares cobrado (sin el vuelto en dólares) + ingresos − retiros en dólares
+
+Cuente el efectivo del cajón, en soles y en dólares por separado, escríbalo y pulse **Cerrar turno**. Con **Enviar a SUNAT los comprobantes firmados del turno** (marcado por
 defecto), el cierre envía primero los comprobantes firmados y luego registra sus cobros; los que no se puedan enviar quedan firmados en
 **Facturación → Pendientes de envío**, y el turno muestra **Enviar a SUNAT** para reintentarlo y registrar sus cobros. contabb muestra el **faltante** o **sobrante** y lo contabiliza:
 
@@ -227,10 +248,16 @@ defecto), el cierre envía primero los comprobantes firmados y luego registra su
 | Faltante | Cargo a la cuenta de faltantes, abono a la cuenta del efectivo de la caja |
 | Sobrante | Cargo a la cuenta del efectivo de la caja, abono a la cuenta de sobrantes |
 
+La diferencia en dólares se contabiliza aparte, en un asiento en dólares contra la cuenta del efectivo en dólares de la caja.
+
 Si falta la cuenta o el subdiario, el turno se cierra igual y la diferencia queda **sin contabilizar**: complete la configuración y use
 **Contabilizar la diferencia** en el turno.
 
 Al cerrar, los pagos se registran como **recibos de cobranza**: uno por medio de pago y día, contra la cuenta de la caja o la del medio. Así, las cuentas por cobrar de los comprobantes quedan saldadas.
+
+Un recibo de un medio en dólares lleva la cuenta en moneda extranjera con los **dólares recibidos** al tipo de cambio de SUNAT del día, el
+vuelto en soles que salió del cajón y los comprobantes por lo que pagaron en soles. La diferencia entre el tipo de cambio comercial y el de
+SUNAT va sola a la cuenta de **ganancia** o **pérdida por diferencia de cambio** de la empresa.
 
 Las ventas cuyo comprobante aún no tiene asiento (no aceptado) quedan con el **cobro por registrar**. Cuando el comprobante sea aceptado, use **Registrar cobros pendientes** en el turno.
 

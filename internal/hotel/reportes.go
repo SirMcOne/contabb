@@ -117,7 +117,7 @@ func (s *Service) Ingresos(ctx context.Context, empresa int, desde, hasta time.T
 		FROM hot_cargos c JOIN ordenes_venta o ON o.id = c.orden_id CROSS JOIN LATERAL jsonb_array_elements(o.datos->'items') it(x)
 			LEFT JOIN pos_areas a ON a.empresa_id = c.empresa_id AND a.codigo = it.x->>'area'
 		WHERE c.empresa_id=$1 AND NOT c.anulado AND c.fecha BETWEEN $2 AND $3
-		GROUP BY 1, 2, 3 ORDER BY array_position(ARRAY['noche', 'consumo', 'servicio', 'ajuste'], c.concepto), 2`, empresa, desde, hasta)
+		GROUP BY 1, 2, 3 ORDER BY array_position(ARRAY['noche', 'alimentacion', 'paquete', 'consumo', 'servicio', 'ajuste'], c.concepto), 2`, empresa, desde, hasta)
 	if err != nil {
 		return nil, err
 	}

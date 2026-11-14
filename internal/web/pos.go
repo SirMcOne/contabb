@@ -46,7 +46,8 @@ func (s *Server) poInicio(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) poAbrir(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
-	id, err := s.pos.AbrirTurno(r.Context(), se.EmpresaID, se.UsuarioID, int(idDe(r, "id")), parseMonto(r.FormValue("fondo")))
+	id, err := s.pos.AbrirTurnoMonedas(r.Context(), se.EmpresaID, se.UsuarioID, int(idDe(r, "id")), parseMonto(r.FormValue("fondo")),
+		parseMonto(r.FormValue("fondo_usd")))
 	if err != nil {
 		if s.flashError(w, err) {
 			return
@@ -91,7 +92,7 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		v = pos.Venta{Tipo: r.FormValue("tipo"), ClienteDoc: r.FormValue("cliente_doc"), ClienteNombre: r.FormValue("cliente_nombre"),
 			ClienteDireccion: r.FormValue("cliente_direccion"), ClienteEmail: r.FormValue("cliente_email"), Referencia: r.FormValue("referencia"),
-			PuedeCredito: se.Puede("pos_credito")}
+			PuedeCredito: se.Puede("pos_credito"), VueltoMoneda: r.FormValue("vuelto_moneda")}
 		switch v.Tipo {
 		case pos.DocNota:
 			v.Tipo, v.Documento = cpe.Boleta, pos.DocNota
@@ -135,7 +136,7 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 			if err == nil {
 				msg := fmt.Sprintf("Venta registrada: total S/ %s", res.Total.Display())
 				if res.Vuelto > 0 {
-					msg += fmt.Sprintf(", vuelto S/ %s", res.Vuelto.Display())
+					msg += ", vuelto " + vueltoTexto(res)
 				}
 				msg += "."
 				if res.Aviso != "" {
@@ -205,6 +206,8 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 			pagos[p.Medio] = p.Importe.String()
 		}
 	}
+	// the commercial rate the screen converts the dollars with
+	tc, errTC := s.fac.TipoCambioComercial(ctx, se.EmpresaID, hoy())
 	habitaciones, err := s.pos.EstadiasEnCasa(ctx, se.EmpresaID, caja)
 	if err != nil {
 		s.serverError(w, err)
@@ -214,7 +217,8 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		"T": t, "Caja": caja, "V": v, "Productos": productos, "Grupos": grupos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio,
 		"Pagos": pagos, "Ultima": r.URL.Query().Get("ultima"), "Venta": r.URL.Query().Get("venta"), "Almacenes": almacenes,
 		"Listas": listas, "Pedidos": pedidos, "NotasVenta": cfg.NotasVenta, "Credito": se.Puede("pos_credito"),
-		"Partes": atoi(r.FormValue("partes"), 0), "Habitaciones": habitaciones}})
+		"Partes": atoi(r.FormValue("partes"), 0), "Habitaciones": habitaciones, "TC": tc, "ConTC": errTC == nil,
+		"VueltoMoneda": v.VueltoMoneda}})
 }
 
 // grupoPOS is a tab of the product grid: a category and its products.
@@ -328,8 +332,9 @@ func (s *Server) poTurno(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pedidos, _ := s.pos.PedidosAbiertos(r.Context(), se.EmpresaID, t.CajaID)
+	caja, _ := s.pos.Caja(r.Context(), se.EmpresaID, t.CajaID)
 	s.render(w, r, "po_turno", page{Title: "Turno de " + t.Caja, S: se, Active: "po-turnos", Data: map[string]any{
-		"T": t, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Pedidos": pedidos, "Descargo": s.descargoActivo(r)}})
+		"T": t, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Pedidos": pedidos, "Descargo": s.descargoActivo(r), "Caja": caja}})
 }
 
 func (s *Server) poTurnoAccion(w http.ResponseWriter, r *http.Request) {
@@ -342,13 +347,14 @@ func (s *Server) poTurnoAccion(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("accion") {
 	case "mover":
 		err = s.pos.Mover(ctx, se.EmpresaID, se.UsuarioID, id, pos.Movimiento{Tipo: r.FormValue("tipo"), Importe: parseMonto(r.FormValue("importe")),
-			Motivo: r.FormValue("motivo")})
+			Motivo: r.FormValue("motivo"), Moneda: r.FormValue("moneda")})
 		msg = "Movimiento de caja registrado."
 		if r.FormValue("volver") == "vender" {
 			volver += "/vender"
 		}
 	case "cerrar":
 		msg, err = s.pos.CerrarTurno(ctx, se.EmpresaID, se.UsuarioID, id, pos.Cierre{Contado: parseMonto(r.FormValue("contado")),
+			ContadoUSD:    parseMonto(r.FormValue("contado_usd")),
 			Observaciones: r.FormValue("observaciones"), DejarPedidos: r.FormValue("dejar_pedidos") == "on",
 			CanjearNotas: r.FormValue("canjear_notas") == "on", NoEnviar: r.FormValue("enviar_firmados") != "on"})
 		msg = strings.TrimSpace("Turno cerrado. " + msg)
@@ -419,9 +425,12 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 				SerieBoleta: r.FormValue("serie_boleta"), SerieFactura: r.FormValue("serie_factura"), Lista: r.FormValue("lista"),
 				CtaEfectivo: r.FormValue("cta_efectivo"), AnexoEfectivo: r.FormValue("anexo_efectivo"), Almacen: r.FormValue("almacen"),
 				Vista: r.FormValue("vista"), AnchoTicket: atoi(r.FormValue("ancho_ticket"), 80), Modalidades: r.Form["modalidades"], Envio: r.FormValue("envio"),
-				CargoHabitacion: r.FormValue("cargo_habitacion") == "on", Activo: r.FormValue("activo") == "on"}
+				CargoHabitacion: r.FormValue("cargo_habitacion") == "on", Activo: r.FormValue("activo") == "on",
+				CtaEfectivoME: r.FormValue("cta_efectivo_me"), AnexoEfectivoME: r.FormValue("anexo_efectivo_me")}
 			_, err = s.pos.GuardarCaja(ctx, se.EmpresaID, c)
 			msg = "Caja guardada."
+		case "tipo_cambio", "tipo_cambio_eliminar", "tc_margenes":
+			msg, err = s.guardarTipoCambio(r)
 		case "mesa":
 			err = s.pos.GuardarMesa(ctx, se.EmpresaID, pos.Mesa{Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"), Zona: r.FormValue("zona"),
 				Capacidad: atoi(r.FormValue("capacidad"), 0), Activo: r.FormValue("activo") == "on"})
@@ -437,7 +446,9 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 				AnexoBilletera: r.FormValue("anexo_billetera"), AnexoTransferencia: r.FormValue("anexo_transferencia"),
 				CtaFaltante: r.FormValue("cta_faltante"), CtaSobrante: r.FormValue("cta_sobrante"), Stock: r.FormValue("stock"),
 				CtaAnticipos: r.FormValue("cta_anticipos"), NotasVenta: r.FormValue("notas_venta") == "on",
-				ProductoRecargo: r.FormValue("producto_recargo"), Descargo: r.FormValue("descargo_recetas")})
+				ProductoRecargo: r.FormValue("producto_recargo"), Descargo: r.FormValue("descargo_recetas"),
+				CtaTarjetaME: r.FormValue("cta_tarjeta_me"), AnexoTarjetaME: r.FormValue("anexo_tarjeta_me"),
+				CtaTransferenciaME: r.FormValue("cta_transferencia_me"), AnexoTransferenciaME: r.FormValue("anexo_transferencia_me")})
 		}
 		if err != nil {
 			if s.flashError(w, err) {
@@ -463,7 +474,8 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 	mesas, _ := s.pos.Mesas(ctx, se.EmpresaID, false)
 	s.render(w, r, "po_config", page{Title: "Configuración del punto de venta", S: se, Active: "po-config", Data: map[string]any{
 		"Cfg": cfg, "Cajas": cajas, "Series": series, "Listas": listas, "Areas": areas, "Almacenes": almacenes, "Centros": centros,
-		"Inventario": s.inv.Activo(ctx, se.EmpresaID), "Mesas": mesas, "Modalidades": pos.Modalidades, "NombreModalidad": pos.NombreModalidad}})
+		"Inventario": s.inv.Activo(ctx, se.EmpresaID), "Mesas": mesas, "Modalidades": pos.Modalidades, "NombreModalidad": pos.NombreModalidad,
+		"TC": s.tipoCambioVista(r)}})
 }
 
 // poReporteAreas shows the till sales by area and cost centre between two
@@ -515,4 +527,13 @@ func (s *Server) apiPosCliente(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"nombre": nombre, "direccion": direccion, "email": email, "origen": origen})
+}
+
+// vueltoTexto writes the change of a sale: in dollars, with its value in
+// soles.
+func vueltoTexto(r pos.Resultado) string {
+	if r.VueltoMoneda == "USD" {
+		return fmt.Sprintf("US$ %s (S/ %s)", r.Vuelto.Display(), r.VueltoSoles.Display())
+	}
+	return "S/ " + r.Vuelto.Display()
 }

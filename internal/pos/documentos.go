@@ -192,6 +192,9 @@ type pagoPendiente struct {
 	cuenta, anexo, tipoDoc, numDoc string
 	orden                          int64
 	ordenCodigo, cliente, nombre   string
+	// a payment in dollars: the dollars that came in and the soles given back out of it
+	moneda                string
+	importeMoneda, vuelto money.Amount
 }
 
 // cpeDeVenta is the voucher of a till sale: its own, the accepted one that
@@ -223,11 +226,14 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 		return 0, 0, err
 	}
 	caja := Caja{CtaEfectivo: cajaCta, AnexoEfectivo: cajaAnexo}
+	s.pool.QueryRow(ctx, `SELECT c.cta_efectivo_me, c.anexo_efectivo_me FROM pos_turnos t JOIN pos_cajas c ON c.id = t.caja_id WHERE t.id=$1`, turno).
+		Scan(&caja.CtaEfectivoME, &caja.AnexoEfectivoME)
 	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, COALESCE(c.fecha_emision, o.fecha, (v.creado AT TIME ZONE 'America/Lima')::date),
 			COALESCE(l.cuenta, ''), COALESCE(l.anexo_codigo, ''), COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, ''), COALESCE(v.orden_id, 0),
 			-- a deposit with its own voucher is collected against it, as a sale
 			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), CASE WHEN v.cpe_id IS NULL THEN NULLIF(v.anticipo_doc, '') END, ''),
-			COALESCE(o.cliente_doc, v.cliente_doc), COALESCE(o.cliente_nombre, v.cliente_nombre)
+			COALESCE(o.cliente_doc, v.cliente_doc), COALESCE(o.cliente_nombre, v.cliente_nombre),
+			p.moneda, COALESCE(p.importe_moneda, p.importe), p.vuelto
 		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		`+cpeDeVenta+`
 		WHERE v.turno_id=$1 AND `+pagoPorRegistrar+` ORDER BY v.id`, turno)
@@ -238,7 +244,7 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 	for rows.Next() {
 		var p pagoPendiente
 		if err := rows.Scan(&p.venta, &p.medio, &p.importe, &p.fecha, &p.cuenta, &p.anexo, &p.tipoDoc, &p.numDoc, &p.orden, &p.ordenCodigo,
-			&p.cliente, &p.nombre); err != nil {
+			&p.cliente, &p.nombre, &p.moneda, &p.importeMoneda, &p.vuelto); err != nil {
 			rows.Close()
 			return 0, 0, err
 		}
@@ -283,10 +289,18 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 		var id int64
 		columna := "cobranza_id"
 		if k.anticipo {
-			id, err = s.anticipo(ctx, empresa, usuario, cfg, k.fecha, cuenta, anexo, ref, grupos[k])
+			id, err = s.anticipo(ctx, empresa, usuario, cfg, caja, k.fecha, cuenta, anexo, ref, grupos[k])
 			columna = "anticipo_id"
 		} else {
 			c := crm.Cobranza{Fecha: k.fecha, Moneda: "MN", CuentaCaja: cuenta, AnexoCaja: anexo, Referencia: ref}
+			if MonedaMedio[k.medio] == "USD" {
+				// the dollars at SUNAT's rate, the soles given back out of the till's cash
+				c.MonedaCaja, c.CuentaVuelto, c.AnexoVuelto = "US", caja.CtaEfectivo, caja.AnexoEfectivo
+				for _, p := range grupos[k] {
+					c.ImporteCaja += p.importeMoneda
+					c.Vuelto += p.vuelto
+				}
+			}
 			// one line per document: two orders may share their voucher
 			porDoc := map[string]int{}
 			for _, p := range grupos[k] {
@@ -357,7 +371,7 @@ func (s *Service) asegurarTipoDocOrden(ctx context.Context, empresa int) error {
 // anticipo posts the payments of sales orders not exchanged yet and of
 // deposits not applied: the cash or bank account against the customers'
 // advances, by order or deposit.
-func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config, fecha time.Time, cuenta, anexo, ref string,
+func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config, caja Caja, fecha time.Time, cuenta, anexo, ref string,
 	pagos []pagoPendiente) (int64, error) {
 	if cfg.CtaAnticipos == "" {
 		return 0, contab.ValidationError{"indique la cuenta de anticipos de clientes (122) en la configuración del punto de venta: hay notas de venta pagadas sin canjear"}
@@ -381,9 +395,31 @@ func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config
 			NumDoc: p.ordenCodigo, FechaDoc: fecha, FechaVen: fecha, Glosa: recortar("ANTICIPO "+p.ordenCodigo+" "+p.nombre, 60)})
 	}
 	glosa := recortar("ANTICIPOS "+ref, 40)
-	lines = append([]contab.LineInput{{Cuenta: cuenta, AnexoCodigo: anexo, DH: "D", Importe: total, Glosa: glosa}}, lines...)
-	return s.contab.Save(ctx, empresa, usuario, contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: fecha, Moneda: "MN",
-		Conversion: contab.ConvVenta, Glosa: glosa, Lines: lines})
+	dinero := contab.LineInput{Cuenta: cuenta, AnexoCodigo: anexo, DH: "D", Importe: total, Glosa: glosa}
+	var dolares, vuelto money.Amount
+	for _, p := range pagos {
+		if p.moneda == "USD" {
+			dolares += p.importeMoneda
+			vuelto += p.vuelto
+		}
+	}
+	if dolares > 0 {
+		// dollars at SUNAT's rate; the soles given back out of the till's cash; the rest is exchange difference
+		if dinero, err = s.contab.LineaME(ctx, fecha, dinero, dolares); err != nil {
+			return 0, err
+		}
+		if vuelto > 0 {
+			lines = append(lines, contab.LineInput{Cuenta: caja.CtaEfectivo, AnexoCodigo: caja.AnexoEfectivo, DH: "H", Importe: vuelto, Glosa: glosa})
+		}
+	}
+	in := contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: fecha, Moneda: "MN", Conversion: contab.ConvVenta, Glosa: glosa,
+		Lines: append([]contab.LineInput{dinero}, lines...)}
+	if dolares > 0 {
+		if err := s.contab.CuadrarSoles(ctx, empresa, &in); err != nil {
+			return 0, err
+		}
+	}
+	return s.contab.Save(ctx, empresa, usuario, in)
 }
 
 // aplicarAnticipos applies the advances whose voucher is now accepted:

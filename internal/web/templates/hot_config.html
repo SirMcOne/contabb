@@ -12,13 +12,18 @@
   <label>Adulto desde (años) <input name="edad_adulto" value="{{$c.EdadAdultoDesde}}" inputmode="numeric" class="num"></label>
   <label class="check"><input type="checkbox" name="infante_aforo" {{if $c.InfanteAforo}}checked{{end}}> El infante ocupa una plaza del aforo</label>
   <label>Días para confirmar una reserva tentativa <input name="dias_tentativa" value="{{$c.DiasTentativa}}" inputmode="numeric" class="num"></label>
+  <label>Cancelación gratuita hasta (días antes) <input name="dias_cancelacion" value="{{$c.Politica.DiasCancelacion}}" inputmode="numeric" class="num"></label>
+  <label>Penalidad <span><input name="penalidad" value="{{$c.Politica.Penalidad.String}}" inputmode="decimal" class="num" size="6">
+    <select name="penalidad_tipo"><option value="noches">noches</option><option value="porcentaje" {{if eq $c.Politica.PenalidadTipo "porcentaje"}}selected{{end}}>% de la estadía</option></select></span></label>
+  <label>Adelanto para confirmar (% de la estadía) <input name="adelanto_porcentaje" value="{{$c.Politica.AdelantoPorcentaje.String}}" inputmode="decimal" class="num"></label>
   <label>Caja de la recepción
     <select name="caja"><option value="0">(ninguna)</option>{{range $d.Cajas}}<option value="{{.ID}}" {{if eq .ID $c.CajaID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
   <p class="wide muted">Las noches se facturan con el producto del alojamiento (un servicio del catálogo) o con el de cada tipo de habitación. Una
     reserva tentativa que no se confirma en esos días se cancela sola (0: nunca). Los adelantos y el check-out se cobran en el turno abierto de la
     caja de la recepción, una caja del punto de venta con sus series de boleta y factura. Cada adelanto sale con su boleta o factura del
     producto de anticipo: un servicio gravado cuya cuenta de ventas es la de anticipos de la facturación (122); el comprobante del check-out
-    lo deduce. La penalidad que se retiene de los adelantos de una reserva cancelada se factura con el producto de penalidad.</p>
+    lo deduce. La penalidad que se retiene de los adelantos de una reserva cancelada se factura con el producto de penalidad. La política del
+    rack (cancelación, penalidad y adelanto) vale para las reservas sin plan tarifario.</p>
   <div class="actions wide"><button class="primary">Guardar</button></div>
 </form>
 
@@ -81,28 +86,176 @@
 </form>
 </details>
 
+<h2>Planes tarifarios</h2>
+{{if $d.Planes}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Plan</th><th>Moneda</th><th>Sobre el rack</th><th>Incluye</th><th>Política</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Planes}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td>{{index $d.Simbolo .Moneda}}</td>
+    <td>{{if eq .Moneda "USD"}}temporadas propias{{else}}{{.Derivacion}}{{end}}</td>
+    <td>{{.Incluye}}</td><td>{{.Texto}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear o cambiar un plan</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="plan">
+  <label>Código <input name="codigo" required placeholder="NR"></label>
+  <label>Nombre <input name="nombre" required placeholder="No reembolsable"></label>
+  <label>Moneda <select name="moneda"><option value="PEN">S/ · Soles</option><option value="USD">US$ · Dólares</option></select></label>
+  <label>Ajuste sobre el rack (%) <input name="ajuste_porcentaje" inputmode="decimal" class="num" placeholder="-10"></label>
+  <label>Ajuste por noche (S/, con IGV) <input name="ajuste_importe" inputmode="decimal" class="num" placeholder="+25"></label>
+  <label class="wide">Incluye <input name="incluye" placeholder="Desayuno buffet"></label>
+  <label>Cancelación gratuita hasta (días antes) <input name="dias_cancelacion" value="0" inputmode="numeric" class="num"></label>
+  <label class="check"><input type="checkbox" name="no_reembolsable"> No reembolsable</label>
+  <label>Penalidad <span><input name="penalidad" value="1" inputmode="decimal" class="num" size="6">
+    <select name="penalidad_tipo"><option value="noches">noches</option><option value="porcentaje">% de la estadía</option></select></span></label>
+  <label>Adelanto para confirmar (% de la estadía) <input name="adelanto_porcentaje" value="0" inputmode="decimal" class="num"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
+  <p class="wide muted">Cada noche del plan es la del rack (temporada o tarifa base, más los adicionales) con el ajuste, redondeado al céntimo;
+    si el plan tiene temporadas propias, esas noches toman su precio sin ajuste. Un plan deriva siempre del rack, nunca de otro plan. La
+    penalidad se aplica al cancelar después del plazo gratuito, o siempre si no es reembolsable, y al no presentarse; se propone al liquidar
+    los adelantos. Un plan en dólares no se deriva del rack: deje el ajuste en blanco y créele sus temporadas (en dólares, con los precios de
+    sus adicionales); una noche sin temporada no se vende en ese plan. Escriba el código de un plan existente para cambiarlo.</p>
+  <div class="actions wide"><button>Guardar plan</button></div>
+</form>
+</details>
+
+<h2>Paquetes</h2>
+{{if $d.Paquetes}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Paquete</th><th>Plan</th><th class="num">Precio por noche</th><th>Incluye</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Paquetes}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td class="code">{{or .Plan "—"}}</td>
+    <td class="num">{{with .PrecioNoche}}{{amt0 .}}{{else}}suma de sus partes{{end}}</td><td>{{.Texto}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear o cambiar un paquete</summary>
+<form method="post" action="/hotel/config" class="stack">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="paquete">
+  <div class="form-grid">
+  <label>Código <input name="codigo" required placeholder="ROM"></label>
+  <label>Nombre <input name="nombre" required placeholder="Paquete romántico"></label>
+  <label>Plan <select name="plan"><option value="0">El de la reserva</option>{{range $d.Planes}}<option value="{{.ID}}">{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+  <label>Precio por noche (con IGV) <input name="precio_noche" inputmode="decimal" class="num" placeholder="suma de sus partes"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
+  </div>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Producto</th><th class="num">Cantidad</th><th>Frecuencia</th><th>Por</th><th>Alimentación</th><th>Centro de costo</th></tr></thead>
+    <tbody>{{range $i := (seq 4)}}<tr>
+      <td><input name="producto" placeholder="Código del catálogo" aria-label="Producto"></td>
+      <td><input name="cantidad" value="1" inputmode="decimal" class="num" size="5" aria-label="Cantidad"></td>
+      <td><select name="frecuencia" aria-label="Frecuencia"><option value="noche">Por noche</option><option value="estadia">Por estadía</option></select></td>
+      <td><select name="por" aria-label="Por"><option value="habitacion">Por habitación</option><option value="adulto">Por adulto</option><option value="nino">Por niño</option><option value="huesped">Por huésped</option></select></td>
+      <td><select name="alimentacion" aria-label="Alimentación"><option value="">No</option><option value="on">Sí</option></select></td>
+      <td><input name="centro_costo" size="8" placeholder="—" aria-label="Centro de costo"></td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <p class="muted">Cada componente es un producto del catálogo y sale como una línea propia del comprobante, con su cuenta de ventas, su IGV y su
+    centro de costo (el departamento: alimentos y bebidas, spa…). Con un precio por noche, el precio del paquete (más los adicionales) se reparte
+    entre el alojamiento y los componentes en proporción a su precio de venta individual (NIIF 15); el redondeo va al alojamiento. Sin precio,
+    cuesta lo que suman sus partes y valen las promociones. Los componentes de alimentación pueden ir con un hospedaje exportado; los demás
+    llevan IGV. Escriba el código de un paquete existente para cambiarlo: se reemplazan sus componentes.</p>
+  <div class="actions"><button>Guardar paquete</button></div>
+</form>
+</details>
+
+<h2>Promociones</h2>
+{{if $d.Promociones}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Código</th><th>Promoción</th><th>Descuento</th><th>Reserva</th><th>Estadía</th><th class="num">Usos</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Promociones}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td>{{.Texto}}</td>
+    <td>{{with .ReservaDesde}}{{fecha .}}{{else}}…{{end}} a {{with .ReservaHasta}}{{fecha .}}{{else}}…{{end}}</td>
+    <td>{{with .EstadiaDesde}}{{fecha .}}{{else}}…{{end}} a {{with .EstadiaHasta}}{{fecha .}}{{else}}…{{end}}</td>
+    <td class="num">{{.Usos}}{{if .Cupo}} de {{.Cupo}}{{end}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear o cambiar una promoción</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="promocion">
+  <label>Código <input name="codigo" required placeholder="VERANO10"></label>
+  <label>Nombre <input name="nombre" required placeholder="Verano 10 %"></label>
+  <label>Tipo <select name="tipo_promocion">{{range $k, $v := $d.TiposPromocion}}<option value="{{$k}}">{{$v}}</option>{{end}}</select></label>
+  <label>Descuento (%) <input name="descuento" inputmode="decimal" class="num" placeholder="10"></label>
+  <label>Días de anticipación <input name="dias" inputmode="numeric" class="num" placeholder="30"></label>
+  <label>Estancia larga: noches <input name="noches_minimas" inputmode="numeric" class="num" placeholder="4"></label>
+  <label>… de ellas gratis <input name="noches_gratis" inputmode="numeric" class="num" placeholder="1"></label>
+  <label>Reservas desde <input type="date" name="reserva_desde"></label>
+  <label>hasta <input type="date" name="reserva_hasta"></label>
+  <label>Llegadas desde <input type="date" name="estadia_desde"></label>
+  <label>hasta <input type="date" name="estadia_hasta"></label>
+  <label>Cupo (habitaciones) <input name="cupo" inputmode="numeric" class="num" placeholder="sin límite"></label>
+  <fieldset class="wide"><legend>Tipos (ninguno: todos)</legend>{{range $d.Tipos}}<label class="check"><input type="checkbox" name="tipos" value="{{.ID}}"> {{.Codigo}}</label> {{end}}</fieldset>
+  <fieldset class="wide"><legend>Planes (ninguno: todos)</legend><label class="check"><input type="checkbox" name="planes" value="0"> Rack</label> {{range $d.Planes}}<label class="check"><input type="checkbox" name="planes" value="{{.ID}}"> {{.Codigo}}</label> {{end}}</fieldset>
+  <label class="check"><input type="checkbox" name="acumulable"> Acumulable</label>
+  <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
+  <p class="wide muted">Código promocional: vale cuando la reserva trae ese código. Reserva anticipada: reservando al menos esos días antes de la
+    llegada. Última hora: reservando hasta esos días antes. Estancia larga: «quédese 4, pague 3»; el valor de las noches gratis (las más
+    baratas) se reparte entre todas las noches, así cada noche se factura con su precio. El descuento va en el comprobante: reduce la base
+    imponible del alojamiento, no es una operación gratuita. Si varias valen, gana la de mayor descuento; las acumulables se suman entre sí
+    cuando juntas descuentan más. Escriba el código de una promoción existente para cambiarla.</p>
+  <div class="actions wide"><button>Guardar promoción</button></div>
+</form>
+</details>
+
+{{template "tipo_cambio" (dict "TC" $d.TC "CSRF" $csrf "Accion" "/hotel/config")}}
+
 <h2>Tarifas por temporada</h2>
 {{if $d.Tarifas}}<div class="table-wrap">
 <table class="grid">
-  <thead><tr><th>Tipo</th><th>Tarifa</th><th>Desde</th><th>Hasta</th><th>Días</th><th class="num">Precio</th><th class="num">Estancia mínima</th><th>Estado</th></tr></thead>
-  <tbody>{{range $d.Tarifas}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Tipo}}</td><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td>{{fecha .Hasta}}</td>
-    <td class="code">{{.Dias}}</td><td class="num">{{amt0 .Precio}}</td><td class="num">{{.EstanciaMinima}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
+  <thead><tr><th>Tipo</th><th>Plan</th><th>Tarifa</th><th>Desde</th><th>Hasta</th><th>Días</th><th class="num">Precio</th><th class="num">Adicionales</th><th class="num">Estancia mínima</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Tarifas}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Tipo}}</td><td class="code">{{or .Plan "Rack"}}</td><td>{{.Nombre}}</td><td>{{fecha .Desde}}</td><td>{{fecha .Hasta}}</td>
+    <td class="code">{{.Dias}}</td><td class="num">{{index $d.Simbolo .Moneda}} {{amt0 .Precio}}</td><td class="num">{{with .PrecioAdultoAdicional}}{{amt0 .}}{{else}}—{{end}} / {{with .PrecioNinoAdicional}}{{amt0 .}}{{else}}—{{end}} / {{with .PrecioInfante}}{{amt0 .}}{{else}}—{{end}}</td>
+    <td class="num">{{.EstanciaMinima}}</td><td>{{if .Activo}}Activa{{else}}Inactiva{{end}}</td></tr>{{end}}</tbody>
 </table>
 </div>{{end}}
 <details><summary>Crear una tarifa</summary>
 <form method="post" action="/hotel/config" class="form-grid">
   <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="tarifa">
   <label>Tipo <select name="tipo">{{range $d.Tipos}}<option value="{{.ID}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Plan <select name="plan"><option value="0">Rack</option>{{range $d.Planes}}<option value="{{.ID}}">{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
   <label>Nombre <input name="nombre" required placeholder="Temporada alta, fin de semana…"></label>
   <label>Desde <input type="date" name="desde" required></label>
   <label>Hasta <input type="date" name="hasta" required></label>
   <fieldset class="wide"><legend>Días de la semana</legend>{{range $d.Dias}}<label class="check"><input type="checkbox" name="dias" value="{{.Codigo}}" checked> {{.Nombre}}</label> {{end}}</fieldset>
   <label>Precio por noche (con IGV) <input name="precio" inputmode="decimal" class="num" required></label>
   <label>Estancia mínima (noches) <input name="estancia_minima" value="1" inputmode="numeric" class="num"></label>
+  <label>Adulto adicional por noche <input name="precio_adulto_adicional" inputmode="decimal" class="num" placeholder="el del tipo"></label>
+  <label>Niño adicional por noche <input name="precio_nino_adicional" inputmode="decimal" class="num" placeholder="el del tipo"></label>
+  <label>Infante por noche <input name="precio_infante" inputmode="decimal" class="num" placeholder="el del tipo"></label>
   <label class="check"><input type="checkbox" name="activo" checked> Activa</label>
   <p class="wide muted">Cada noche toma la tarifa más específica que la cubre (la temporada más corta; si empatan, la más barata) cuando la
-    estancia cumple su mínimo; si ninguna, la tarifa base del tipo.</p>
+    estancia cumple su mínimo; si ninguna, la tarifa base del tipo. Los precios de adicionales de la temporada reemplazan a los del tipo; en
+    blanco, quedan los del tipo. Una temporada de un plan es su calendario propio: sus noches no se derivan del rack.</p>
   <div class="actions wide"><button>Guardar tarifa</button></div>
+</form>
+</details>
+
+<h2>Restricciones de venta</h2>
+{{if $d.Restricciones}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Restricción</th><th>Motivo</th><th></th></tr></thead>
+  <tbody>{{range $d.Restricciones}}<tr><td class="code">{{or .Tipo "Todos"}}</td><td>{{fecha .Desde}}</td><td>{{fecha .Hasta}}</td>
+    <td>{{if .Cerrado}}Cerrado a la venta. {{end}}{{if .CerradoLlegada}}Sin llegadas. {{end}}{{if .CerradoSalida}}Sin salidas. {{end}}{{with .EstanciaMinima}}Mínimo {{.}} noches. {{end}}{{with .EstanciaMaxima}}Máximo {{.}} noches.{{end}}</td>
+    <td>{{.Motivo}}</td>
+    <td><form method="post" action="/hotel/config" class="inline" data-confirm="¿Eliminar la restricción?"><input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="que" value="restriccion_eliminar"><input type="hidden" name="id" value="{{.ID}}"><button class="link danger">Eliminar</button></form></td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Crear una restricción</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="restriccion">
+  <label>Tipo <select name="tipo"><option value="0">Todos</option>{{range $d.Tipos}}<option value="{{.ID}}">{{.Codigo}} · {{.Descripcion}}</option>{{end}}</select></label>
+  <label>Desde <input type="date" name="desde" required></label>
+  <label>Hasta <input type="date" name="hasta" required></label>
+  <label class="check"><input type="checkbox" name="cerrado"> Cerrado a la venta</label>
+  <label class="check"><input type="checkbox" name="cerrado_llegada"> Sin llegadas (CTA)</label>
+  <label class="check"><input type="checkbox" name="cerrado_salida"> Sin salidas (CTD)</label>
+  <label>Estancia mínima de una llegada <input name="estancia_minima" inputmode="numeric" class="num" placeholder="0"></label>
+  <label>Estancia máxima de una llegada <input name="estancia_maxima" inputmode="numeric" class="num" placeholder="0"></label>
+  <label class="wide">Motivo <input name="motivo" placeholder="Feriado largo, evento…"></label>
+  <p class="wide muted">Cerrado a la venta: ninguna noche de esos días se vende. Sin llegadas o sin salidas: no se admite una llegada o una
+    salida en esos días. La estancia mínima y la máxima valen para una llegada en esos días. Las restricciones valen para las reservas nuevas
+    o cuyas fechas cambian; quien tiene el permiso de sobreventa puede pasarlas por alto.</p>
+  <div class="actions wide"><button>Guardar restricción</button></div>
 </form>
 </details>
 {{end}}

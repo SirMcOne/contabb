@@ -52,6 +52,9 @@ func (Peru) Registro() L.ReglasRegistro {
 		CuentaImpuesto:   "4011", // IGV - cuenta propia
 		TasaImpuesto:     180_000,
 		TipoDocIDFiscal:  "6",
+		// PCGE: 776 diferencia de cambio (ingresos financieros), 676 (gastos financieros)
+		DifCambioGanancia: "776101",
+		DifCambioPerdida:  "676101",
 	}
 }
 

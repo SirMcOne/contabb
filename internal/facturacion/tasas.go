@@ -327,3 +327,13 @@ func recortarCeros(s string) string {
 	}
 	return s
 }
+
+// TipoCambioSUNAT is SUNAT's dollar rate (buying and selling) for a day: the
+// day's or the latest earlier one, fetched when missing.
+func (s *Service) TipoCambioSUNAT(ctx context.Context, fecha time.Time) (compra, venta money.Rate, err error) {
+	if compra, _, err = s.contab.RateFor(ctx, fecha, contab.ConvCompra); err != nil {
+		return 0, 0, err
+	}
+	venta, _, err = s.contab.RateFor(ctx, fecha, contab.ConvVenta)
+	return compra, venta, err
+}

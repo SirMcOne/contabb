@@ -5,7 +5,7 @@
   <div class="actions-inline">{{if $abierta}}<a class="button primary" href="/hotel/estadias/{{$e.ID}}/salida">Check-out</a> {{end}}<a class="button" href="/hotel/recepcion">Recepción</a>{{with $e.ReservaID}} <a class="button" href="/hotel/reservas/{{.}}">Reserva {{$e.Reserva}}</a>{{end}}</div>
 </div>
 <p class="muted">{{$e.Tipo}} · llegó el {{fecha $e.Llegada}} ({{fechahora $e.Checkin}}{{with $e.Usuario}}, {{.}}{{end}}) · sale el {{fecha $e.SalidaPrevista}} ·
-  S/ {{amt0 $e.Precio}} por noche · paga {{$e.ClienteNombre}}{{with $e.ClienteDoc}} ({{.}}){{end}}{{if not $abierta}} · <strong>cerrada</strong>{{end}}</p>
+  {{if eq $e.Moneda "USD"}}US${{else}}S/{{end}} {{amt0 $e.Precio}} por noche · paga {{$e.ClienteNombre}}{{with $e.ClienteDoc}} ({{.}}){{end}}{{if not $abierta}} · <strong>cerrada</strong>{{end}}</p>
 {{with $e.Observaciones}}<p>{{.}}</p>{{end}}
 <h2>Huéspedes</h2>
 <div class="table-wrap">
@@ -65,6 +65,6 @@
   <div class="actions wide"><button>Agregar cargo</button></div>
 </form>
 </details>{{end}}
-{{template "hot_adelantos" (dict "Lista" $d.Adelantos "Accion" (printf "/hotel/estadias/%d/adelanto" $e.ID) "Abierta" $abierta
+{{template "hot_adelantos" (dict "ConTC" .Data.ConTC "TC" .Data.TC "Lista" $d.Adelantos "Accion" (printf "/hotel/estadias/%d/adelanto" $e.ID) "Abierta" $abierta
   "Medios" $d.Medios "NombreMedio" $d.NombreMedio "CSRF" $csrf)}}
 {{end}}

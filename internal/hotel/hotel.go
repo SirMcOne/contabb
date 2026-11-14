@@ -44,22 +44,26 @@ func Hoy() time.Time {
 // Config is a company's hotel setup.
 type Config struct {
 	HoraCheckin, HoraCheckout string
-	ProductoAlojamiento       string // the service the nights are invoiced with
-	DiasTentativa             int    // a tentative booking lapses after these days unless confirmed
-	CajaID                    int    // the till where deposits and check-outs are charged
-	ProductoAnticipo          string // the service a deposit's voucher is issued with
-	ProductoPenalidad         string // the service a cancelled booking's penalty is invoiced with
-	EdadNinoDesde             int    // a minor this old (whole years) is a child; younger, an infant
-	EdadAdultoDesde           int    // from this age a guest is an adult
-	InfanteAforo              bool   // an infant takes a place of the room's capacity
+	ProductoAlojamiento       string   // the service the nights are invoiced with
+	DiasTentativa             int      // a tentative booking lapses after these days unless confirmed
+	CajaID                    int      // the till where deposits and check-outs are charged
+	ProductoAnticipo          string   // the service a deposit's voucher is issued with
+	ProductoPenalidad         string   // the service a cancelled booking's penalty is invoiced with
+	EdadNinoDesde             int      // a minor this old (whole years) is a child; younger, an infant
+	EdadAdultoDesde           int      // from this age a guest is an adult
+	InfanteAforo              bool     // an infant takes a place of the room's capacity
+	Politica                  Politica // of the rack rate
 }
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
-	c := Config{HoraCheckin: "14:00", HoraCheckout: "12:00", DiasTentativa: 2, EdadNinoDesde: 3, EdadAdultoDesde: 12}
+	c := Config{HoraCheckin: "14:00", HoraCheckout: "12:00", DiasTentativa: 2, EdadNinoDesde: 3, EdadAdultoDesde: 12,
+		Politica: Politica{PenalidadTipo: "noches", Penalidad: 100}}
+	p := &c.Politica
 	err := s.pool.QueryRow(ctx, `SELECT hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, COALESCE(caja_id, 0), producto_anticipo,
-			producto_penalidad, edad_nino_desde, edad_adulto_desde, infante_aforo
+			producto_penalidad, edad_nino_desde, edad_adulto_desde, infante_aforo, dias_cancelacion, penalidad_tipo, penalidad, adelanto_porcentaje
 		FROM hot_config WHERE empresa_id=$1`, empresa).Scan(&c.HoraCheckin, &c.HoraCheckout, &c.ProductoAlojamiento, &c.DiasTentativa, &c.CajaID,
-		&c.ProductoAnticipo, &c.ProductoPenalidad, &c.EdadNinoDesde, &c.EdadAdultoDesde, &c.InfanteAforo)
+		&c.ProductoAnticipo, &c.ProductoPenalidad, &c.EdadNinoDesde, &c.EdadAdultoDesde, &c.InfanteAforo, &p.DiasCancelacion, &p.PenalidadTipo,
+		&p.Penalidad, &p.AdelantoPorcentaje)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -76,7 +80,8 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 	c.ProductoAlojamiento = strings.ToUpper(strings.TrimSpace(c.ProductoAlojamiento))
 	c.ProductoAnticipo = strings.ToUpper(strings.TrimSpace(c.ProductoAnticipo))
 	c.ProductoPenalidad = strings.ToUpper(strings.TrimSpace(c.ProductoPenalidad))
-	var errs contab.ValidationError
+	c.Politica.NoReembolsable = false
+	errs := c.Politica.normalizar()
 	if !horaValida(c.HoraCheckin) || !horaValida(c.HoraCheckout) {
 		errs = append(errs, "las horas de check-in y check-out van como 14:00")
 	}
@@ -111,14 +116,18 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 		caja = &c.CajaID
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO hot_config (empresa_id, hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, caja_id,
-			producto_anticipo, producto_penalidad, edad_nino_desde, edad_adulto_desde, infante_aforo)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+			producto_anticipo, producto_penalidad, edad_nino_desde, edad_adulto_desde, infante_aforo, dias_cancelacion, penalidad_tipo, penalidad,
+			adelanto_porcentaje)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		ON CONFLICT (empresa_id) DO UPDATE SET hora_checkin=EXCLUDED.hora_checkin, hora_checkout=EXCLUDED.hora_checkout,
 			producto_alojamiento=EXCLUDED.producto_alojamiento, dias_tentativa=EXCLUDED.dias_tentativa, caja_id=EXCLUDED.caja_id,
 			producto_anticipo=EXCLUDED.producto_anticipo, producto_penalidad=EXCLUDED.producto_penalidad,
-			edad_nino_desde=EXCLUDED.edad_nino_desde, edad_adulto_desde=EXCLUDED.edad_adulto_desde, infante_aforo=EXCLUDED.infante_aforo`,
+			edad_nino_desde=EXCLUDED.edad_nino_desde, edad_adulto_desde=EXCLUDED.edad_adulto_desde, infante_aforo=EXCLUDED.infante_aforo,
+			dias_cancelacion=EXCLUDED.dias_cancelacion, penalidad_tipo=EXCLUDED.penalidad_tipo, penalidad=EXCLUDED.penalidad,
+			adelanto_porcentaje=EXCLUDED.adelanto_porcentaje`,
 		empresa, c.HoraCheckin, c.HoraCheckout, c.ProductoAlojamiento, c.DiasTentativa, caja, c.ProductoAnticipo, c.ProductoPenalidad,
-		c.EdadNinoDesde, c.EdadAdultoDesde, c.InfanteAforo)
+		c.EdadNinoDesde, c.EdadAdultoDesde, c.InfanteAforo, c.Politica.DiasCancelacion, c.Politica.PenalidadTipo, c.Politica.Penalidad,
+		c.Politica.AdelantoPorcentaje)
 	return err
 }
 
@@ -356,18 +365,29 @@ func (s *Service) GuardarHabitacion(ctx context.Context, empresa int, h Habitaci
 
 // ---- tarifas ----
 
-// Tarifa is a rate of a room type for a season and some weekdays.
+// Tarifa is a rate of a room type for a season and some weekdays: of the
+// rack, or of a plan (its own calendar, not derived from the rack). Its
+// extras' prices replace the type's; nil keeps the type's.
 type Tarifa struct {
-	ID             int
-	TipoID         int
-	Tipo           string
-	Nombre         string
-	Desde, Hasta   time.Time
-	Dias           string // ISO weekdays, 1 Monday … 7 Sunday
-	Precio         money.Amount
-	EstanciaMinima int
-	Activo         bool
+	ID                                                        int
+	TipoID                                                    int
+	Tipo                                                      string
+	Nombre                                                    string
+	Desde, Hasta                                              time.Time
+	Dias                                                      string // ISO weekdays, 1 Monday … 7 Sunday
+	Precio                                                    money.Amount
+	EstanciaMinima                                            int
+	Activo                                                    bool
+	PlanID                                                    int
+	Plan                                                      string // its code; "" the rack
+	PrecioAdultoAdicional, PrecioNinoAdicional, PrecioInfante *money.Amount
+	Moneda                                                    string // its plan's
 }
+
+const tarifaSelect = `SELECT r.id, r.tipo_id, t.codigo, r.nombre, r.desde, r.hasta, r.dias, r.precio, r.estancia_minima, r.activo,
+		COALESCE(r.plan_id, 0), COALESCE(p.codigo, ''), r.precio_adulto_adicional, r.precio_nino_adicional, r.precio_infante,
+		COALESCE(p.moneda, 'PEN')
+	FROM hot_tarifas r JOIN hot_tipos t ON t.id = r.tipo_id LEFT JOIN hot_planes p ON p.id = r.plan_id`
 
 // Aplica tells whether the rate covers a night (the date it starts).
 func (t Tarifa) Aplica(noche time.Time) bool {
@@ -382,8 +402,7 @@ func (t Tarifa) Aplica(noche time.Time) bool {
 }
 
 func (s *Service) Tarifas(ctx context.Context, empresa int) ([]Tarifa, error) {
-	rows, err := s.pool.Query(ctx, `SELECT r.id, r.tipo_id, t.codigo, r.nombre, r.desde, r.hasta, r.dias, r.precio, r.estancia_minima, r.activo
-		FROM hot_tarifas r JOIN hot_tipos t ON t.id = r.tipo_id WHERE r.empresa_id=$1 ORDER BY t.codigo, r.desde, r.nombre`, empresa)
+	rows, err := s.pool.Query(ctx, tarifaSelect+` WHERE r.empresa_id=$1 ORDER BY t.codigo, p.codigo NULLS FIRST, r.desde, r.nombre`, empresa)
 	if err != nil {
 		return nil, err
 	}
@@ -415,6 +434,18 @@ func (s *Service) GuardarTarifa(ctx context.Context, empresa int, t Tarifa) erro
 	case t.Precio < 0:
 		errs = append(errs, "el precio no puede ser negativo")
 	}
+	for _, p := range []*money.Amount{t.PrecioAdultoAdicional, t.PrecioNinoAdicional, t.PrecioInfante} {
+		if p != nil && *p < 0 {
+			errs = append(errs, "los precios de adicionales no pueden ser negativos")
+			break
+		}
+	}
+	if t.PlanID != 0 {
+		s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hot_planes WHERE id=$1 AND empresa_id=$2)`, t.PlanID, empresa).Scan(&ok)
+		if !ok {
+			errs = append(errs, "el plan tarifario no existe")
+		}
+	}
 	if t.EstanciaMinima < 1 {
 		t.EstanciaMinima = 1
 	}
@@ -423,11 +454,15 @@ func (s *Service) GuardarTarifa(ctx context.Context, empresa int, t Tarifa) erro
 	}
 	var err error
 	if t.ID == 0 {
-		_, err = s.pool.Exec(ctx, `INSERT INTO hot_tarifas (empresa_id, tipo_id, nombre, desde, hasta, dias, precio, estancia_minima, activo)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, empresa, t.TipoID, t.Nombre, t.Desde, t.Hasta, t.Dias, t.Precio, t.EstanciaMinima, t.Activo)
+		_, err = s.pool.Exec(ctx, `INSERT INTO hot_tarifas (empresa_id, tipo_id, nombre, desde, hasta, dias, precio, estancia_minima, activo, plan_id,
+				precio_adulto_adicional, precio_nino_adicional, precio_infante)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10, 0),$11,$12,$13)`, empresa, t.TipoID, t.Nombre, t.Desde, t.Hasta, t.Dias, t.Precio,
+			t.EstanciaMinima, t.Activo, t.PlanID, t.PrecioAdultoAdicional, t.PrecioNinoAdicional, t.PrecioInfante)
 	} else {
-		_, err = s.pool.Exec(ctx, `UPDATE hot_tarifas SET tipo_id=$3, nombre=$4, desde=$5, hasta=$6, dias=$7, precio=$8, estancia_minima=$9, activo=$10
-			WHERE id=$1 AND empresa_id=$2`, t.ID, empresa, t.TipoID, t.Nombre, t.Desde, t.Hasta, t.Dias, t.Precio, t.EstanciaMinima, t.Activo)
+		_, err = s.pool.Exec(ctx, `UPDATE hot_tarifas SET tipo_id=$3, nombre=$4, desde=$5, hasta=$6, dias=$7, precio=$8, estancia_minima=$9, activo=$10,
+				plan_id=NULLIF($11, 0), precio_adulto_adicional=$12, precio_nino_adicional=$13, precio_infante=$14
+			WHERE id=$1 AND empresa_id=$2`, t.ID, empresa, t.TipoID, t.Nombre, t.Desde, t.Hasta, t.Dias, t.Precio, t.EstanciaMinima, t.Activo,
+			t.PlanID, t.PrecioAdultoAdicional, t.PrecioNinoAdicional, t.PrecioInfante)
 	}
 	return err
 }
@@ -438,18 +473,42 @@ type Noche struct {
 	Tarifa    string       // "" for the type's rack rate
 	Base      money.Amount // the room at its base occupancy
 	Adicional money.Amount // the extras of the occupancy
-	Precio    money.Amount // what the night costs, with IGV
+	Ajuste    money.Amount // the plan's adjustment over the rack, or the package's share
+	Descuento money.Amount // the promotions'
+	Precio    money.Amount // what the night costs, with IGV: base, extras and adjustment, less the discount
 }
 
-// Cotizacion prices each night of a stay of a room type: the most specific
-// rate that covers it (the shortest season; a tie, the cheapest) whose
-// minimum stay the stay meets, else the type's rack rate. Promedio is the
-// price per night it suggests for the booking.
+// Cotizacion prices each night of a stay of a room type in a plan: the
+// most specific season of the plan's own that covers it (the shortest; a
+// tie, the cheapest) whose minimum stay the stay meets; else the rack's
+// night (its most specific season, or the type's rate) with the extras,
+// adjusted by the plan; less the promotions. A package adds its components
+// and, with a price of its own, shares it out among them and the nights.
+// Promedio is the price per night it suggests for the booking (nights and
+// components).
 type Cotizacion struct {
 	Noches      []Noche
 	Total       money.Amount
 	Promedio    money.Amount
 	Adicionales Adicionales
+	Plan        Plan
+	Paquete     *Paquete
+	Componentes []ComponenteCotizado
+	Promociones []PromoAplicada
+	Moneda      string // the plan's: PEN or USD
+}
+
+// Pedido is what is quoted: a stay of a room type in a plan or a package,
+// for some people (nil: its base occupancy), booked on a day (zero: today)
+// with a promotional code. Salvo is the booking being changed, whose own
+// promotions do not use their quota.
+type Pedido struct {
+	Tipo, Plan, Paquete int
+	Llegada, Salida     time.Time
+	Ocupantes           *Ocupantes
+	Codigo              string
+	Reservado           time.Time
+	Salvo               int64
 }
 
 // Cotizar prices a stay of a room type at its base occupancy.
@@ -457,22 +516,51 @@ func (s *Service) Cotizar(ctx context.Context, empresa, tipo int, llegada, salid
 	return s.CotizarOcupacion(ctx, empresa, tipo, llegada, salida, nil)
 }
 
-// CotizarOcupacion prices a stay of a room type for some people (nil: its
-// base occupancy): each night's rate plus the extras over the base.
+// CotizarOcupacion prices a stay of a room type at its rack for some people
+// (nil: its base occupancy).
 func (s *Service) CotizarOcupacion(ctx context.Context, empresa, tipo int, llegada, salida time.Time, o *Ocupantes) (Cotizacion, error) {
+	return s.CotizarPlan(ctx, empresa, tipo, 0, llegada, salida, o)
+}
+
+// CotizarPlan prices a stay of a room type in a plan (0: the rack) for some
+// people (nil: its base occupancy), booked today with no promotional code.
+func (s *Service) CotizarPlan(ctx context.Context, empresa, tipo, plan int, llegada, salida time.Time, o *Ocupantes) (Cotizacion, error) {
+	return s.CotizarPedido(ctx, empresa, Pedido{Tipo: tipo, Plan: plan, Llegada: llegada, Salida: salida, Ocupantes: o, Salvo: -1})
+}
+
+// CotizarPedido prices a stay: each night's rate plus the extras over the
+// base, at the season's extras' prices when it has them, in its plan (the
+// package's, if it has one); a package's components; and the promotions
+// that hold, unless the package has a price of its own.
+func (s *Service) CotizarPedido(ctx context.Context, empresa int, p Pedido) (Cotizacion, error) {
 	var c Cotizacion
+	tipo, plan, llegada, salida, o := p.Tipo, p.Plan, p.Llegada, p.Salida, p.Ocupantes
 	if !llegada.Before(salida) {
 		return c, contab.ValidationError{"la salida debe ser después de la llegada"}
 	}
-	var rack money.Amount
-	if err := s.pool.QueryRow(ctx, `SELECT precio FROM hot_tipos WHERE id=$1 AND empresa_id=$2`, tipo, empresa).Scan(&rack); err != nil {
-		return c, contab.ValidationError{"elija el tipo de habitación"}
+	t, err := s.tipo(ctx, empresa, tipo)
+	if err != nil {
+		return c, err
 	}
-	if o != nil {
-		t, err := s.tipo(ctx, empresa, tipo)
+	if p.Paquete != 0 {
+		q, err := s.paquete(ctx, empresa, p.Paquete)
 		if err != nil {
 			return c, err
 		}
+		c.Paquete = &q
+		if q.PlanID != 0 {
+			plan = q.PlanID
+		}
+	}
+	if c.Plan, err = s.plan(ctx, empresa, plan); err != nil {
+		return c, err
+	}
+	c.Moneda = c.Plan.Moneda
+	usd := c.Moneda == "USD"
+	if usd && c.Paquete != nil {
+		return c, contab.ValidationError{"un paquete se vende en soles: el plan " + c.Plan.Codigo + " es en dólares"}
+	}
+	if o != nil {
 		cfg, err := s.Config(ctx, empresa)
 		if err != nil {
 			return c, err
@@ -481,9 +569,9 @@ func (s *Service) CotizarOcupacion(ctx context.Context, empresa, tipo int, llega
 			return c, err
 		}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT r.id, r.tipo_id, '', r.nombre, r.desde, r.hasta, r.dias, r.precio, r.estancia_minima, r.activo
-		FROM hot_tarifas r WHERE r.empresa_id=$1 AND r.tipo_id=$2 AND r.activo AND r.desde < $4 AND r.hasta >= $3
-		ORDER BY r.hasta - r.desde, r.precio`, empresa, tipo, llegada, salida)
+	rows, err := s.pool.Query(ctx, tarifaSelect+` WHERE r.empresa_id=$1 AND r.tipo_id=$2 AND r.activo AND r.desde < $4 AND r.hasta >= $3
+			AND (r.plan_id IS NULL OR r.plan_id = $5)
+		ORDER BY r.hasta - r.desde, r.precio`, empresa, tipo, llegada, salida, plan)
 	if err != nil {
 		return c, err
 	}
@@ -491,22 +579,113 @@ func (s *Service) CotizarOcupacion(ctx context.Context, empresa, tipo int, llega
 	if err != nil {
 		return c, err
 	}
+	a := c.Adicionales
+	precio := func(p *money.Amount, def money.Amount) money.Amount {
+		if p != nil {
+			return *p
+		}
+		return def
+	}
 	noches := int(salida.Sub(llegada).Hours() / 24)
 	for d := llegada; d.Before(salida); d = d.AddDate(0, 0, 1) {
-		n := Noche{Fecha: d, Base: rack}
-		for _, t := range tarifas {
-			if t.Aplica(d) && noches >= t.EstanciaMinima {
-				n.Tarifa, n.Base = t.Nombre, t.Precio
+		n := Noche{Fecha: d, Base: t.Precio}
+		pa, pn, pi := t.PrecioAdultoAdicional, t.PrecioNinoAdicional, t.PrecioInfante
+		propia := false
+		// the plan's own seasons first, then the rack's (never for a plan in
+		// dollars: it is not derived from the rack, in soles)
+		for _, dePlan := range []bool{true, false} {
+			if dePlan && plan == 0 || !dePlan && usd {
+				continue
+			}
+			for _, r := range tarifas {
+				if (r.PlanID != 0) == dePlan && r.Aplica(d) && noches >= r.EstanciaMinima {
+					n.Tarifa, n.Base = r.Nombre, r.Precio
+					pa, pn, pi = precio(r.PrecioAdultoAdicional, pa), precio(r.PrecioNinoAdicional, pn), precio(r.PrecioInfante, pi)
+					propia = dePlan
+					break
+				}
+			}
+			if n.Tarifa != "" {
 				break
 			}
 		}
-		n.Adicional = c.Adicionales.PorNoche
-		n.Precio = n.Base + n.Adicional
+		if usd {
+			if !propia {
+				return c, contab.ValidationError{"el plan " + c.Plan.Codigo + " (en dólares) no tiene tarifa para la noche del " + fecha(d) +
+					": créele una temporada"}
+			}
+			// the type's extras are in soles: a season in dollars brings its own
+			// (a free infant needs none)
+			r := temporadaDe(tarifas, d, noches, plan)
+			if a.Adultos > 0 && r.PrecioAdultoAdicional == nil || a.Ninos > 0 && r.PrecioNinoAdicional == nil ||
+				a.Infantes > 0 && r.PrecioInfante == nil && t.PrecioInfante != 0 {
+				return c, contab.ValidationError{"la temporada " + n.Tarifa + " del plan " + c.Plan.Codigo +
+					" (en dólares) no tiene el precio en dólares de los adicionales"}
+			}
+			if a.Infantes > 0 && r.PrecioInfante == nil {
+				pi = 0
+			}
+		}
+		n.Adicional = money.Amount(a.Adultos)*pa + money.Amount(a.Ninos)*pn + money.Amount(a.Infantes)*pi
+		if plan != 0 && !propia {
+			n.Ajuste = c.Plan.Ajuste(n.Base + n.Adicional)
+		}
+		n.Precio = n.Base + n.Adicional + n.Ajuste
 		c.Noches = append(c.Noches, n)
+	}
+	fijo := false
+	if q := c.Paquete; q != nil {
+		gente := Ocupantes{Adultos: t.Adultos, Ninos: t.Ninos}
+		if o != nil {
+			gente = *o
+		}
+		if c.Componentes, err = s.componentes(ctx, empresa, *q, llegada, salida, gente); err != nil {
+			return c, err
+		}
+		if q.PrecioNoche != nil {
+			fijo = true
+			repartir(*q.PrecioNoche*money.Amount(noches), c.Noches, c.Componentes)
+			for i := range c.Noches {
+				n := &c.Noches[i]
+				n.Precio = n.Base + n.Adicional + n.Ajuste
+			}
+		}
+	}
+	if !fijo {
+		reservado := p.Reservado
+		if reservado.IsZero() {
+			reservado = Hoy()
+		}
+		promos, err := s.promociones(ctx, empresa, true, p.Salvo)
+		if err != nil {
+			return c, err
+		}
+		var valen []Promocion
+		for _, x := range promos {
+			if x.Aplica(tipo, plan, llegada, salida, reservado, p.Codigo) {
+				valen = append(valen, x)
+			}
+		}
+		c.Promociones = aplicarPromociones(c.Noches, valen)
+	}
+	for _, n := range c.Noches {
 		c.Total += n.Precio
+	}
+	for _, x := range c.Componentes {
+		c.Total += x.Importe
 	}
 	c.Promedio = money.Amount((int64(c.Total) + int64(noches)/2) / int64(noches))
 	return c, nil
+}
+
+// temporadaDe is the season of a plan that prices a night, or nil.
+func temporadaDe(tarifas []Tarifa, d time.Time, noches, plan int) *Tarifa {
+	for i, r := range tarifas {
+		if r.PlanID == plan && r.Aplica(d) && noches >= r.EstanciaMinima {
+			return &tarifas[i]
+		}
+	}
+	return nil
 }
 
 // tipo reads a room type.

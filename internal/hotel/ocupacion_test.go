@@ -12,9 +12,9 @@ func TestAcomodar(t *testing.T) {
 	tipo := Tipo{Descripcion: "Familiar", Adultos: 2, Ninos: 1, MaxAdicionales: 1, AforoMaximo: 4, MaxInfantes: 1,
 		PrecioAdultoAdicional: 5000, PrecioNinoAdicional: 3000, PrecioInfante: 1000}
 	for _, c := range []struct {
-		o       Ocupantes
-		ok      bool
-		extra   Adicionales
+		o     Ocupantes
+		ok    bool
+		extra Adicionales
 	}{
 		{Ocupantes{2, 1, 0}, true, Adicionales{}},
 		{Ocupantes{1, 2, 0}, true, Adicionales{}}, // a child takes the free adult place

@@ -5,6 +5,10 @@
   <label class="wide">Razón social <input name="nombre" value="{{.Data.Nombre}}" maxlength="100" required></label>
   <label>RUC <input name="ruc" value="{{.Data.RUC}}" maxlength="11" inputmode="numeric"></label>
   <p class="muted wide">El RUC se usa en el nombre de los libros electrónicos (PLE) y para comparar con el SIRE.</p>
+  <label>Ganancia por diferencia de cambio <input name="dif_ganancia" value="{{.Data.Ganancia}}" inputmode="numeric" placeholder="{{.Data.GananciaDef}}"></label>
+  <label>Pérdida por diferencia de cambio <input name="dif_perdida" value="{{.Data.Perdida}}" inputmode="numeric" placeholder="{{.Data.PerdidaDef}}"></label>
+  <p class="muted wide">Al registrar el cobro de un documento en dólares, cada documento se cancela a su propio tipo de cambio y la diferencia con
+    el tipo de cambio del día va sola a estas cuentas. En blanco, las del plan contable ({{.Data.GananciaDef}} y {{.Data.PerdidaDef}}).</p>
   <div class="actions wide"><button class="primary">Guardar</button></div>
 </form>
 {{end}}

@@ -301,6 +301,13 @@ type Cobranza struct {
 	Anulada                            bool // its entry was voided
 	Total, Retencion, Detraccion, Neto money.Amount
 	Lineas                             []CobroLinea
+	// the money came in another currency than the documents (US for a
+	// receipt in MN: dollars at the till for vouchers in soles): so much of
+	// it, and the change handed in the receipt's currency out of another
+	// account. The rest is exchange difference.
+	MonedaCaja                string
+	ImporteCaja, Vuelto       money.Amount
+	CuentaVuelto, AnexoVuelto string
 }
 
 // Codigo is the receipt's printed number.
@@ -308,7 +315,7 @@ func (c Cobranza) Codigo() string { return fmt.Sprintf("RC-%06d", c.Numero) }
 
 const cobranzaSelect = `SELECT k.id, k.numero, k.fecha, k.moneda, k.cuenta_caja, k.anexo_caja, k.referencia, k.observaciones,
 		COALESCE(k.comprobante_id, 0), COALESCE(c.estado, 'A') <> 'V',
-		COALESCE(t.importe, 0), COALESCE(t.retencion, 0), COALESCE(t.detraccion, 0)
+		COALESCE(t.importe, 0), COALESCE(t.retencion, 0), COALESCE(t.detraccion, 0), k.moneda_caja, COALESCE(k.importe_caja, 0), k.vuelto
 	FROM cobranzas k LEFT JOIN comprobantes c ON c.id = k.comprobante_id
 	LEFT JOIN (SELECT cobranza_id, sum(importe) AS importe, sum(retencion) AS retencion, sum(detraccion) AS detraccion
 		FROM cobranzas_lineas GROUP BY 1) t ON t.cobranza_id = k.id`
@@ -316,7 +323,7 @@ const cobranzaSelect = `SELECT k.id, k.numero, k.fecha, k.moneda, k.cuenta_caja,
 func scanCobranza(r pgx.CollectableRow) (Cobranza, error) {
 	var c Cobranza
 	err := r.Scan(&c.ID, &c.Numero, &c.Fecha, &c.Moneda, &c.CuentaCaja, &c.AnexoCaja, &c.Referencia, &c.Observaciones, &c.ComprobanteID,
-		&c.Anulada, &c.Total, &c.Retencion, &c.Detraccion)
+		&c.Anulada, &c.Total, &c.Retencion, &c.Detraccion, &c.MonedaCaja, &c.ImporteCaja, &c.Vuelto)
 	c.Neto = c.Total - c.Retencion - c.Detraccion
 	return c, err
 }
@@ -384,6 +391,21 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 	} else if m := s.cuentaImputable(ctx, empresa, c.CuentaCaja); m != "" {
 		errs = append(errs, m)
 	}
+	if c.MonedaCaja == c.Moneda {
+		c.MonedaCaja = ""
+	}
+	switch {
+	case c.MonedaCaja == "" && (c.ImporteCaja != 0 || c.Vuelto != 0):
+		errs = append(errs, "el importe en otra moneda y el vuelto son para el dinero en otra moneda que los documentos")
+	case c.MonedaCaja != "" && (c.MonedaCaja != "US" || c.Moneda != "MN"):
+		errs = append(errs, "el cobro en otra moneda es de dólares para documentos en soles")
+	case c.MonedaCaja != "" && c.ImporteCaja <= 0:
+		errs = append(errs, "indique los dólares recibidos")
+	case c.Vuelto < 0:
+		errs = append(errs, "el vuelto no puede ser negativo")
+	case c.Vuelto > 0 && !strings.HasPrefix(strings.TrimSpace(c.CuentaVuelto), "10"):
+		errs = append(errs, "el vuelto sale de una cuenta de caja (10)")
+	}
 	docs, err := s.CuentasPorCobrar(ctx, empresa, FiltroCxC{Hasta: c.Fecha})
 	if err != nil {
 		return 0, "", err
@@ -450,9 +472,15 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7123, $1)`, empresa); err != nil {
 		return 0, "", err
 	}
-	if err := tx.QueryRow(ctx, `INSERT INTO cobranzas (empresa_id, numero, fecha, moneda, cuenta_caja, anexo_caja, referencia, observaciones, usuario_id)
-		SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, NULLIF($8, 0) FROM cobranzas WHERE empresa_id=$1 RETURNING id, numero`,
-		empresa, c.Fecha, c.Moneda, c.CuentaCaja, c.AnexoCaja, c.Referencia, c.Observaciones, usuario).Scan(&c.ID, &c.Numero); err != nil {
+	var importeCaja *money.Amount
+	if c.MonedaCaja != "" {
+		importeCaja = &c.ImporteCaja
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO cobranzas (empresa_id, numero, fecha, moneda, cuenta_caja, anexo_caja, referencia, observaciones, usuario_id,
+			moneda_caja, importe_caja, vuelto)
+		SELECT $1, COALESCE(max(numero), 0) + 1, $2, $3, $4, $5, $6, $7, NULLIF($8, 0), $9, $10, $11 FROM cobranzas WHERE empresa_id=$1 RETURNING id, numero`,
+		empresa, c.Fecha, c.Moneda, c.CuentaCaja, c.AnexoCaja, c.Referencia, c.Observaciones, usuario, c.MonedaCaja, importeCaja, c.Vuelto).
+		Scan(&c.ID, &c.Numero); err != nil {
 		return 0, "", err
 	}
 	for i, l := range lineas {
@@ -467,9 +495,21 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 	}
 
 	var lines []contab.LineInput
-	if c.Neto > 0 {
-		lines = append(lines, contab.LineInput{Cuenta: c.CuentaCaja, AnexoCodigo: c.AnexoCaja, DH: "D", Importe: c.Neto,
-			Glosa: recortar(strings.TrimSpace("COBRANZA "+c.Codigo()+" "+c.Referencia), 60)})
+	caja := contab.LineInput{Cuenta: c.CuentaCaja, AnexoCodigo: c.AnexoCaja, DH: "D", Importe: c.Neto,
+		Glosa: recortar(strings.TrimSpace("COBRANZA "+c.Codigo()+" "+c.Referencia), 60)}
+	if c.MonedaCaja != "" {
+		// the dollars at SUNAT's rate of the day; the change in soles out of its account
+		if caja, err = s.contab.LineaME(ctx, c.Fecha, caja, c.ImporteCaja); err != nil {
+			s.pool.Exec(ctx, `DELETE FROM cobranzas WHERE id=$1 AND empresa_id=$2`, c.ID, empresa)
+			return 0, "", err
+		}
+	}
+	if caja.Importe > 0 {
+		lines = append(lines, caja)
+	}
+	if c.Vuelto > 0 {
+		lines = append(lines, contab.LineInput{Cuenta: strings.TrimSpace(c.CuentaVuelto), AnexoCodigo: strings.ToUpper(strings.TrimSpace(c.AnexoVuelto)),
+			DH: "H", Importe: c.Vuelto, Glosa: recortar("VUELTO "+c.Codigo(), 60)})
 	}
 	if c.Retencion > 0 {
 		lines = append(lines, contab.LineInput{Cuenta: cfg.CtaRetenciones, DH: "D", Importe: c.Retencion, Glosa: "RETENCIÓN DEL IGV DE CLIENTES"})
@@ -483,7 +523,18 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 	}
 	in := contab.VoucherInput{Subdiario: cfg.SubdiarioCobros, Fecha: c.Fecha, Moneda: c.Moneda, Conversion: contab.ConvCompra,
 		Glosa: recortar(strings.TrimSpace(fmt.Sprintf("COBRANZA %s %s", c.Codigo(), c.Referencia)), 40), Lines: lines}
-	vid, aviso, err := s.contab.SaveWithNotice(ctx, empresa, usuario, in)
+	// a receipt in dollars settles each document at its own soles, and
+	// money in dollars for documents in soles comes at SUNAT's rate: the
+	// rest is the realized exchange difference
+	err = s.contab.CuadrarCambio(ctx, empresa, &in)
+	if err == nil && c.MonedaCaja != "" {
+		err = s.contab.CuadrarSoles(ctx, empresa, &in)
+	}
+	var vid int64
+	var aviso string
+	if err == nil {
+		vid, aviso, err = s.contab.SaveWithNotice(ctx, empresa, usuario, in)
+	}
 	if err != nil {
 		// without its entry the receipt does not stand
 		s.pool.Exec(ctx, `DELETE FROM cobranzas WHERE id=$1 AND empresa_id=$2`, c.ID, empresa)

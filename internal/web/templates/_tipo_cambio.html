@@ -1,0 +1,32 @@
+{{define "tipo_cambio"}}{{$t := .TC}}{{$csrf := .CSRF}}{{$accion := .Accion}}
+<h2>Tipo de cambio comercial</h2>
+<p>{{if $t.Aviso}}<span class="warn">{{$t.Aviso}}</span>{{else}}Hoy: compra {{$t.Hoy.Compra.Display}}, venta {{$t.Hoy.Venta.Display}}
+  ({{if $t.Hoy.Fijado}}fijado{{else}}SUNAT con los márgenes{{end}}).{{end}}</p>
+{{if $t.Lista}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Fecha</th><th class="num">Compra</th><th class="num">Venta</th><th></th></tr></thead>
+  <tbody>{{range $t.Lista}}<tr><td>{{fecha .Fecha}}</td><td class="num">{{.Compra.Display}}</td><td class="num">{{.Venta.Display}}</td>
+    <td><form method="post" action="{{$accion}}" class="inline" data-confirm="¿Eliminar el tipo de cambio del {{fecha .Fecha}}?"><input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="que" value="tipo_cambio_eliminar"><input type="hidden" name="fecha" value="{{.Fecha.Format "2006-01-02"}}"><button class="link danger">Eliminar</button></form></td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+<details><summary>Fijar el tipo de cambio de un día o los márgenes</summary>
+<form method="post" action="{{$accion}}" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="tipo_cambio">
+  <label>Fecha <input type="date" name="fecha" required></label>
+  <label>Compra <input name="compra" inputmode="decimal" class="num" required placeholder="3.700"></label>
+  <label>Venta <input name="venta" inputmode="decimal" class="num" required placeholder="3.800"></label>
+  <div class="actions wide"><button>Guardar tipo de cambio</button></div>
+</form>
+<form method="post" action="{{$accion}}" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="tc_margenes">
+  <label>Margen de compra (%) <input name="margen_compra" value="{{$t.MargenCompra.String}}" inputmode="decimal" class="num"></label>
+  <label>Margen de venta (%) <input name="margen_venta" value="{{$t.MargenVenta.String}}" inputmode="decimal" class="num"></label>
+  <p class="wide muted">Es uno por empresa: lo usan el hotel y todas las cajas del punto de venta. Un día sin tipo fijado toma la compra de SUNAT
+    menos el margen de compra y la venta de SUNAT más el margen de venta. Solo convierte para el cliente: un precio en dólares facturado en
+    soles se multiplica por la venta, y los dólares que entrega el cliente valen la compra. Los asientos, el registro de ventas y el IGV usan
+    siempre el tipo de cambio de SUNAT; la diferencia va a diferencia de cambio.</p>
+  <div class="actions wide"><button>Guardar márgenes</button></div>
+</form>
+</details>
+{{end}}
