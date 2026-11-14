@@ -164,7 +164,16 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
 - Hotel (Perú), primera etapa: tipos de habitación con su capacidad y tarifa base, habitaciones con bloqueos por fechas,
   tarifas por temporada y día de la semana con estancia mínima (cada noche toma la más específica), reservas de una o varias
   habitaciones con precio sugerido, asignación de habitación al reservar o después, sin sobreventa salvo permiso, tentativas que
-  vencen si no se confirman, y calendario de habitaciones con la disponibilidad por tipo.
+  vencen si no se confirman, y calendario de habitaciones con la disponibilidad por tipo. Recepción: check-in con el registro de
+  huéspedes (documento, nacionalidad, residencia, tarjeta andina), estadías con o sin reserva, cuenta de la habitación con
+  folios A y B donde cada cargo es una orden de venta del cliente, anulación con motivo, y cierre del día que carga cada noche
+  una sola vez y marca las reservas que no se presentaron. Adelantos de reservas y estadías cobrados en la caja de la recepción
+  (anticipo 122 al cerrar el turno). Check-out: carga las noches pendientes, factura cada folio en un solo comprobante con sus
+  órdenes de venta y el cliente que se indique, aplica los adelantos y cobra el saldo por medio de pago o al crédito de la empresa.
+  Cargo a habitación desde las cajas del punto de venta que lo ofrecen (orden de venta del folio, sin cobro, con vale de cargo
+  para la firma del huésped) y tablero de limpieza con camarera y nota; el check-in solo acepta habitaciones limpias.
+  Reportes: ocupación por día y tipo con ADR y RevPAR sin IGV, ingresos por concepto y área, registro de huéspedes y
+  estadística mensual de arribos y pernoctaciones por procedencia o país de residencia, imprimibles y en CSV.
 - Producción (Perú): recetas con materiales por lote, merma, mano de obra y costos indirectos, y su costo estándar;
   órdenes de producción que, al terminarse, sacan los materiales a su costo promedio (operación 10) e ingresan el
   producto terminado a su costo real (operación 19), con lote y vencimiento; recálculo del costo y anulación; el
@@ -332,7 +341,7 @@ internal/series/              números de serie: su estado se calcula de los doc
 internal/cumplimiento/        obligaciones, recurrencias, órdenes con checklist y evidencias, aprobación, inmutabilidad y avisos
 internal/pos/                 punto de venta: cajas, turnos, ventas, arqueo y cobros
 internal/produccion/          recetas y órdenes de producción con su costo
-internal/hotel/               hotel: tipos de habitación, habitaciones, tarifas, reservas, disponibilidad y calendario
+internal/hotel/               hotel: tipos de habitación, habitaciones, tarifas, reservas, calendario, estadías, adelantos, check-out, cargos del POS, limpieza y reportes
 internal/presupuesto/         presupuestos por cuenta, centro de costo y mes, y su ejecución
 internal/tesoreria/           extractos bancarios, conciliación, flujo de caja proyectado y real
 internal/asistencia/          horarios, marcaciones, cálculo diario, solicitudes, horas extra, portal del trabajador y paso a planilla

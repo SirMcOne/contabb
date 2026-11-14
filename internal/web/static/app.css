@@ -317,6 +317,13 @@ input.invalid { border-color: var(--warn); }
 .kanban.kanban-4 { grid-template-columns: repeat(4, minmax(210px, 1fr)); }
 @media (max-width: 700px) { .kanban.kanban-4 { grid-template-columns: repeat(4, 80vw); } }
 .kanban-cu-finalizada { border-top: 3px solid var(--ok); }
+.kanban-li-sucia { border-top: 3px solid var(--danger); }
+.kanban-li-inspeccion { border-top: 3px solid var(--warn); }
+.kanban-li-limpia { border-top: 3px solid var(--ok); }
+.kanban-li-mantenimiento { border-top: 3px solid var(--muted); }
+.limpieza-num { font-size: 1.1rem; color: var(--text); }
+.limpieza-form { margin-top: .4rem; gap: .3rem; }
+.limpieza-form .actions-inline { flex-wrap: wrap; gap: .3rem; }
 .kanban-cu-en_revision { border-top: 3px solid var(--warn); }
 .kanban-card progress { width: 100%; height: .5rem; margin-top: .3rem; }
 .prioridad-critica { color: var(--danger); font-weight: 600; }
@@ -411,6 +418,7 @@ table.presupuesto select { max-width: 12rem; }
 .ticket-qr { display: block; width: 30mm; margin: .4rem auto; }
 @page ticket80 { size: 80mm 297mm; margin: 2mm; } /* the printer driver cuts the roll */
 @page ticket58 { size: 58mm 297mm; margin: 2mm; }
+.ticket-firma { margin-top: 1rem; text-align: center; }
 @media print { .ticket { border: 0; margin: 0; padding: 0; } .comanda { break-after: page; } }
 /* dining room */
 .pos-mesas { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }

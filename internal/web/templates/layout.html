@@ -136,10 +136,13 @@
     {{if or (.S.Puede "pos") (.S.Puede "pos_pedidos")}}<a href="/pos/cocina" {{if eq $a "po-cocina"}}aria-current="page"{{end}}>Cocina</a>{{end}}
     {{if .S.Puede "pos_config"}}<a href="/pos/config" {{if eq $a "po-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>{{end}}
-  {{if and .S.EsPeru (or (.S.Puede "hotel") (.S.Puede "hotel_config"))}}<details class="grupo" data-grupo="hotel" {{if or (eq $a "hot-calendario") (eq $a "hot-reservas") (eq $a "hot-config")}}open{{end}}>
+  {{if and .S.EsPeru (or (.S.Puede "hotel") (.S.Puede "hotel_config") (.S.Puede "hotel_limpieza") (.S.Puede "hotel_reportes"))}}<details class="grupo" data-grupo="hotel" {{if or (eq $a "hot-recepcion") (eq $a "hot-calendario") (eq $a "hot-reservas") (eq $a "hot-limpieza") (eq $a "hot-reportes") (eq $a "hot-config")}}open{{end}}>
     <summary>Hotel</summary>
-    {{if .S.Puede "hotel"}}<a href="/hotel/calendario" {{if eq $a "hot-calendario"}}aria-current="page"{{end}}>Calendario</a>
+    {{if .S.Puede "hotel"}}<a href="/hotel/recepcion" {{if eq $a "hot-recepcion"}}aria-current="page"{{end}}>Recepción</a>
+    <a href="/hotel/calendario" {{if eq $a "hot-calendario"}}aria-current="page"{{end}}>Calendario</a>
     <a href="/hotel/reservas" {{if eq $a "hot-reservas"}}aria-current="page"{{end}}>Reservas</a>{{end}}
+    {{if .S.Puede "hotel_limpieza"}}<a href="/hotel/limpieza" {{if eq $a "hot-limpieza"}}aria-current="page"{{end}}>Limpieza</a>{{end}}
+    {{if .S.Puede "hotel_reportes"}}<a href="/hotel/reportes" {{if eq $a "hot-reportes"}}aria-current="page"{{end}}>Reportes</a>{{end}}
     {{if .S.Puede "hotel_config"}}<a href="/hotel/config" {{if eq $a "hot-config"}}aria-current="page"{{end}}>Configuración</a>{{end}}
   </details>{{end}}
   {{if .S.Puede "tesoreria"}}<details class="grupo" data-grupo="tesoreria" {{if or (eq $a "te-bancos") (eq $a "te-flujo") (eq $a "te-partidas") (eq $a "te-config")}}open{{end}}>

@@ -90,8 +90,12 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		v = pos.Venta{Tipo: r.FormValue("tipo"), ClienteDoc: r.FormValue("cliente_doc"), ClienteNombre: r.FormValue("cliente_nombre"),
 			ClienteDireccion: r.FormValue("cliente_direccion"), ClienteEmail: r.FormValue("cliente_email"), Referencia: r.FormValue("referencia"),
 			PuedeCredito: se.Puede("pos_credito")}
-		if v.Tipo == pos.DocNota {
+		switch v.Tipo {
+		case pos.DocNota:
 			v.Tipo, v.Documento = cpe.Boleta, pos.DocNota
+		case pos.DocHabitacion:
+			v.Tipo, v.Documento, v.Folio = cpe.Boleta, pos.DocHabitacion, r.FormValue("folio")
+			v.EstadiaID, _ = strconv.ParseInt(r.FormValue("estadia"), 10, 64)
 		}
 		v.PedidoID, _ = strconv.ParseInt(r.FormValue("pedido"), 10, 64)
 		if se.Puede("pos_precios") {
@@ -199,11 +203,16 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 			pagos[p.Medio] = p.Importe.String()
 		}
 	}
+	habitaciones, err := s.pos.EstadiasEnCasa(ctx, se.EmpresaID, caja)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.render(w, r, "po_vender", page{Title: "Vender · " + caja.Nombre, S: se, Active: "po-inicio", Errors: errs, Data: map[string]any{
 		"T": t, "Caja": caja, "V": v, "Productos": productos, "Grupos": grupos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio,
 		"Pagos": pagos, "Ultima": r.URL.Query().Get("ultima"), "Venta": r.URL.Query().Get("venta"), "Almacenes": almacenes,
 		"Listas": listas, "Pedidos": pedidos, "NotasVenta": cfg.NotasVenta, "Credito": se.Puede("pos_credito"),
-		"Partes": atoi(r.FormValue("partes"), 0)}})
+		"Partes": atoi(r.FormValue("partes"), 0), "Habitaciones": habitaciones}})
 }
 
 // grupoPOS is a tab of the product grid: a category and its products.
@@ -271,6 +280,22 @@ func (s *Server) poTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ordenID != 0 {
+		// a charge to a hotel room prints its slip for the guest to sign
+		if vale, ok := s.hot.ValeDeOrden(r.Context(), se.EmpresaID, ordenID); ok {
+			o, err := s.fac.Orden(r.Context(), se.EmpresaID, ordenID)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			cfg, err := s.fac.Config(r.Context(), se.EmpresaID)
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			s.render(w, r, "po_vale", page{Title: "Vale de cargo", S: se, Active: "po-inicio", Data: map[string]any{
+				"O": o, "C": cfg, "V": vale, "Ancho": ancho}})
+			return
+		}
 		// a sales order prints as such until it is exchanged
 		http.Redirect(w, r, fmt.Sprintf("/ordenes/%d/impresion", ordenID), http.StatusSeeOther)
 		return
@@ -387,7 +412,7 @@ func (s *Server) poConfig(w http.ResponseWriter, r *http.Request) {
 				SerieBoleta: r.FormValue("serie_boleta"), SerieFactura: r.FormValue("serie_factura"), Lista: r.FormValue("lista"),
 				CtaEfectivo: r.FormValue("cta_efectivo"), AnexoEfectivo: r.FormValue("anexo_efectivo"), Almacen: r.FormValue("almacen"),
 				Vista: r.FormValue("vista"), AnchoTicket: atoi(r.FormValue("ancho_ticket"), 80), Modalidades: r.Form["modalidades"], Envio: r.FormValue("envio"),
-				Activo: r.FormValue("activo") == "on"}
+				CargoHabitacion: r.FormValue("cargo_habitacion") == "on", Activo: r.FormValue("activo") == "on"}
 			_, err = s.pos.GuardarCaja(ctx, se.EmpresaID, c)
 			msg = "Caja guardada."
 		case "mesa":

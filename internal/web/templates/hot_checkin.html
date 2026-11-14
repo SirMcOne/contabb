@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.E}}{{$r := $d.R}}{{$csrf := .S.CSRF}}
+<p><a href="/hotel/recepcion">← Recepción</a></p>
+<h1>Check-in{{if $r.ID}} · reserva {{$r.Codigo}} · {{$r.ClienteNombre}}{{else}} sin reserva{{end}}</h1>
+{{if $r.ID}}<p class="muted">{{$d.L.Tipo}} · {{$d.L.Adultos}} adultos{{if $d.L.Ninos}}, {{$d.L.Ninos}} niños{{end}} · llegada {{fecha $r.Llegada}} · salida {{fecha $r.Salida}} ·
+  S/ {{amt0 $d.L.Precio}} por noche{{with $d.L.Huesped}} · huésped: {{.}}{{end}}</p>{{end}}
+<form method="post" action="/hotel/checkin" class="stack" data-hot-checkin>
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="reserva" value="{{if $e.ReservaID}}{{$e.ReservaID}}{{end}}">
+  <input type="hidden" name="linea" value="{{if $e.Linea}}{{$e.Linea}}{{end}}">
+  <div class="form-grid">
+    <label>Habitación <select name="habitacion" required><option value="">—</option>{{range $d.Habitaciones}}<option value="{{.ID}}" {{if eq .ID $e.HabitacionID}}selected{{end}} {{if ne .EstadoLimpieza "limpia"}}disabled{{end}}>{{.Numero}} · {{.Tipo}}{{if ne .EstadoLimpieza "limpia"}} ({{index $d.NombreLimpieza .EstadoLimpieza}}){{end}}</option>{{end}}</select></label>
+    {{if not $r.ID}}<label>Salida prevista <input type="date" name="salida" value="{{$e.SalidaPrevista.Format "2006-01-02"}}" required></label>
+    <label>Precio por noche <input name="precio" value="{{if $e.Precio}}{{$e.Precio.String}}{{end}}" inputmode="decimal" class="num" placeholder="según tarifa"></label>
+    <label>Paga (RUC o DNI) <input name="cliente_doc" value="{{$e.ClienteDoc}}" data-buscar-cliente="/api/hotel/cliente" data-buscar-nombre="cliente_nombre">
+      <small class="muted" data-buscar-info></small></label>
+    <label class="wide">Nombre de quien paga <input name="cliente_nombre" value="{{$e.ClienteNombre}}" placeholder="el huésped titular"></label>{{end}}
+  </div>
+  <h2>Huéspedes</h2>
+  <p class="muted">El primero es el titular. El registro de huéspedes pide el documento, el nombre y la nacionalidad; para un extranjero no
+    domiciliado, anote también la tarjeta andina y la fecha de ingreso al país. Al escribir un documento ya registrado se completa la ficha.</p>
+  {{range $i, $h := $e.Huespedes}}<fieldset class="form-grid" data-hot-huesped><legend>{{if eq $i 0}}Titular{{else}}Huésped {{add $i 1}}{{end}}</legend>
+    <label>Documento <select name="h_tipo">{{range $d.TiposDoc}}<option value="{{.Codigo}}" {{if eq .Codigo $h.TipoDoc}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>
+    <label>Número <input name="h_numero" value="{{$h.NumeroDoc}}" autocomplete="off" {{if eq $i 0}}required{{end}}> <small class="muted" data-hot-huesped-info></small></label>
+    <label>Nombres <input name="h_nombres" value="{{$h.Nombres}}"></label>
+    <label>Apellidos <input name="h_apellidos" value="{{$h.Apellidos}}"></label>
+    <label>Nacionalidad <input name="h_nacionalidad" value="{{$h.Nacionalidad}}" placeholder="PERUANA"></label>
+    <label>País de residencia <input name="h_pais" value="{{$h.PaisResidencia}}" placeholder="PERÚ"></label>
+    <label>Nacimiento <input type="date" name="h_nacimiento" value="{{with $h.FechaNacimiento}}{{.Format "2006-01-02"}}{{end}}"></label>
+    <label>Sexo <select name="h_sexo"><option value=""></option><option {{if eq $h.Sexo "F"}}selected{{end}}>F</option><option {{if eq $h.Sexo "M"}}selected{{end}}>M</option></select></label>
+    <label>Teléfono <input name="h_telefono" value="{{$h.Telefono}}" inputmode="tel"></label>
+    <label>Correo <input name="h_correo" type="email" value="{{$h.Correo}}"></label>
+    <label>Procedencia <input name="h_procedencia" value="{{$h.Procedencia}}" placeholder="Ciudad"></label>
+    <label>Profesión <input name="h_profesion" value="{{$h.Profesion}}"></label>
+    <label>Motivo del viaje <input name="h_motivo" value="{{$h.MotivoViaje}}" placeholder="Turismo, negocios…"></label>
+    <label>Tarjeta andina <input name="h_tarjeta" value="{{$h.TarjetaAndina}}"></label>
+    <label>Ingreso al país <input type="date" name="h_ingreso" value="{{with $h.IngresoPais}}{{.Format "2006-01-02"}}{{end}}"></label>
+  </fieldset>{{end}}
+  <label>Observaciones <textarea name="observaciones" rows="2">{{$e.Observaciones}}</textarea></label>
+  <div class="actions"><button class="primary">Registrar check-in</button></div>
+</form>
+{{end}}

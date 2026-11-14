@@ -162,17 +162,21 @@ func (s *Service) vencerTentativas(ctx context.Context, empresa int) error {
 	return err
 }
 
-// reservaEnHabitacion is the code of another booking that holds a room
-// some night between llegada and salida (salida not included), or "".
+// reservaEnHabitacion is the code of another booking (or of a stay with no
+// booking) that holds a room some night between llegada and salida (salida
+// not included), or "".
 func (s *Service) reservaEnHabitacion(ctx context.Context, empresa, habitacion int, llegada, salida time.Time, salvo int64) string {
-	var numero int
-	err := s.pool.QueryRow(ctx, `SELECT r.numero FROM hot_reserva_habitaciones l JOIN hot_reservas r ON r.id = l.reserva_id
+	var codigo string
+	err := s.pool.QueryRow(ctx, `SELECT 'R-' || lpad(r.numero::text, 6, '0') FROM hot_reserva_habitaciones l JOIN hot_reservas r ON r.id = l.reserva_id
 		WHERE r.empresa_id=$1 AND l.habitacion_id=$2 AND r.estado IN `+ocupa+` AND r.llegada < $4 AND r.salida > $3 AND r.id <> $5
-		ORDER BY r.llegada LIMIT 1`, empresa, habitacion, llegada, salida, salvo).Scan(&numero)
+		UNION ALL
+		SELECT 'la estadía E-' || lpad(e.numero::text, 6, '0') FROM hot_estadias e
+		WHERE e.empresa_id=$1 AND e.habitacion_id=$2 AND e.estado = 'en_casa' AND e.reserva_id IS NULL AND e.llegada < $4 AND e.salida_prevista > $3
+		LIMIT 1`, empresa, habitacion, llegada, salida, salvo).Scan(&codigo)
 	if err != nil {
 		return ""
 	}
-	return Reserva{Numero: numero}.Codigo()
+	return codigo
 }
 
 // GuardarReserva creates a booking (ID 0) or changes one still tentative or
@@ -277,7 +281,7 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 					}
 				}
 				if otra := s.reservaEnHabitacion(ctx, empresa, h.ID, r.Llegada, r.Salida, r.ID); otra != "" {
-					errs = append(errs, fmt.Sprintf("%sla habitación %s ya tiene la reserva %s en esas fechas", n, h.Numero, otra))
+					errs = append(errs, fmt.Sprintf("%sla habitación %s ya está tomada en esas fechas por %s", n, h.Numero, otra))
 				}
 			}
 		}
@@ -403,6 +407,9 @@ func (s *Service) disponibles(ctx context.Context, q consultor, empresa int, lle
 				AND NOT (h.bloqueo_desde IS NOT NULL AND n.d BETWEEN h.bloqueo_desde AND h.bloqueo_hasta))
 			- (SELECT count(*) FROM hot_reserva_habitaciones l JOIN hot_reservas r ON r.id = l.reserva_id
 				WHERE l.tipo_id = t.id AND r.estado IN `+ocupa+` AND r.llegada <= n.d AND r.salida > n.d AND r.id <> $4)
+			-- the stays with no booking (walk-ins) until their expected departure
+			- (SELECT count(*) FROM hot_estadias e JOIN hot_habitaciones h ON h.id = e.habitacion_id
+				WHERE h.tipo_id = t.id AND e.reserva_id IS NULL AND e.estado = 'en_casa' AND e.llegada <= n.d AND e.salida_prevista > n.d)
 		FROM hot_tipos t CROSS JOIN noches n WHERE t.empresa_id=$1 AND t.activo ORDER BY t.id, n.d`, empresa, llegada, salida, salvo)
 	if err != nil {
 		return nil, err
@@ -422,6 +429,7 @@ func (s *Service) disponibles(ctx context.Context, q consultor, empresa int, lle
 
 // Celda is a night of a room in the calendar.
 type Celda struct {
+	EstadiaID int64 // a stay with no booking
 	ReservaID int64
 	Codigo    string // the booking's
 	Cliente   string
@@ -504,6 +512,33 @@ func (s *Service) Calendario(ctx context.Context, empresa int, desde time.Time, 
 			c.SinAsignar = append(c.SinAsignar, r)
 		}
 	}
+	// the stays with no booking
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.numero, e.habitacion_id, e.cliente_nombre, e.llegada, e.salida_prevista FROM hot_estadias e
+		WHERE e.empresa_id=$1 AND e.estado = 'en_casa' AND e.reserva_id IS NULL AND e.llegada < $3 AND e.salida_prevista > $2`, empresa, desde, hasta)
+	if err != nil {
+		return c, err
+	}
+	for rows.Next() {
+		var id int64
+		var numero, hab int
+		var cliente string
+		var llegada, salida time.Time
+		if err := rows.Scan(&id, &numero, &hab, &cliente, &llegada, &salida); err != nil {
+			rows.Close()
+			return c, err
+		}
+		i, ok := fila[hab]
+		if !ok {
+			continue
+		}
+		for j, d := range c.Dias {
+			if !d.Before(llegada) && d.Before(salida) {
+				c.Filas[i].Celdas[j] = Celda{EstadiaID: id, Codigo: fmt.Sprintf("E-%06d", numero), Cliente: cliente, Estado: EnCasa,
+					Inicio: d.Equal(llegada) || j == 0}
+			}
+		}
+	}
+	rows.Close()
 	tipos, err := s.Tipos(ctx, empresa, true)
 	if err != nil {
 		return c, err

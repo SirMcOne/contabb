@@ -45,4 +45,6 @@
 {{if and $r.ID $r.Editable}}<form method="post" action="/hotel/reservas/{{$r.ID}}/cancelar" class="inline" data-confirm="¿Cancelar la reserva {{$r.Codigo}}?">
   <input type="hidden" name="csrf" value="{{$csrf}}"><input name="motivo" placeholder="Motivo de la cancelación" required aria-label="Motivo">
   <button class="danger">Cancelar reserva</button></form>{{end}}
+{{if $r.ID}}{{template "hot_adelantos" (dict "Lista" .Data.Adelantos "Accion" (printf "/hotel/reservas/%d/adelanto" $r.ID)
+  "Abierta" (or $r.Editable (eq $r.Estado "en_casa")) "Medios" .Data.Medios "NombreMedio" .Data.NombreMedio "CSRF" $csrf)}}{{end}}
 {{end}}

@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .S.CSRF}}
+<div class="titlebar">
+  <h1>Recepción · {{fecha $d.Hoy}}</h1>
+  <div class="actions-inline">
+    <a class="button primary" href="/hotel/checkin">Check-in sin reserva</a>
+    <a class="button" href="/hotel/reservas/nueva">Nueva reserva</a>
+    <a class="button" href="/hotel/calendario">Calendario</a>
+  </div>
+</div>
+<div class="cards">
+  <div class="card">Llegadas<span class="num small">{{len $d.Llegadas}}</span></div>
+  <div class="card">En casa<span class="num small">{{len $d.EnCasa}}</span></div>
+  <div class="card">Salidas<span class="num small">{{len $d.Salidas}}</span></div>
+</div>
+
+<h2>Llegadas pendientes</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Reserva</th><th>Cliente</th><th>Llegada</th><th>Salida</th><th>Habitación</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.Llegadas}}<tr><td class="code"><a href="/hotel/reservas/{{.Reserva.ID}}">{{.Reserva.Codigo}}</a></td>
+    <td>{{.Reserva.ClienteNombre}}{{with .Linea.Huesped}} · {{.}}{{end}}</td><td>{{fecha .Reserva.Llegada}}</td><td>{{fecha .Reserva.Salida}}</td>
+    <td>{{.Linea.Tipo}}{{with .Linea.Habitacion}} {{.}}{{else}} (sin asignar){{end}}</td><td>{{index $d.NombreEstado .Reserva.Estado}}</td>
+    <td><a class="button primary" href="/hotel/checkin?reserva={{.Reserva.ID}}&amp;linea={{.Linea.Linea}}">Check-in</a></td></tr>
+  {{else}}<tr><td colspan="7" class="empty">No hay llegadas pendientes.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>En casa</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Habitación</th><th>Estadía</th><th>Titular</th><th>Paga</th><th>Llegó</th><th>Sale</th><th class="num">Cuenta</th><th></th></tr></thead>
+  <tbody>
+  {{range $d.EnCasa}}<tr><td class="code">{{.Habitacion}} <small class="muted">{{.Tipo}}</small></td><td class="code"><a href="/hotel/estadias/{{.ID}}">{{.Codigo}}</a></td>
+    <td>{{.Titular.Nombre}}{{if gt (len .Huespedes) 1}} <small class="muted">{{len .Huespedes}} huéspedes</small>{{end}}</td>
+    <td>{{.ClienteNombre}}</td><td>{{fecha .Llegada}}</td><td>{{fecha .SalidaPrevista}}{{if not (.SalidaPrevista.After $d.Hoy)}} <span class="badge void">hoy</span>{{end}}</td>
+    <td class="num">{{amt0 .Total}}</td><td><a class="button" href="/hotel/estadias/{{.ID}}/salida">Check-out</a></td></tr>
+  {{else}}<tr><td colspan="8" class="empty">No hay huéspedes en casa.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<h2>Cierre del día</h2>
+<p class="muted">{{with $d.Ultimo}}Último día cerrado: {{fecha .Fecha}} ({{.Noches}} noches, {{.NoShow}} no se presentaron{{with .Usuario}}, por {{.}}{{end}}).{{else}}Aún no se cierra ningún día.{{end}}
+  El cierre carga la noche a cada habitación en casa y marca las reservas que no llegaron. Hágalo una vez por día, después de medianoche o al
+  terminar el turno de noche.</p>
+<form method="post" action="/hotel/dia" class="inline" data-confirm="¿Cerrar el día? Se cargará la noche a cada habitación en casa.">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Día <input type="date" name="fecha" value="{{$d.Cerrar.Format "2006-01-02"}}" required></label>
+  <button>Cerrar el día</button>
+</form>
+{{end}}

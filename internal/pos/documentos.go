@@ -182,7 +182,8 @@ func (s *Service) EnviarFirmados(ctx context.Context, empresa, usuario int, turn
 
 // pagoPendiente is a payment of a sale not posted yet, with the receivable
 // line of its voucher (for a sales order, of the accepted voucher that
-// exchanged it) or, for an order not exchanged, the order itself.
+// exchanged it) or, for an order not exchanged or a deposit not applied,
+// the order or deposit itself (ordenCodigo).
 type pagoPendiente struct {
 	venta                          int64
 	medio                          string
@@ -193,11 +194,11 @@ type pagoPendiente struct {
 	ordenCodigo, cliente, nombre   string
 }
 
-// cpeDeVenta is the voucher of a till sale: its own, or the accepted one
-// that exchanged its sales order.
+// cpeDeVenta is the voucher of a till sale: its own, the accepted one that
+// exchanged its sales order or, for a deposit, the accepted one it applies to.
 const cpeDeVenta = `LEFT JOIN LATERAL (SELECT x.id, x.fecha_emision, x.comprobante_id FROM cpe x
 		WHERE x.id = v.cpe_id OR v.cpe_id IS NULL AND x.estado IN ('aceptado', 'baja_pendiente')
-			AND x.id IN (SELECT k.cpe_id FROM ordenes_venta_canjes k WHERE k.orden_id = v.orden_id)
+			AND (x.id = v.aplica_cpe_id OR x.id IN (SELECT k.cpe_id FROM ordenes_venta_canjes k WHERE k.orden_id = v.orden_id))
 		ORDER BY x.id DESC LIMIT 1) c ON true
 	LEFT JOIN LATERAL (SELECT x.cuenta, x.anexo_codigo, x.tipo_doc, x.num_doc FROM comprobante_lineas x JOIN comprobantes k ON k.id = x.comprobante_id
 		WHERE x.comprobante_id = c.comprobante_id AND k.estado = 'V' ORDER BY x.secuencia LIMIT 1) l ON true`
@@ -222,9 +223,10 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 		return 0, 0, err
 	}
 	caja := Caja{CtaEfectivo: cajaCta, AnexoEfectivo: cajaAnexo}
-	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, COALESCE(c.fecha_emision, o.fecha), COALESCE(l.cuenta, ''),
-			COALESCE(l.anexo_codigo, ''), COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, ''), COALESCE(v.orden_id, 0),
-			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), ''), COALESCE(o.cliente_doc, ''), COALESCE(o.cliente_nombre, '')
+	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, COALESCE(c.fecha_emision, o.fecha, (v.creado AT TIME ZONE 'America/Lima')::date),
+			COALESCE(l.cuenta, ''), COALESCE(l.anexo_codigo, ''), COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, ''), COALESCE(v.orden_id, 0),
+			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), NULLIF(v.anticipo_doc, ''), ''), COALESCE(o.cliente_doc, v.cliente_doc),
+			COALESCE(o.cliente_nombre, v.cliente_nombre)
 		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		`+cpeDeVenta+`
 		WHERE v.turno_id=$1 AND `+pagoPorRegistrar+` ORDER BY v.id`, turno)
@@ -252,7 +254,7 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 	var orden []clave
 	sinAsiento := map[int64]bool{}
 	for _, p := range pend {
-		if p.cuenta == "" && p.orden == 0 {
+		if p.cuenta == "" && p.ordenCodigo == "" {
 			sinAsiento[p.venta] = true
 			continue
 		}
@@ -328,18 +330,32 @@ func (s *Service) anexoCliente(ctx context.Context, empresa int, cuenta, doc, no
 	return doc, err
 }
 
-// tipoDocOrden is the document type the advances of sales orders carry
-// in the accounts controlled by document.
-const tipoDocOrden = "OV"
+// tipoDocOrden and tipoDocAdelanto are the document types the advances of
+// sales orders and of deposits carry in the accounts controlled by document.
+const (
+	tipoDocOrden    = "OV"
+	tipoDocAdelanto = "AN"
+)
+
+// tipoDocAnticipo is the document type of an advance: a sales order's or a
+// deposit's.
+func tipoDocAnticipo(orden int64) string {
+	if orden == 0 {
+		return tipoDocAdelanto
+	}
+	return tipoDocOrden
+}
 
 func (s *Service) asegurarTipoDocOrden(ctx context.Context, empresa int) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO tablas_generales (empresa_id, tabla, clave, descripcion, codigo_fiscal) VALUES ($1, $2, $3, 'ORDEN DE VENTA', '00')
-		ON CONFLICT DO NOTHING`, empresa, contab.TablaTiposDocumento, tipoDocOrden)
+	_, err := s.pool.Exec(ctx, `INSERT INTO tablas_generales (empresa_id, tabla, clave, descripcion, codigo_fiscal)
+		VALUES ($1, $2, $3, 'ORDEN DE VENTA', '00'), ($1, $2, $4, 'ADELANTO', '00')
+		ON CONFLICT DO NOTHING`, empresa, contab.TablaTiposDocumento, tipoDocOrden, tipoDocAdelanto)
 	return err
 }
 
-// anticipo posts the payments of sales orders not exchanged yet: the cash
-// or bank account against the customers' advances, by order.
+// anticipo posts the payments of sales orders not exchanged yet and of
+// deposits not applied: the cash or bank account against the customers'
+// advances, by order or deposit.
 func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config, fecha time.Time, cuenta, anexo, ref string,
 	pagos []pagoPendiente) (int64, error) {
 	if cfg.CtaAnticipos == "" {
@@ -360,7 +376,7 @@ func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config
 			return 0, err
 		}
 		total += p.importe
-		lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: cli, DH: "H", Importe: p.importe, TipoDoc: tipoDocOrden,
+		lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: cli, DH: "H", Importe: p.importe, TipoDoc: tipoDocAnticipo(p.orden),
 			NumDoc: p.ordenCodigo, FechaDoc: fecha, FechaVen: fecha, Glosa: recortar("ANTICIPO "+p.ordenCodigo+" "+p.nombre, 60)})
 	}
 	glosa := recortar("ANTICIPOS "+ref, 40)
@@ -369,15 +385,18 @@ func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config
 		Conversion: contab.ConvVenta, Glosa: glosa, Lines: lines})
 }
 
-// aplicarAnticipos applies the advances of the shift's sales orders whose
-// voucher is now accepted: the advance against the voucher's receivable,
-// one entry per voucher.
+// aplicarAnticipos applies the advances whose voucher is now accepted:
+// those of the shift's sales orders and deposits, and the deposits of other
+// shifts applied to the shift's vouchers. The advance goes against the
+// voucher's receivable, one entry per voucher.
 func (s *Service) aplicarAnticipos(ctx context.Context, empresa, usuario int, turno int64, cfg Config) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, c.id, c.fecha_emision, l.cuenta, l.anexo_codigo, l.tipo_doc, l.num_doc,
-			'OV-' || lpad(o.numero::text, 6, '0'), o.cliente_doc, o.cliente_nombre
-		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id JOIN ordenes_venta o ON o.id = v.orden_id
+			COALESCE(v.orden_id, 0), COALESCE('OV-' || lpad(o.numero::text, 6, '0'), v.anticipo_doc), COALESCE(o.cliente_doc, v.cliente_doc),
+			COALESCE(o.cliente_nombre, v.cliente_nombre)
+		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		`+cpeDeVenta+`
-		WHERE v.turno_id=$1 AND p.anticipo_id IS NOT NULL AND p.aplicacion_id IS NULL AND l.cuenta IS NOT NULL ORDER BY c.id, v.id`, turno)
+		WHERE (v.turno_id=$1 OR v.aplica_cpe_id IN (SELECT x.cpe_id FROM pos_ventas x WHERE x.turno_id=$1 AND x.cpe_id IS NOT NULL))
+			AND v.empresa_id=$2 AND p.anticipo_id IS NOT NULL AND p.aplicacion_id IS NULL AND l.cuenta IS NOT NULL ORDER BY c.id, v.id`, turno, empresa)
 	if err != nil {
 		return 0, err
 	}
@@ -388,8 +407,8 @@ func (s *Service) aplicarAnticipos(ctx context.Context, empresa, usuario int, tu
 	var list []aplicar
 	for rows.Next() {
 		var a aplicar
-		if err := rows.Scan(&a.venta, &a.medio, &a.importe, &a.cpe, &a.fecha, &a.cuenta, &a.anexo, &a.tipoDoc, &a.numDoc, &a.ordenCodigo,
-			&a.cliente, &a.nombre); err != nil {
+		if err := rows.Scan(&a.venta, &a.medio, &a.importe, &a.cpe, &a.fecha, &a.cuenta, &a.anexo, &a.tipoDoc, &a.numDoc, &a.orden,
+			&a.ordenCodigo, &a.cliente, &a.nombre); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -418,7 +437,7 @@ func (s *Service) aplicarAnticipos(ctx context.Context, empresa, usuario int, tu
 				return hechos, err
 			}
 			total += a.importe
-			lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: cli, DH: "D", Importe: a.importe, TipoDoc: tipoDocOrden,
+			lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: cli, DH: "D", Importe: a.importe, TipoDoc: tipoDocAnticipo(a.orden),
 				NumDoc: a.ordenCodigo, FechaDoc: a.fecha, FechaVen: a.fecha, Glosa: recortar("APLICA ANTICIPO "+a.ordenCodigo, 60)})
 		}
 		a := list[i]

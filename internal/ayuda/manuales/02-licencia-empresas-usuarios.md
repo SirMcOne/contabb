@@ -65,12 +65,15 @@ Para cada usuario se indica:
 | Configurar el punto de venta | Cajas, áreas, cuentas de los medios de pago y de la diferencia de caja, y control de stock |
 | Elegir el almacén en el punto de venta | Al vender, cambiar el almacén del que sale cada producto |
 | Elegir la lista de precios en el punto de venta | Al vender, usar otra lista de precios que la de la caja |
-| Crédito en el punto de venta | Vender al crédito y dejar notas de venta por pagar, dentro de la línea de crédito del cliente |
+| Crédito en el punto de venta | Vender al crédito y dejar notas de venta por pagar, dentro de la línea de crédito del cliente; en el hotel, dejar el saldo del check-out al crédito |
 | Pedidos del punto de venta | Mozos: tomar pedidos de mesas, para llevar y delivery, enviarlos a cocina y dar la precuenta, sin cobrar |
 | Anular en el punto de venta | Anular productos de un pedido ya enviados a cocina, con su motivo |
 | Hotel | Reservas, calendario de habitaciones y disponibilidad |
 | Configurar el hotel | Tipos de habitación, habitaciones, tarifas por temporada y configuración |
-| Sobreventa del hotel | Reservar aunque el tipo de habitación no tenga disponibilidad |
+| Sobreventa del hotel | Reservar o hacer el check-in aunque el tipo de habitación no tenga disponibilidad |
+| Anular cargos del hotel | Anular cargos de la cuenta de una habitación, con su motivo |
+| Limpieza del hotel | Tablero de limpieza: estado de las habitaciones, camarera y nota |
+| Reportes del hotel | Ocupación, ingresos, registro de huéspedes y estadística mensual |
 | Producción | Recetas y órdenes de producción: consumo de materiales e ingreso del producto terminado |
 | Presupuestos | Crear presupuestos, cambiar los borradores y ver la ejecución presupuestal |
 | Aprobar presupuestos | Aprobar y reabrir presupuestos |

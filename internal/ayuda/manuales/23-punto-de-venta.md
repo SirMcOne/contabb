@@ -34,6 +34,7 @@ En **Punto de venta → Configuración**:
      firma al instante, el ticket se imprime sin esperar a SUNAT y se envía al cerrar el turno) o **firmar y enviar al cobrar**. Con NUBEFACT
      el comprobante siempre se envía al cobrar, porque el OSE firma y envía a la vez;
    - qué **atiende**: mostrador, para llevar, delivery y mesas;
+   - si **carga consumos a las habitaciones del hotel** (ver el manual de Hotel, «Cargo a habitación»);
    - la **cuenta del efectivo** (por ejemplo, 101101).
 3. Indique las cuentas de la **diferencia de caja**: la de faltantes (un gasto 659, o una cuenta por cobrar al cajero 141) y la de sobrantes (759).
 4. Elija qué hacer con la **venta sin stock**: venderla igual, venderla y avisar, o no venderla.
@@ -127,6 +128,12 @@ Se puede cobrar en el momento o dejar **a cuenta** (ver venta al crédito). Al c
 - las notas pagadas que no se canjean registran su cobro como **anticipo** (cargo a la caja, abono a la cuenta de anticipos con el cliente
   como anexo y el documento OV). Cuando la nota se canjea y el comprobante es aceptado, **Aplicar los canjeados** en el turno (o el siguiente
   registro de cobros del turno) aplica el anticipo a la cuenta por cobrar del comprobante.
+
+### Cargo a habitación
+
+En una caja que carga consumos al hotel, **Cargo a habitación** deja la venta en la cuenta de una habitación en casa, sin cobro ni
+comprobante: se elige la habitación y el folio, se imprime el **vale de cargo** para la firma del huésped y la recepción lo factura en el
+check-out. El turno lo muestra aparte como **Cargos a habitación**. El detalle está en el manual de Hotel.
 
 ### Venta al crédito
 

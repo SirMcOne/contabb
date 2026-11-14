@@ -49,12 +49,41 @@
           if (j.error) { if (info) { info.className = "warn"; info.textContent = j.error; } return; }
           poner(input.dataset.buscarNombre, j.nombre);
           poner(input.dataset.buscarCorreo, j.email);
+          poner(input.dataset.buscarDireccion, j.direccion);
           if (info) { info.className = "muted"; info.textContent = j.origen === "registrado" ? "cliente registrado" : "datos de " + j.origen; }
         })
         .catch(function () { if (info) { info.className = "warn"; info.textContent = "no se pudo consultar"; } });
     };
     input.addEventListener("input", buscar);
     input.addEventListener("change", buscar);
+  });
+
+  // a guest's document fills the record of a guest seen before, or RENIEC's
+  // name for a new DNI; what was typed by hand is kept
+  document.querySelectorAll("[data-hot-huesped]").forEach(function (fs) {
+    var num = fs.querySelector("[name=h_numero]"), tipo = fs.querySelector("[name=h_tipo]");
+    var info = fs.querySelector("[data-hot-huesped-info]"), buscado = "";
+    var campos = { nombres: "h_nombres", apellidos: "h_apellidos", nacionalidad: "h_nacionalidad", pais: "h_pais", nacimiento: "h_nacimiento",
+      sexo: "h_sexo", telefono: "h_telefono", correo: "h_correo", procedencia: "h_procedencia", profesion: "h_profesion", motivo: "h_motivo",
+      tarjeta: "h_tarjeta", ingreso: "h_ingreso" };
+    var buscar = function () {
+      var n = num.value.trim(), k = tipo.value + ":" + n;
+      if (n.length < 5 || k === buscado || (tipo.value === "1" && n.length !== 8)) return;
+      buscado = k;
+      fetch("/api/hotel/huesped?tipo=" + encodeURIComponent(tipo.value) + "&doc=" + encodeURIComponent(n))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { info.textContent = j.error; return; }
+          Object.keys(campos).forEach(function (c) {
+            var el = fs.querySelector("[name=" + campos[c] + "]");
+            if (el && j[c] && el.value === "") el.value = j[c];
+          });
+          info.textContent = j.origen === "registrado" ? "huésped registrado" : "datos de " + j.origen;
+        })
+        .catch(function () { info.textContent = ""; });
+    };
+    num.addEventListener("change", buscar);
+    num.addEventListener("input", function () { if (tipo.value === "1" && num.value.trim().length === 8) buscar(); });
   });
 
   // a booking suggests each room's price from the rates, and offers the

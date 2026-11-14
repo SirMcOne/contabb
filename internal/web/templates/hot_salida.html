@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.E}}{{$csrf := .S.CSRF}}{{$nm := $d.NombreMedio}}
+<div class="titlebar">
+  <h1>Check-out · estadía {{$e.Codigo}} · habitación {{$e.Habitacion}}</h1>
+  <div class="actions-inline"><a class="button" href="/hotel/estadias/{{$e.ID}}">Volver a la estadía</a></div>
+</div>
+<p class="muted">{{$e.Titular.Nombre}} · llegó el {{fecha $e.Llegada}} · salida prevista {{fecha $e.SalidaPrevista}} · S/ {{amt0 $e.Precio}} por noche ·
+  paga {{$e.ClienteNombre}}</p>
+{{if $d.PorAplicar}}<p>Adelantos por aplicar: <strong>S/ {{amt0 $d.PorAplicar}}</strong>. Se descuentan del folio que elija.</p>{{end}}
+
+<form method="post" action="/hotel/estadias/{{$e.ID}}/salida" class="stack" data-confirm="¿Facturar la cuenta y cerrar la estadía?">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  {{range $d.Folios}}{{$f := .F.Folio}}{{$m := .Montos}}
+  <fieldset>
+    <legend>Folio {{$f}} · S/ {{amt0 .F.Total}}</legend>
+    <input type="hidden" name="{{$f}}_folio" value="1">
+    <div class="table-wrap">
+    <table class="grid">
+      <thead><tr><th>Día</th><th>Descripción</th><th>Orden</th><th class="num">Importe</th></tr></thead>
+      <tbody>
+      {{range .F.Cargos}}<tr><td>{{fecha .Fecha}}</td><td>{{.Descripcion}}</td><td class="code">{{.Orden}}</td><td class="num">{{amt0 .Importe}}</td></tr>{{end}}
+      {{if .Noches}}<tr><td colspan="3">{{.Noches}} {{if eq .Noches 1}}noche aún no cargada: se carga{{else}}noches aún no cargadas: se cargan{{end}} al facturar</td>
+        <td class="num">{{amt0 .ImporteNoches}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    </div>
+    <div class="form-grid">
+      <label>RUC, DNI o pasaporte <input name="{{$f}}_doc" value="{{.In.ClienteDoc}}" data-buscar-cliente="/api/hotel/cliente"
+        data-buscar-nombre="{{$f}}_nombre" data-buscar-correo="{{$f}}_correo" data-buscar-direccion="{{$f}}_direccion" autocomplete="off">
+        <small data-buscar-info></small></label>
+      <label class="wide">Nombre o razón social <input name="{{$f}}_nombre" value="{{.In.ClienteNombre}}"></label>
+      <label class="wide">Dirección <input name="{{$f}}_direccion" value="{{.In.ClienteDireccion}}" placeholder="obligatoria en una factura"></label>
+      <label>Correo <input type="email" name="{{$f}}_correo" value="{{.In.ClienteEmail}}"></label>
+      {{if $d.PorAplicar}}<label class="check"><input type="radio" name="adelantos" value="{{$f}}" {{if .In.Adelantos}}checked{{end}}> Aplicar aquí los adelantos</label>{{end}}
+      <p class="wide">Por cobrar: <strong>S/ {{amt0 .Saldo}}</strong>{{if and $d.PorAplicar (not .In.Adelantos)}} (sin los adelantos){{end}}</p>
+      {{range $d.Medios}}<label>{{index $nm .}} <input name="{{$f}}_{{.}}" value="{{index $m .}}" inputmode="decimal" class="num"></label>{{end}}
+      {{if $d.Credito}}<label>Crédito <input name="{{$f}}_{{$d.MedioCredito}}" value="{{index $m $d.MedioCredito}}" inputmode="decimal" class="num"></label>{{end}}
+      <p class="wide muted">Con RUC sale factura; si no, boleta. Lo que no se indique en otro medio se cobra en efectivo{{if $d.Credito}}; el crédito usa la
+        línea de crédito del cliente{{end}}.</p>
+    </div>
+  </fieldset>
+  {{else}}<p>No hay nada por facturar: el check-out solo cierra la estadía.</p>{{end}}
+  {{if $d.PorAplicar}}<label class="check"><input type="radio" name="adelantos" value=""> No aplicar los adelantos ahora</label>{{end}}
+  <div class="actions"><button class="primary">{{if $d.Folios}}Facturar y cerrar la estadía{{else}}Cerrar la estadía{{end}}</button></div>
+</form>
+{{end}}

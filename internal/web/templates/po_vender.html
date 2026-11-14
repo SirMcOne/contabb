@@ -50,6 +50,10 @@
       <label class="check"><input type="radio" name="tipo" value="03" {{if ne $v.Tipo "01"}}checked{{end}}> Boleta</label>
       {{if $d.Caja.SerieFactura}}<label class="check"><input type="radio" name="tipo" value="01" {{if eq $v.Tipo "01"}}checked{{end}}> Factura</label>{{end}}
       {{if $d.NotasVenta}}<label class="check"><input type="radio" name="tipo" value="nota" {{if eq $v.Documento "nota"}}checked{{end}}> Nota de venta</label>{{end}}
+      {{if $d.Habitaciones}}<label class="check"><input type="radio" name="tipo" value="habitacion" {{if eq $v.Documento "habitacion"}}checked{{end}}> Cargo a habitación</label>
+      <label>Habitación <select name="estadia"><option value="">—</option>{{range $d.Habitaciones}}<option value="{{.EstadiaID}}" {{if eq .EstadiaID $v.EstadiaID}}selected{{end}}>{{.Habitacion}}{{with .Huesped}} · {{.}}{{end}}</option>{{end}}</select></label>
+      <label>Folio <select name="folio"><option value="A">A · quien paga la estadía</option><option value="B" {{if eq $v.Folio "B"}}selected{{end}}>B · el huésped</option></select></label>
+      <p class="muted">El cargo a habitación no se cobra ni emite comprobante: va a la cuenta de la habitación, se factura en el check-out y el huésped firma el vale.</p>{{end}}
       <label>DNI o RUC <input name="cliente_doc" value="{{$v.ClienteDoc}}" inputmode="numeric" placeholder="Clientes varios" data-pos-cliente autocomplete="off">
         <small class="muted" data-pos-cliente-info></small></label>
       <label>Nombre <input name="cliente_nombre" value="{{$v.ClienteNombre}}"></label>

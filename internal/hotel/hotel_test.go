@@ -2,17 +2,48 @@ package hotel
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"contabb/internal/contab"
+	"contabb/internal/crm"
 	"contabb/internal/db"
+	"contabb/internal/facturacion"
+	"contabb/internal/inventario"
 	_ "contabb/internal/localization/pe"
+	"contabb/internal/localization/pe/cpe"
+	"contabb/internal/pos"
+	"contabb/internal/secreto"
 )
 
+// aceptaTodo answers like an OSE that accepts every voucher.
+type aceptaTodo struct{}
+
+func (aceptaTodo) Emitir(ctx context.Context, v *cpe.Comprobante) (facturacion.Resultado, error) {
+	return facturacion.Resultado{Estado: facturacion.Aceptado, PDF: "https://ose/cpe.pdf"}, nil
+}
+func (aceptaTodo) Consultar(ctx context.Context, tipo, serie string, n int) (facturacion.Resultado, error) {
+	return facturacion.Resultado{Estado: facturacion.Aceptado}, nil
+}
+func (aceptaTodo) Anular(ctx context.Context, v *cpe.Comprobante, m, idBaja string) (facturacion.Resultado, error) {
+	return facturacion.Resultado{Estado: facturacion.Anulado}, nil
+}
+func (aceptaTodo) ConsultarAnulacion(ctx context.Context, v *cpe.Comprobante, ticket string) (facturacion.Resultado, error) {
+	return facturacion.Resultado{Estado: facturacion.Anulado}, nil
+}
+
 func setup(t *testing.T) (*Service, context.Context, int) {
+	s, _, _, ctx, emp := setupCaja(t)
+	return s, ctx, emp
+}
+
+// setupCaja is a company with invoicing (an OSE that accepts everything),
+// series B001 and F001, the CRM and the point of sale.
+func setupCaja(t *testing.T) (*Service, *pos.Service, *crm.Service, context.Context, int) {
 	t.Helper()
 	url := os.Getenv("CONTABB_TEST_DATABASE_URL")
 	if url == "" {
@@ -42,7 +73,8 @@ func setup(t *testing.T) (*Service, context.Context, int) {
 	}
 	t.Cleanup(pool.Close)
 	ctx = db.ConLicencia(ctx, lic)
-	emp, err := contab.New(pool).CrearEmpresaConPlan(ctx, "0001", "HOTEL", "20101710913", "PE", "basico")
+	cs := contab.New(pool)
+	emp, err := cs.CrearEmpresaConPlan(ctx, "0001", "HOTEL", "20101710913", "PE", "completo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +82,33 @@ func setup(t *testing.T) (*Service, context.Context, int) {
 		($1, 'ALOJ', 'ALOJAMIENTO', 'ZZ', 'S', 0), ($1, 'AGUA', 'AGUA', 'NIU', 'B', 1)`, emp); err != nil {
 		t.Fatal(err)
 	}
-	return New(pool), ctx, emp
+	k := make([]byte, 32)
+	rand.Read(k)
+	caja, _ := secreto.New(base64.StdEncoding.EncodeToString(k))
+	if _, err := pool.Exec(ctx, `INSERT INTO tipos_cambio (moneda, fecha, compra, venta)
+		SELECT 'US', d, 3.70, 3.72 FROM generate_series('2025-01-01'::date, '2028-12-31', '1 day') d`); err != nil {
+		t.Fatal(err)
+	}
+	fac := facturacion.New(pool, cs, caja)
+	fac.UsarCanal(aceptaTodo{})
+	if err := fac.GuardarConfig(ctx, facturacion.Config{EmpresaID: emp, Canal: "nubefact", NubefactRuta: "https://api.nubefact.com/api/v1/x",
+		Subdiario: "02", CtaCobrarMN: "121201", CtaIGV: "401111", CtaVentas: "701111"}, facturacion.Credenciales{NubefactToken: "tk"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE facturacion_config SET ambiente = 'produccion' WHERE empresa_id=$1`, emp); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []facturacion.Serie{{Serie: "B001", Tipo: cpe.Boleta, Activo: true}, {Serie: "F001", Tipo: cpe.Factura, Activo: true}} {
+		if err := fac.GuardarSerie(ctx, emp, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cr := crm.New(pool, cs, fac)
+	if err := cr.GuardarConfig(ctx, emp, crm.Config{SubdiarioCobros: "02", ValidezCotizacion: 10}); err != nil {
+		t.Fatal(err)
+	}
+	ps := pos.New(pool, cs, fac, cr, inventario.New(pool, cs))
+	return New(pool, fac, ps), ps, cr, ctx, emp
 }
 
 func dia(s string) time.Time {

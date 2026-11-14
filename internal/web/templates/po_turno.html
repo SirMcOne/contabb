@@ -12,6 +12,8 @@
   <div class="card">Ventas<span class="num small">{{$t.Turno.Ventas}}</span></div>
   <div class="card">Total vendido<span class="num small">{{amt0 $t.Total}}</span></div>
   {{range $d.Medios}}<div class="card">{{index $d.NombreMedio .}}<span class="num small">{{amt0 (index $t.PorMedio .)}}</span></div>{{end}}
+  {{with index $t.PorMedio "credito"}}<div class="card">Crédito<span class="num small">{{amt0 .}}</span></div>{{end}}
+  {{with index $t.PorMedio "habitacion"}}<div class="card">Cargos a habitación<span class="num small">{{amt0 .}}</span></div>{{end}}
 </div>
 <h2>Arqueo de efectivo</h2>
 <div class="table-wrap">

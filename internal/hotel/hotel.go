@@ -1,7 +1,8 @@
 // Package hotel runs a lodging establishment: room types and rooms, rates
-// by season, bookings with their availability and, in later phases, the
-// stays with their guests and folio. What is charged is invoiced through
-// sales orders and vouchers, as the rest of the ERP does.
+// by season, bookings with their availability, the stays with their guests
+// and folio, and the check-out. What is charged is invoiced through sales
+// orders and vouchers, and charged at a till of the point of sale, as the
+// rest of the ERP does.
 package hotel
 
 import (
@@ -14,14 +15,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"contabb/internal/contab"
+	"contabb/internal/facturacion"
 	"contabb/internal/money"
+	"contabb/internal/pos"
 )
 
 type Service struct {
 	pool *pgxpool.Pool
+	fac  *facturacion.Service // the folio's lines are sales orders
+	pos  *pos.Service         // deposits and check-outs are charged at the reception till
 }
 
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool, fac *facturacion.Service, ps *pos.Service) *Service {
+	return &Service{pool: pool, fac: fac, pos: ps}
+}
 
 var peru = time.FixedZone("PET", -5*3600)
 
@@ -38,12 +45,13 @@ type Config struct {
 	HoraCheckin, HoraCheckout string
 	ProductoAlojamiento       string // the service the nights are invoiced with
 	DiasTentativa             int    // a tentative booking lapses after these days unless confirmed
+	CajaID                    int    // the till where deposits and check-outs are charged
 }
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	c := Config{HoraCheckin: "14:00", HoraCheckout: "12:00", DiasTentativa: 2}
-	err := s.pool.QueryRow(ctx, `SELECT hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa FROM hot_config WHERE empresa_id=$1`,
-		empresa).Scan(&c.HoraCheckin, &c.HoraCheckout, &c.ProductoAlojamiento, &c.DiasTentativa)
+	err := s.pool.QueryRow(ctx, `SELECT hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, COALESCE(caja_id, 0)
+		FROM hot_config WHERE empresa_id=$1`, empresa).Scan(&c.HoraCheckin, &c.HoraCheckout, &c.ProductoAlojamiento, &c.DiasTentativa, &c.CajaID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -68,14 +76,23 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 	if m := s.servicio(ctx, empresa, c.ProductoAlojamiento); m != "" {
 		errs = append(errs, m)
 	}
+	if c.CajaID != 0 {
+		if k, err := s.pos.Caja(ctx, empresa, c.CajaID); err != nil || !k.Activo {
+			errs = append(errs, "la caja de la recepción no existe o no está activa")
+		}
+	}
 	if len(errs) > 0 {
 		return errs
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO hot_config (empresa_id, hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa)
-		VALUES ($1,$2,$3,$4,$5)
+	var caja *int
+	if c.CajaID != 0 {
+		caja = &c.CajaID
+	}
+	_, err := s.pool.Exec(ctx, `INSERT INTO hot_config (empresa_id, hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, caja_id)
+		VALUES ($1,$2,$3,$4,$5,$6)
 		ON CONFLICT (empresa_id) DO UPDATE SET hora_checkin=EXCLUDED.hora_checkin, hora_checkout=EXCLUDED.hora_checkout,
-			producto_alojamiento=EXCLUDED.producto_alojamiento, dias_tentativa=EXCLUDED.dias_tentativa`,
-		empresa, c.HoraCheckin, c.HoraCheckout, c.ProductoAlojamiento, c.DiasTentativa)
+			producto_alojamiento=EXCLUDED.producto_alojamiento, dias_tentativa=EXCLUDED.dias_tentativa, caja_id=EXCLUDED.caja_id`,
+		empresa, c.HoraCheckin, c.HoraCheckout, c.ProductoAlojamiento, c.DiasTentativa, caja)
 	return err
 }
 
@@ -215,7 +232,7 @@ func (s *Service) GuardarHabitacion(ctx context.Context, empresa int, h Habitaci
 	}
 	if h.BloqueoDesde != nil {
 		if r := s.reservaEnHabitacion(ctx, empresa, h.ID, *h.BloqueoDesde, h.BloqueoHasta.AddDate(0, 0, 1), 0); r != "" && h.ID != 0 {
-			return contab.ValidationError{"la habitación tiene la reserva " + r + " en esas fechas: reasígnela antes de bloquearla"}
+			return contab.ValidationError{"la habitación está tomada por " + r + " en esas fechas: reasígnela antes de bloquearla"}
 		}
 	} else {
 		h.BloqueoMotivo = ""

@@ -1,0 +1,159 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"contabb/internal/hotel"
+	"contabb/internal/money"
+	"contabb/internal/pos"
+)
+
+// ---- hotel: adelantos y check-out ----
+
+// pagosForm reads what is paid by each means from a form: the field of each
+// means is <prefijo><medio>, with its reference in <prefijo>ref_<medio>.
+// Credit is read only for a cashier allowed to leave it.
+func pagosForm(r *http.Request, prefijo string, credito bool) []pos.Pago {
+	var pagos []pos.Pago
+	for _, m := range pos.Medios {
+		pagos = append(pagos, pos.Pago{Medio: m, Importe: parseMonto(r.FormValue(prefijo + m)), Referencia: r.FormValue(prefijo + "ref_" + m)})
+	}
+	if credito {
+		pagos = append(pagos, pos.Pago{Medio: pos.MedioCredito, Importe: parseMonto(r.FormValue(prefijo + pos.MedioCredito))})
+	}
+	return pagos
+}
+
+// pagoAdelanto is the deposit of a form: its amount, paid by one means.
+func pagoAdelanto(r *http.Request) (money.Amount, []pos.Pago) {
+	importe := parseMonto(r.FormValue("importe"))
+	return importe, []pos.Pago{{Medio: r.FormValue("medio"), Importe: importe, Referencia: r.FormValue("referencia")}}
+}
+
+// folioVista is a folio on the check-out form: what it adds up, how it is
+// to be invoiced and the amounts typed by means.
+type folioVista struct {
+	F             hotel.Folio
+	In            hotel.FolioSalida
+	Noches        int          // nights still to charge, in folio A
+	ImporteNoches money.Amount // what they add up
+	Saldo         money.Amount // what is left after the deposits, if applied here
+	Montos        map[string]string
+}
+
+// hotSalida is the check-out form of a stay: its folios to invoice, folio A
+// to who pays the stay and folio B to the main guest.
+func (s *Server) hotSalida(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	e, err := s.hot.Estadia(r.Context(), se.EmpresaID, idDe(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if e.Estado != hotel.EnCasa {
+		http.Redirect(w, r, fmt.Sprintf("/hotel/estadias/%d", e.ID), http.StatusSeeOther)
+		return
+	}
+	cliente := hotel.FolioSalida{Folio: "A", ClienteDoc: e.ClienteDoc, ClienteNombre: e.ClienteNombre, Adelantos: true}
+	if cliente.ClienteDoc == "-" {
+		cliente.ClienteDoc = ""
+	}
+	t := e.Titular()
+	huesped := hotel.FolioSalida{Folio: "B", ClienteDoc: t.NumeroDoc, ClienteNombre: t.Nombre(), ClienteEmail: t.Correo}
+	s.renderSalida(w, r, e, []hotel.FolioSalida{cliente, huesped}, nil)
+}
+
+func (s *Server) renderSalida(w http.ResponseWriter, r *http.Request, e hotel.Estadia, entradas []hotel.FolioSalida, errs []string) {
+	se := sess(r)
+	ctx := r.Context()
+	folios := e.PorFacturar()
+	noches := e.NochesPorCargar(hotel.Hoy())
+	if len(noches) > 0 && (len(folios) == 0 || folios[0].Folio != "A") {
+		folios = append([]hotel.Folio{{Folio: "A"}}, folios...)
+	}
+	adelantos, _ := s.hot.AdelantosEstadia(ctx, se.EmpresaID, e)
+	porAplicar, _ := hotel.PorAplicar(adelantos)
+	var vista []folioVista
+	for _, f := range folios {
+		v := folioVista{F: f, In: hotel.FolioSalida{Folio: f.Folio}, Montos: map[string]string{}}
+		for _, in := range entradas {
+			if in.Folio == f.Folio {
+				v.In = in
+			}
+		}
+		if f.Folio == "A" {
+			v.Noches, v.ImporteNoches = len(noches), e.Precio*money.Amount(len(noches))
+			v.F.Total += v.ImporteNoches
+		}
+		v.Saldo = v.F.Total
+		if v.In.Adelantos {
+			v.Saldo = max(v.F.Total-porAplicar, 0)
+		}
+		for _, p := range v.In.Pagos {
+			if p.Importe != 0 {
+				v.Montos[p.Medio] = p.Importe.String()
+			}
+		}
+		vista = append(vista, v)
+	}
+	s.render(w, r, "hot_salida", page{Title: "Check-out " + e.Codigo(), S: se, Active: "hot-recepcion", Errors: errs, Data: map[string]any{
+		"E": e, "Folios": vista, "Adelantos": adelantos, "PorAplicar": porAplicar, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio,
+		"Credito": se.Puede("pos_credito"), "MedioCredito": pos.MedioCredito}})
+}
+
+// hotSalidaGuardar checks a stay out: each folio invoiced and charged at the
+// reception till.
+func (s *Server) hotSalidaGuardar(w http.ResponseWriter, r *http.Request) {
+	se := sess(r)
+	ctx := r.Context()
+	r.ParseForm()
+	e, err := s.hot.Estadia(ctx, se.EmpresaID, idDe(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	k := hotel.Checkout{PuedeCredito: se.Puede("pos_credito")}
+	for _, f := range []string{"A", "B"} {
+		if r.FormValue(f+"_folio") == "" {
+			continue
+		}
+		k.Folios = append(k.Folios, hotel.FolioSalida{Folio: f, ClienteDoc: r.FormValue(f + "_doc"), ClienteNombre: r.FormValue(f + "_nombre"),
+			ClienteDireccion: r.FormValue(f + "_direccion"), ClienteEmail: r.FormValue(f + "_correo"), Adelantos: r.FormValue("adelantos") == f,
+			Pagos: pagosForm(r, f+"_", k.PuedeCredito)})
+	}
+	out, err := s.hot.CheckOut(ctx, se.EmpresaID, se.UsuarioID, e.ID, k)
+	if err != nil {
+		m, ok := msgError(err)
+		if !ok {
+			s.serverError(w, err)
+			return
+		}
+		e, _ = s.hot.Estadia(ctx, se.EmpresaID, e.ID)
+		s.renderSalida(w, r, e, k.Folios, strings.Split(m, "; "))
+		return
+	}
+	var docs []string
+	var vuelto money.Amount
+	for _, c := range out.Comprobantes {
+		if d, err := s.fac.Documento(ctx, se.EmpresaID, c.CpeID); err == nil && d.Datos.Numero != 0 {
+			docs = append(docs, fmt.Sprintf("%s-%d", d.Datos.Serie, d.Datos.Numero))
+		} else if err == nil {
+			docs = append(docs, d.Datos.Serie+" (borrador)")
+		}
+		vuelto += c.Vuelto
+	}
+	msg := "Check-out registrado."
+	if len(docs) > 0 {
+		msg = "Check-out registrado: " + strings.Join(docs, ", ") + "."
+	}
+	if vuelto > 0 {
+		msg += " Vuelto: S/ " + vuelto.Display() + "."
+	}
+	setFlash(w, strings.TrimSpace(msg+" "+out.Aviso))
+	http.Redirect(w, r, fmt.Sprintf("/hotel/estadias/%d", e.ID), http.StatusSeeOther)
+}

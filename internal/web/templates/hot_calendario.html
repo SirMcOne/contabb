@@ -20,7 +20,7 @@
   <tbody>
   {{range $c.Tipos}}<tr class="hot-libres"><th>{{.Tipo.Codigo}} · libres</th>{{range .Libres}}<td class="num {{if lt . 1}}lleno{{end}}">{{.}}</td>{{end}}</tr>{{end}}
   {{range $c.Filas}}{{$h := .Habitacion}}<tr><th>{{$h.Numero}} <small class="muted">{{$h.Tipo}}</small></th>
-    {{range $i, $x := .Celdas}}{{if $x.Codigo}}<td class="hot-ocupada estado-{{$x.Estado}}" title="{{$x.Codigo}} · {{$x.Cliente}} · {{index $d.NombreEstado $x.Estado}}">{{if $x.Inicio}}<a href="/hotel/reservas/{{$x.ReservaID}}">{{$x.Cliente}}</a>{{end}}</td>
+    {{range $i, $x := .Celdas}}{{if $x.Codigo}}<td class="hot-ocupada estado-{{$x.Estado}}" title="{{$x.Codigo}} · {{$x.Cliente}} · {{index $d.NombreEstado $x.Estado}}">{{if $x.Inicio}}<a href="{{if $x.EstadiaID}}/hotel/estadias/{{$x.EstadiaID}}{{else}}/hotel/reservas/{{$x.ReservaID}}{{end}}">{{$x.Cliente}}</a>{{end}}</td>
     {{else if $x.Bloqueo}}<td class="hot-bloqueo" title="Bloqueada: {{$x.Bloqueo}}">×</td>
     {{else}}<td><a class="hot-libre" href="/hotel/reservas/nueva?habitacion={{$h.ID}}&amp;llegada={{(index $c.Dias $i).Format "2006-01-02"}}" aria-label="Reservar {{$h.Numero}}">+</a></td>{{end}}{{end}}</tr>
   {{else}}<tr><td colspan="{{len $c.Dias}}" class="empty">No hay habitaciones. Créelas en la <a href="/hotel/config">configuración del hotel</a>.</td></tr>{{end}}

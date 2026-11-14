@@ -1,16 +1,21 @@
 # Hotel
 
-El menú **Hotel** lleva la operación de un establecimiento de hospedaje: hotel, hostal, apart-hotel o albergue. En esta primera etapa
-incluye:
+El menú **Hotel** lleva la operación de un establecimiento de hospedaje: hotel, hostal, apart-hotel o albergue:
 
 - los **tipos de habitación**, las **habitaciones** y las **tarifas por temporada**;
-- las **reservas**, con el **calendario** de habitaciones y la disponibilidad por tipo.
+- las **reservas**, con el **calendario** de habitaciones y la disponibilidad por tipo;
+- la **recepción**: check-in con el **registro de huéspedes**, las habitaciones en casa, la **cuenta de la habitación** y el **cierre del
+  día**, que carga cada noche;
+- los **adelantos** de las reservas y estadías, y el **check-out**: la boleta o factura de cada folio, cobrada en la caja de la recepción o
+  dejada al crédito de la empresa;
+- los **consumos del restaurante, el bar o el minibar** cargados a la habitación desde el punto de venta, con su vale de cargo;
+- el **tablero de limpieza** para el ama de llaves;
+- los **reportes**: ocupación con tarifa promedio y RevPAR, ingresos por concepto, registro de huéspedes y estadística mensual de arribos
+  y pernoctaciones.
 
-El check-in con el registro de huéspedes, la cuenta de la habitación, los consumos cargados desde el punto de venta y el check-out con su
-comprobante llegan en las etapas siguientes.
-
-Requiere el permiso **hotel** para las reservas y el calendario, y **hotel_config** para la configuración. El permiso **hotel_sobreventa**
-deja reservar aunque un tipo de habitación no tenga disponibilidad.
+Requiere el permiso **hotel** para las reservas, la recepción y el check-out, y **hotel_config** para la configuración. El permiso **hotel_sobreventa**
+deja reservar (o hacer el check-in sin reserva) aunque un tipo de habitación no tenga disponibilidad, **hotel_anular** anular cargos de
+la cuenta de una habitación, **hotel_limpieza** usar el tablero de limpieza y **hotel_reportes** ver los reportes.
 
 ## Configuración
 
@@ -19,11 +24,14 @@ En **Hotel → Configuración**:
 1. Indique la **hora de check-in** y de **check-out**, y el **producto del alojamiento**: un servicio del catálogo con el que se facturarán
    las noches.
 2. Indique en cuántos días debe confirmarse una **reserva tentativa**; si no se confirma, se cancela sola (0: nunca).
-3. Cree los **tipos de habitación**: código, descripción, cuántos adultos y niños admite, camas y la **tarifa base** por noche, con IGV. Un
+3. Elija la **caja de la recepción**: una caja del punto de venta (Punto de venta → Configuración) con sus series de boleta y factura y su
+   cuenta de efectivo. Los adelantos y el check-out se cobran en su turno abierto, y al cerrarlo se registran como en cualquier caja. Para
+   cobrar, abra un turno en esa caja cada día.
+4. Cree los **tipos de habitación**: código, descripción, cuántos adultos y niños admite, camas y la **tarifa base** por noche, con IGV. Un
    tipo puede tener su propio producto de alojamiento.
-4. Cree las **habitaciones**: número, piso y tipo. Una habitación se puede **bloquear** entre dos fechas con su motivo (mantenimiento,
+5. Cree las **habitaciones**: número, piso y tipo. Una habitación se puede **bloquear** entre dos fechas con su motivo (mantenimiento,
    pintura): esos días no se reserva y el calendario la muestra rayada.
-5. Si sus precios cambian por temporada o por día de la semana, cree las **tarifas**: tipo, nombre, desde, hasta, días de la semana, precio
+6. Si sus precios cambian por temporada o por día de la semana, cree las **tarifas**: tipo, nombre, desde, hasta, días de la semana, precio
    por noche con IGV y estancia mínima.
 
 ### Cómo se calcula el precio
@@ -59,10 +67,10 @@ contabb no deja:
 | --- | --- |
 | Tentativa | Recién creada; ocupa la habitación y se cancela sola si no se confirma en los días de la configuración |
 | Confirmada | El cliente confirmó |
-| En casa | El huésped ya hizo el check-in (próxima etapa) |
-| Salida | El huésped ya se fue (próxima etapa) |
+| En casa | El huésped ya hizo el check-in |
+| Salida | Todas sus habitaciones hicieron el check-out |
 | Cancelada | Se canceló con su motivo, o venció sin confirmarse |
-| No se presentó | El huésped no llegó (próxima etapa) |
+| No se presentó | No llegó: el cierre del día lo marca |
 
 Una reserva tentativa o confirmada se puede cambiar: fechas, habitaciones y precios. Al cambiarla, solo lo que agrega necesita
 disponibilidad. **Confirmar** pasa una tentativa a confirmada; **Cancelar** pide el motivo.
@@ -77,4 +85,163 @@ disponibilidad. **Confirmar** pasa una tentativa a confirmada; **Cancelar** pide
 - un clic en un día libre de una habitación abre una reserva para ella desde ese día.
 
 Debajo se listan las **reservas sin habitación asignada** de esos días, para asignarlas. Se puede ver 7, 14, 21 o 31 días y moverse con
-**Anterior** y **Siguiente**.
+**Anterior** y **Siguiente**. Las estadías sin reserva también aparecen como franjas.
+
+## Recepción
+
+**Hotel → Recepción** muestra el día:
+
+- las **llegadas pendientes**: las habitaciones de las reservas que llegan hoy (o antes y aún no se presentan), con su botón **Check-in**;
+- las habitaciones **en casa**, con el titular, quién paga, las fechas y lo que suma su cuenta;
+- las **salidas** previstas para hoy;
+- el **cierre del día**.
+
+### Check-in
+
+Desde la llegada de una reserva o con **Check-in sin reserva**:
+
+1. Elija la **habitación**: la asignada en la reserva o una libre del mismo tipo. Solo se aceptan habitaciones **limpias**: no se puede usar
+   una sucia o por inspeccionar (márquela limpia en el tablero de limpieza), ocupada, bloqueada, en mantenimiento, ni una que otra reserva
+   tiene esas noches.
+2. Sin reserva, indique la **salida prevista**, el **precio** por noche (vacío: según tarifa) y, si no paga el huésped, el RUC o DNI y el
+   nombre de **quien paga** (una empresa, por ejemplo). Sin reserva también se revisa que quede una habitación libre del tipo, salvo con
+   **hotel_sobreventa**.
+3. Registre a los **huéspedes**, el titular primero: tipo y número de documento, nombres y apellidos, nacionalidad y país de residencia,
+   y lo demás que pida (nacimiento, sexo, contacto, procedencia, profesión, motivo del viaje). Para un extranjero no domiciliado, anote la
+   **tarjeta andina** y la **fecha de ingreso al país**. Un documento ya registrado completa la ficha; un DNI nuevo trae el nombre de RENIEC.
+   El DNI se registra como nacionalidad peruana y residencia en el Perú si no se indica otra.
+
+El check-in abre la **estadía** (E-000001…), deja la reserva **en casa** y asigna la habitación. Con una reserva, paga el cliente de la
+reserva al precio pactado.
+
+### La cuenta de la habitación
+
+La estadía muestra a sus huéspedes y la **cuenta** (folio): cada noche y cada cargo, con su fecha, concepto, folio (A o B) y la **orden de
+venta** que lo respalda. Cada cargo es una orden de venta del cliente que paga: al salir, la cuenta se factura en una boleta o factura (ver
+Check-out). Los consumos del punto de venta llegan solos a la cuenta (ver Cargo a habitación).
+
+- **Agregar un cargo**: un producto o servicio del catálogo (lavandería, traslado, minibar), la cantidad y, si no es el del catálogo, el
+  precio con IGV. El folio B sirve para separar lo que paga otro (por ejemplo, la empresa paga el alojamiento y el huésped sus consumos).
+- **Anular un cargo** pide el permiso **hotel_anular** y el motivo; su orden de venta queda anulada.
+
+### Cierre del día
+
+El cierre del día (auditoría nocturna) se hace una vez por día:
+
+- carga la **noche** de ese día a cada habitación en casa, al precio de su estadía, con el producto del alojamiento de su tipo o de la
+  configuración;
+- marca **No se presentó** a las reservas que debían llegar ese día o antes y no hicieron el check-in;
+- deja **sucias** las habitaciones ocupadas que estaban limpias, para que se arreglen al día siguiente.
+
+Un día se cierra una sola vez y una noche nunca se carga dos veces. La recepción propone el día siguiente al último cerrado.
+
+## Cargo a habitación
+
+Una caja del punto de venta (restaurante, bar, minibar) puede cargar sus ventas a la cuenta de una habitación en casa. Márquela en **Punto de
+venta → Configuración → Cajas** con **Carga consumos a las habitaciones del hotel**.
+
+En la pantalla de venta, elija **Cargo a habitación** en lugar de boleta o factura, la **habitación** (se ven las que están en casa, con su
+titular) y el **folio**: A, quien paga la estadía, o B, el huésped. Al registrar:
+
+- la venta queda como una **orden de venta** del cliente del folio, con sus productos, su área y su almacén, y entra a la cuenta de la
+  habitación como **consumo** del día;
+- **no se cobra** ni se emite comprobante: el turno la muestra como **cargo a habitación**, fuera del efectivo esperado, y el cierre no la
+  canjea ni registra cobro;
+- el botón **Imprimir ticket** imprime el **vale de cargo**: la habitación, la estadía, el huésped, el folio, el detalle y el total, con la línea
+  para la **firma del huésped**;
+- el stock se trata como en una nota de venta.
+
+El consumo se factura en el check-out junto con el resto del folio. Si la habitación ya hizo el check-out, la caja no la ofrece; si el check-out
+ocurre mientras se registra el consumo, el check-out se detiene y pide hacerlo de nuevo para facturar el consumo nuevo.
+
+## Limpieza
+
+**Hotel → Limpieza** es el tablero del ama de llaves: las habitaciones activas en columnas por estado (**sucia**, **por inspeccionar**, **limpia**
+y **en mantenimiento**). Cada habitación muestra su tipo y piso, si está **ocupada** y por quién, si **sale hoy**, si **llega hoy** una reserva
+asignada a ella, si está **bloqueada**, la **camarera** a cargo, una **nota** (toallas, cama extra) y la hora del último cambio de estado.
+
+Con los botones de cada habitación se cambia su estado; **Guardar** cambia solo la camarera o la nota. El check-out y el cierre del día dejan
+las habitaciones sucias, y el check-in solo acepta habitaciones limpias, así que el flujo habitual es: sucia → por inspeccionar → limpia. Una
+habitación en mantenimiento no se usa hasta que se marque limpia.
+
+## Adelantos
+
+Una reserva o una estadía puede recibir **adelantos** (la garantía o el pago anticipado): en **Adelantos → Cobrar un adelanto**, el importe,
+el medio de pago y su referencia. Se cobran en el turno abierto de la caja de la recepción, a nombre del cliente de la reserva o de quien paga
+la estadía, y cuentan en el arqueo de ese turno.
+
+Al cerrar el turno, el adelanto se registra como **anticipo del cliente** (la cuenta 122 de la configuración del punto de venta), con el
+tipo de documento AN y el código de la reserva o de la estadía. En el check-out se aplica al comprobante: el saldo por cobrar baja en el
+adelanto y, cuando el comprobante queda aceptado, el anticipo se cancela contra la cuenta por cobrar del comprobante. Si el comprobante ya
+estaba aceptado cuando se cierra el turno del adelanto, el cobro va directo contra el comprobante.
+
+## Check-out
+
+Con **Check-out** en la recepción o en la estadía:
+
+1. Las **noches aún no cargadas** (si el cierre del día no se hizo) se muestran y se cargan al facturar: cada noche desde la llegada hasta
+   la víspera de hoy. Una noche anulada a propósito no se vuelve a cargar.
+2. Cada **folio** con cargos sin facturar se factura aparte, en **un solo comprobante** con todas sus órdenes de venta. Indique el cliente: por
+   defecto, el folio A va a quien paga la estadía y el folio B al titular. Con RUC sale **factura** (que necesita la dirección); si no,
+   **boleta**. Al escribir un DNI o RUC se completan el nombre, la dirección y el correo.
+3. Elija el folio donde se **aplican los adelantos**; el saldo por cobrar ya los descuenta.
+4. Indique lo que se cobra por cada **medio de pago**; lo que no se indique se cobra en efectivo. Con el permiso **pos_credito** (Crédito en el
+   punto de venta) el saldo puede quedar al **crédito** del cliente: necesita su línea de crédito en Ventas y CRM → Clientes y crédito, y el
+   comprobante sale al crédito con su cuota según los días de la línea.
+
+Los comprobantes salen con las series de la caja de la recepción y se envían a SUNAT (o solo se firman) como diga la caja. Si un comprobante no
+se puede enviar, queda firmado o en borrador para reenviarlo desde Facturación, como en el punto de venta. Luego la estadía se cierra, la
+habitación queda **sucia** y la reserva pasa a **Salida** cuando todas sus habitaciones salieron. La cuenta muestra el comprobante de cada cargo.
+
+Si un folio no se puede facturar (por ejemplo, falta la dirección de una factura o el cliente no tiene línea de crédito), el check-out se
+detiene, la estadía sigue en casa y el comprobante de ese folio no se crea; los folios ya facturados quedan facturados. Un cargo facturado ya
+no se anula en la cuenta: se anula su comprobante con una nota de crédito.
+
+Tenga en cuenta:
+
+- Las noches y consumos de una empresa con línea de crédito **usan su línea** mientras el huésped está en casa: son órdenes de venta por
+  facturar.
+- Si un grupo tiene un adelanto en la reserva, el primer check-out que lo aplique lo usa entero. Un adelanto que no se aplicó queda como
+  anticipo del cliente; el check-out avisa cuánto queda.
+- El **hospedaje de no domiciliados como exportación** (sin IGV) todavía no se emite: el comprobante electrónico de ese caso lleva datos del
+  huésped que se están verificando con SUNAT. Mientras tanto se factura como venta interna.
+
+## Reportes
+
+**Hotel → Reportes** tiene cuatro pestañas. Cada una se puede imprimir y **descargar en CSV** (se abre en una hoja de cálculo).
+
+### Ocupación
+
+Entre dos fechas (por defecto, del primer día del mes a hoy), por día y por tipo de habitación:
+
+- **disponibles**: las habitaciones activas que no estaban bloqueadas ese día;
+- **vendidas**: las noches cargadas a una estadía. Un día cuenta cuando el **cierre del día** (o el check-out) cargó sus noches, así que los días
+  sin cerrar salen vacíos;
+- **ocupación**: vendidas entre disponibles;
+- **ingreso por alojamiento**, sin IGV, con la **tarifa promedio (ADR)**, el ingreso por habitación vendida, y el **RevPAR**, el ingreso por
+  habitación disponible.
+
+### Ingresos
+
+Lo cargado a las cuentas de las habitaciones entre dos fechas, facturado o no y sin los cargos anulados: noches, consumos del punto de venta
+(por área), servicios y ajustes, con su valor sin IGV y su total.
+
+### Registro de huéspedes
+
+Los huéspedes de las estadías que estuvieron en casa algún día entre las dos fechas, por fecha de ingreso: habitación y estadía, ingreso y
+salida, nombre, documento, nacionalidad, país de residencia, procedencia y tarjeta andina. El CSV añade la fecha de nacimiento, el sexo, la
+profesión y el motivo del viaje.
+
+### Estadística mensual
+
+Las cifras del mes para la **encuesta mensual de turismo de establecimientos de hospedaje de MINCETUR**:
+
+- **arribos**: los huéspedes que hicieron el check-in en el mes;
+- **pernoctaciones**: las noches cargadas en el mes, una por cada huésped de la estadía;
+- **permanencia promedio**: pernoctaciones entre arribos;
+- los **residentes en el Perú** (país de residencia Perú o vacío) por **procedencia**, y los **no residentes** por **país de residencia**;
+- la capacidad (habitaciones y plazas, que son los adultos y niños que admite cada tipo) y la ocupación de habitaciones y de plazas.
+
+Para que el reporte salga bien, registre en el check-in la **procedencia** de los huéspedes peruanos y el **país de residencia** de los
+extranjeros, y cierre cada día. contabb no envía la encuesta: traslade las cifras al formulario en línea de MINCETUR, que se presenta hasta el
+octavo día hábil del mes siguiente. Revise que los grupos coincidan con los que pide el formulario vigente.

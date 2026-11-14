@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"contabb/internal/hotel"
+	"contabb/internal/pos"
 )
 
 // ---- hoteles ----
@@ -98,12 +99,14 @@ func (s *Server) renderReserva(w http.ResponseWriter, r *http.Request, res hotel
 		}
 	}
 	titulo := "Nueva reserva"
+	var adelantos []hotel.Adelanto
 	if res.ID != 0 {
 		titulo = "Reserva " + res.Codigo()
+		adelantos, _ = s.hot.AdelantosReserva(r.Context(), se.EmpresaID, res.ID)
 	}
 	s.render(w, r, "hot_reserva", page{Title: titulo, S: se, Active: "hot-reservas", Errors: errs, Data: map[string]any{
 		"R": res, "Filas": filas, "Tipos": tipos, "Habitaciones": habs, "Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal,
-		"NombreEstado": hotel.NombreEstado}})
+		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio}})
 }
 
 // hotReservaGuardar saves a booking from its form.
@@ -133,7 +136,8 @@ func (s *Server) hotReservaGuardar(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/hotel/reservas/%d", id), http.StatusSeeOther)
 }
 
-// hotReservaAccion confirms or cancels a booking.
+// hotReservaAccion confirms or cancels a booking, or receives its deposit
+// at the reception till.
 func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 	se := sess(r)
 	id := idDe(r, "id")
@@ -144,6 +148,10 @@ func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 		err, msg = s.hot.Confirmar(r.Context(), se.EmpresaID, id), "Reserva confirmada."
 	case "cancelar":
 		err, msg = s.hot.Cancelar(r.Context(), se.EmpresaID, id, r.FormValue("motivo")), "Reserva cancelada."
+	case "adelanto":
+		importe, pagos := pagoAdelanto(r)
+		_, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, importe, pagos)
+		msg = "Adelanto cobrado en la caja de la recepción."
 	default:
 		http.NotFound(w, r)
 		return
@@ -215,7 +223,8 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 			msg = "Tarifa guardada."
 		default:
 			err = s.hot.GuardarConfig(ctx, se.EmpresaID, hotel.Config{HoraCheckin: r.FormValue("hora_checkin"), HoraCheckout: r.FormValue("hora_checkout"),
-				ProductoAlojamiento: r.FormValue("producto_alojamiento"), DiasTentativa: atoi(r.FormValue("dias_tentativa"), 2)})
+				ProductoAlojamiento: r.FormValue("producto_alojamiento"), DiasTentativa: atoi(r.FormValue("dias_tentativa"), 2),
+				CajaID: atoi(r.FormValue("caja"), 0)})
 		}
 		if err != nil {
 			if s.flashError(w, err) {
@@ -235,7 +244,8 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 	tipos, _ := s.hot.Tipos(ctx, se.EmpresaID, false)
 	habs, _ := s.hot.Habitaciones(ctx, se.EmpresaID, false)
 	tarifas, _ := s.hot.Tarifas(ctx, se.EmpresaID)
+	cajas, _ := s.pos.Cajas(ctx, se.EmpresaID, true)
 	s.render(w, r, "hot_config", page{Title: "Configuración del hotel", S: se, Active: "hot-config", Data: map[string]any{
-		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas,
+		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas,
 		"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"2", "Ma"}, {"3", "Mi"}, {"4", "Ju"}, {"5", "Vi"}, {"6", "Sá"}, {"7", "Do"}}}})
 }

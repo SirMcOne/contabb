@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}{{$csrf := .S.CSRF}}{{$nl := $d.NombreLimpieza}}
+<div class="titlebar"><h1>Tablero de limpieza</h1></div>
+<p class="muted">{{$d.Total}} habitaciones activas. El check-out y el cierre del día dejan sucias las habitaciones ocupadas; el check-in solo
+  acepta habitaciones limpias.</p>
+<div class="kanban kanban-4">
+{{range $d.Columnas}}{{$col := .Estado}}
+  <section class="kanban-col kanban-li-{{.Estado}}" aria-label="{{.Nombre}}">
+    <header><h2>{{.Nombre}}</h2><small>{{len .Habitaciones}}</small></header>
+    <div class="kanban-cards">
+    {{range .Habitaciones}}<div class="kanban-card">
+      <div class="kanban-meta"><strong class="limpieza-num">{{.Numero}}</strong><span>{{.Tipo}}{{with .Piso}} · piso {{.}}{{end}}</span></div>
+      <p>{{if .EstadiaID}}<span class="badge">Ocupada</span> {{.Huesped}}{{else}}<span class="muted">Libre</span>{{end}}
+        {{if .SaleHoy}}<span class="badge">Sale hoy</span>{{end}}{{if .LlegaHoy}} <span class="badge">Llega hoy</span>{{end}}
+        {{if .Bloqueada}} <span class="badge void">Bloqueada</span>{{end}}</p>
+      {{with .Cambio}}<p class="kanban-meta"><span>{{fechahora .}}</span></p>{{end}}
+      <form method="post" action="/hotel/limpieza" class="stack limpieza-form">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="habitacion" value="{{.ID}}"><input type="hidden" name="numero" value="{{.Numero}}">
+        <label>Camarera <input name="camarera" value="{{.Camarera}}" size="12"></label>
+        <label>Nota <input name="nota" value="{{.Nota}}" size="12" placeholder="Toallas, cama extra…"></label>
+        <div class="actions-inline">{{range $d.Estados}}{{if ne . $col}}<button name="estado" value="{{.}}">{{index $nl .}}</button>{{end}}{{end}}
+          <button name="estado" value="{{$col}}" class="link">Guardar</button></div>
+      </form>
+    </div>{{else}}<p class="muted">Ninguna.</p>{{end}}
+    </div>
+  </section>
+{{end}}
+</div>
+{{end}}

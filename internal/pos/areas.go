@@ -276,12 +276,15 @@ type Desglose struct {
 }
 
 var nombreDocumento = map[string]string{cpe.Factura: "Facturas", cpe.Boleta: "Boletas", cpe.NotaCredito: "Notas de crédito",
-	cpe.NotaDebito: "Notas de débito", "OV": "Notas de venta"}
+	cpe.NotaDebito: "Notas de débito", "OV": "Notas de venta", "AN": "Adelantos", "HA": "Cargos a habitación"}
 
 // desglosar fills the shift's sales by kind of document, by warehouse and
 // by area.
 func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error {
-	rows, err := s.pool.Query(ctx, `SELECT COALESCE(c.tipo, 'OV'), count(*)::int, sum(v.total) FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id
+	rows, err := s.pool.Query(ctx, `SELECT CASE WHEN v.anticipo_doc <> '' THEN 'AN'
+			WHEN EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.medio = '`+MedioHabitacion+`') THEN 'HA'
+			ELSE COALESCE(c.tipo, 'OV') END, count(*)::int, sum(v.total)
+		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id
 		WHERE v.turno_id=$1 GROUP BY 1 ORDER BY 1`, r.ID)
 	if err != nil {
 		return err

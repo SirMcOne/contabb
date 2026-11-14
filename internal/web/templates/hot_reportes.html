@@ -1,0 +1,85 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.Vista}}
+<div class="titlebar"><h1>Reportes del hotel</h1>
+  <div class="actions-inline no-print"><button data-print>Imprimir</button></div></div>
+<nav class="tabs no-print">{{range $d.Vistas}}<a href="/hotel/reportes?vista={{.Codigo}}" {{if eq .Codigo $v}}aria-current="page"{{end}}>{{.Nombre}}</a>{{end}}</nav>
+<form method="get" action="/hotel/reportes" class="form-grid no-print">
+  <input type="hidden" name="vista" value="{{$v}}">
+  {{if eq $v "estadistica"}}
+  <label>Mes <select name="mes">{{range $i, $m := $d.Meses}}<option value="{{add $i 1}}" {{if eq (add $i 1) $d.Mes}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
+  <label>Año <input type="number" name="anio" value="{{$d.Anio}}" class="num"></label>
+  {{else}}
+  <label>Desde <input type="date" name="desde" value="{{$d.Desde.Format "2006-01-02"}}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{$d.Hasta.Format "2006-01-02"}}"></label>
+  {{end}}
+  <div class="actions"><button>Ver</button> <button name="csv" value="1">Descargar CSV</button></div>
+</form>
+
+{{if eq $v "ocupacion"}}{{$t := $d.Total}}
+<div class="cards">
+  <div class="card">Ocupación<span class="num small">{{$t.Porcentaje}} %</span></div>
+  <div class="card">Habitaciones vendidas<span class="num small">{{$t.Vendidas}} de {{$t.Disponibles}}</span></div>
+  <div class="card">Ingreso por alojamiento<span class="num small">{{amt0 $t.Ingreso}}</span></div>
+  <div class="card">Tarifa promedio (ADR)<span class="num small">{{amt0 $t.ADR}}</span></div>
+  <div class="card">RevPAR<span class="num small">{{amt0 $t.RevPAR}}</span></div>
+</div>
+<p class="muted">Importes sin IGV. Una noche cuenta como vendida cuando el cierre del día (o el check-out) la carga; las disponibles son las
+  habitaciones activas no bloqueadas ese día.</p>
+<h2>Por tipo de habitación</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Tipo</th><th class="num">Disponibles</th><th class="num">Vendidas</th><th class="num">Ocupación</th><th class="num">Ingreso</th><th class="num">ADR</th><th class="num">RevPAR</th></tr></thead>
+  <tbody>{{range $d.Tipos}}<tr><td>{{.Clave}} · {{.Nombre}}</td><td class="num">{{.Disponibles}}</td><td class="num">{{.Vendidas}}</td><td class="num">{{.Porcentaje}} %</td>
+    <td class="num">{{amt0 .Ingreso}}</td><td class="num">{{amt0 .ADR}}</td><td class="num">{{amt0 .RevPAR}}</td></tr>{{end}}</tbody>
+</table></div>
+<h2>Por día</h2>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Día</th><th class="num">Disponibles</th><th class="num">Vendidas</th><th class="num">Ocupación</th><th class="num">Ingreso</th><th class="num">ADR</th><th class="num">RevPAR</th></tr></thead>
+  <tbody>{{range $d.Dias}}<tr><td>{{fecha .Fecha}}</td><td class="num">{{.Disponibles}}</td><td class="num">{{.Vendidas}}</td><td class="num">{{.Porcentaje}} %</td>
+    <td class="num">{{amt0 .Ingreso}}</td><td class="num">{{amt0 .ADR}}</td><td class="num">{{amt0 .RevPAR}}</td></tr>{{end}}</tbody>
+  <tfoot><tr><th>Total</th><th class="num">{{$t.Disponibles}}</th><th class="num">{{$t.Vendidas}}</th><th class="num">{{$t.Porcentaje}} %</th>
+    <th class="num">{{amt0 $t.Ingreso}}</th><th class="num">{{amt0 $t.ADR}}</th><th class="num">{{amt0 $t.RevPAR}}</th></tr></tfoot>
+</table></div>
+
+{{else if eq $v "ingresos"}}{{$nc := $d.NombreConcepto}}
+<p class="muted">Lo cargado a las cuentas de las habitaciones entre las fechas, sin los cargos anulados: las noches, los consumos del punto de
+  venta por área, los servicios y los ajustes, facturados o no.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Concepto</th><th>Área</th><th class="num">Cargos</th><th class="num">Valor sin IGV</th><th class="num">Total con IGV</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td>{{index $nc .Concepto}}</td><td>{{or .Nombre .Area "—"}}</td><td class="num">{{.Cargos}}</td>
+    <td class="num">{{amt0 .Subtotal}}</td><td class="num">{{amt0 .Total}}</td></tr>{{else}}<tr><td colspan="5">No hay cargos en esas fechas.</td></tr>{{end}}</tbody>
+</table></div>
+
+{{else if eq $v "registro"}}
+<p class="muted">Huéspedes de las estadías en casa algún día entre {{fecha $d.Desde}} y {{fecha $d.Hasta}}, por fecha de ingreso.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Ingreso</th><th>Salida</th><th>Habitación</th><th>Huésped</th><th>Documento</th><th>Nacionalidad</th><th>Residencia</th><th>Procedencia</th><th>Tarjeta andina</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td>{{fecha .Ingreso}}</td><td>{{with .Salida}}{{fecha .}}{{else}}en casa{{end}}</td><td>{{.Habitacion}} · {{.Codigo}}</td>
+    <td>{{.Apellidos}}, {{.Nombres}}{{if .Titular}} <span class="badge">titular</span>{{end}}</td><td>{{.Documento}}</td><td>{{.Nacionalidad}}</td>
+    <td>{{.Residencia}}</td><td>{{.Procedencia}}</td><td>{{.TarjetaAndina}}</td></tr>{{else}}<tr><td colspan="9">No hay huéspedes en esas fechas.</td></tr>{{end}}</tbody>
+</table></div>
+
+{{else}}{{$e := $d.E}}
+<p class="muted">Arribos (huéspedes que ingresaron en el mes) y pernoctaciones (noches cargadas por cada huésped) para la estadística mensual
+  de MINCETUR. Los residentes en el Perú se agrupan por procedencia; los no residentes, por país de residencia.</p>
+<div class="cards">
+  <div class="card">Habitaciones<span class="num small">{{$e.Habitaciones}}</span></div>
+  <div class="card">Plazas<span class="num small">{{$e.Plazas}}</span></div>
+  <div class="card">Ocupación de habitaciones<span class="num small">{{$e.Ocupacion.Porcentaje}} %</span></div>
+  <div class="card">Ocupación de plazas<span class="num small">{{$e.TasaCamas}} %</span></div>
+</div>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Procedencia o país de residencia</th><th class="num">Arribos</th><th class="num">Pernoctaciones</th><th class="num">Permanencia promedio</th></tr></thead>
+  <tbody>
+  <tr><th colspan="4">Residentes en el Perú</th></tr>
+  {{range $e.Origenes}}{{if .Residente}}<tr><td>{{.Lugar}}</td><td class="num">{{.Arribos}}</td><td class="num">{{.Pernoctaciones}}</td><td class="num">{{.Permanencia}}</td></tr>{{end}}{{end}}
+  <tr><th>Total residentes</th><th class="num">{{$e.Nacionales.Arribos}}</th><th class="num">{{$e.Nacionales.Pernoctaciones}}</th><th class="num">{{$e.Nacionales.Permanencia}}</th></tr>
+  <tr><th colspan="4">No residentes</th></tr>
+  {{range $e.Origenes}}{{if not .Residente}}<tr><td>{{.Lugar}}</td><td class="num">{{.Arribos}}</td><td class="num">{{.Pernoctaciones}}</td><td class="num">{{.Permanencia}}</td></tr>{{end}}{{end}}
+  <tr><th>Total no residentes</th><th class="num">{{$e.Extranjeros.Arribos}}</th><th class="num">{{$e.Extranjeros.Pernoctaciones}}</th><th class="num">{{$e.Extranjeros.Permanencia}}</th></tr>
+  </tbody>
+  <tfoot>{{$t := $e.Total}}<tr><th>Total</th><th class="num">{{$t.Arribos}}</th><th class="num">{{$t.Pernoctaciones}}</th><th class="num">{{$t.Permanencia}}</th></tr></tfoot>
+</table></div>
+<p class="muted">{{$e.Dias}} días · {{$e.Ocupacion.Vendidas}} habitaciones-noche ocupadas de {{$e.Ocupacion.Disponibles}} disponibles. Las plazas son
+  la capacidad de adultos y niños de los tipos de habitación. Traslade estas cifras al formulario mensual de MINCETUR.</p>
+{{end}}
+{{end}}

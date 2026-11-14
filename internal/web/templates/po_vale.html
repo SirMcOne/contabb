@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$o := .Data.O}}{{$v := $o.Datos}}{{$c := .Data.C}}{{$h := .Data.V}}
+<div class="no-print actions-inline"><button data-print>Imprimir vale</button> <a href="/ordenes/{{$o.ID}}">Ver la orden de venta</a></div>
+<article class="ticket ticket-{{.Data.Ancho}}">
+  <header>
+    <strong>{{or $c.NombreComercial $c.RazonSocial}}</strong><br>
+    {{if $c.NombreComercial}}{{$c.RazonSocial}}<br>{{end}}RUC {{$c.RUC}}
+  </header>
+  <p class="ticket-doc"><strong>VALE DE CARGO A HABITACIÓN<br>{{$o.Codigo}}</strong></p>
+  <p>Fecha: {{fecha $o.Fecha}}<br>
+    Habitación: <strong>{{$h.Habitacion}}</strong> · estadía {{$h.Estadia}}<br>
+    Huésped: {{$h.Huesped}}<br>Folio {{$h.Folio}}</p>
+  <table>
+    <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Importe</th></tr></thead>
+    <tbody>{{range $v.Items}}<tr><td>{{.Descripcion}}<br><small>{{.PrecioUnitario}} c/u</small></td><td class="num">{{.Cantidad}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <dl>
+    <dt><strong>Total {{$v.Moneda}}</strong></dt><dd><strong>{{$v.Totales.Total}}</strong></dd>
+  </dl>
+  <p>Cargado a la cuenta de la habitación. Se factura al hacer el check-out.</p>
+  <p class="ticket-firma">Firma del huésped<br><br><br>_____________________________<br>Nombre:</p>
+  <p class="ticket-pie">Documento interno: no es un comprobante de pago.</p>
+</article>
+{{end}}
