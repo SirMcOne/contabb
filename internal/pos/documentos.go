@@ -225,8 +225,9 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 	caja := Caja{CtaEfectivo: cajaCta, AnexoEfectivo: cajaAnexo}
 	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, COALESCE(c.fecha_emision, o.fecha, (v.creado AT TIME ZONE 'America/Lima')::date),
 			COALESCE(l.cuenta, ''), COALESCE(l.anexo_codigo, ''), COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, ''), COALESCE(v.orden_id, 0),
-			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), NULLIF(v.anticipo_doc, ''), ''), COALESCE(o.cliente_doc, v.cliente_doc),
-			COALESCE(o.cliente_nombre, v.cliente_nombre)
+			-- a deposit with its own voucher is collected against it, as a sale
+			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), CASE WHEN v.cpe_id IS NULL THEN NULLIF(v.anticipo_doc, '') END, ''),
+			COALESCE(o.cliente_doc, v.cliente_doc), COALESCE(o.cliente_nombre, v.cliente_nombre)
 		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		`+cpeDeVenta+`
 		WHERE v.turno_id=$1 AND `+pagoPorRegistrar+` ORDER BY v.id`, turno)

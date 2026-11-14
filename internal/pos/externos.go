@@ -37,15 +37,26 @@ type Adelanto struct {
 	ClienteDoc, ClienteNombre string
 	Importe                   money.Amount
 	Pagos                     []Pago
+	Producto                  string // the service its voucher is issued with; empty: no voucher
 }
 
-// CobrarAdelanto records a deposit at an open shift. At the close it is
-// posted as the customer's advance (122); once applied to a voucher
-// (Facturar), against its receivable.
-func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, turno int64, a Adelanto) (int64, error) {
+// CobrarAdelanto records a deposit at an open shift. With a product it is
+// a voucher of that service (an advance, whose sales account is 122), sent
+// as the till says and later deducted from the voucher it is applied to.
+// Without one, the close posts it as the customer's advance (122) and, once
+// applied to a voucher (Facturar), against its receivable.
+func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, turno int64, a Adelanto) (Resultado, error) {
 	if err := s.abierto(ctx, empresa, turno); err != nil {
-		return 0, err
+		return Resultado{}, err
 	}
+	if a.Producto != "" {
+		return s.adelantoConComprobante(ctx, empresa, usuario, turno, a)
+	}
+	id, err := s.adelantoSinComprobante(ctx, empresa, turno, a)
+	return Resultado{VentaID: id, Total: a.Importe}, err
+}
+
+func (s *Service) adelantoSinComprobante(ctx context.Context, empresa int, turno int64, a Adelanto) (int64, error) {
 	var errs contab.ValidationError
 	if a.Importe <= 0 {
 		errs = append(errs, "el adelanto debe ser mayor que cero")
@@ -85,6 +96,94 @@ func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, turn
 	return id, tx.Commit(ctx)
 }
 
+// adelantoConComprobante issues the voucher of a deposit: a boleta, or a
+// factura for a RUC, of the advance service for the amount received.
+func (s *Service) adelantoConComprobante(ctx context.Context, empresa, usuario int, turno int64, a Adelanto) (Resultado, error) {
+	doc := strings.TrimSpace(a.Documento)
+	if a.Importe <= 0 {
+		return Resultado{}, contab.ValidationError{"el adelanto debe ser mayor que cero"}
+	}
+	if doc == "" {
+		return Resultado{}, contab.ValidationError{"el adelanto necesita su documento"}
+	}
+	for _, p := range a.Pagos {
+		if p.Medio == MedioCredito && p.Importe != 0 {
+			return Resultado{}, contab.ValidationError{"un adelanto no se deja al crédito"}
+		}
+	}
+	var caja int
+	s.pool.QueryRow(ctx, `SELECT caja_id FROM pos_turnos WHERE id=$1`, turno).Scan(&caja)
+	c, err := s.Caja(ctx, empresa, caja)
+	if err != nil {
+		return Resultado{}, err
+	}
+	tipo := cpe.Boleta
+	if len(strings.TrimSpace(a.ClienteDoc)) == 11 {
+		tipo = cpe.Factura
+	}
+	comp, err := s.Preparar(ctx, empresa, c, Venta{Tipo: tipo, ClienteDoc: a.ClienteDoc, ClienteNombre: a.ClienteNombre,
+		Items: []ItemVenta{{Producto: a.Producto, Cantidad: "1"}}})
+	if err != nil {
+		return Resultado{}, err
+	}
+	it := &comp.Items[0]
+	if it.TipoIGV != cpe.IGVGravado {
+		return Resultado{}, contab.ValidationError{"el producto de anticipo " + a.Producto + " debe ser gravado con el IGV"}
+	}
+	it.Descripcion = strings.TrimSpace(it.Descripcion + " " + doc)
+	valor, menor, mayor := valorParaTotal(comp, a.Importe)
+	if valor == "" {
+		return Resultado{}, contab.ValidationError{fmt.Sprintf("con el IGV de %s %% ningún comprobante suma exactamente %s: cobre %s o %s",
+			comp.PorcentajeIGV, a.Importe.Display(), menor.Display(), mayor.Display())}
+	}
+	it.ValorUnitario = valor
+	if err := cpe.Calcular(&comp); err != nil {
+		return Resultado{}, err
+	}
+	cid, err := s.fac.Guardar(ctx, empresa, usuario, 0, comp)
+	if err != nil {
+		return Resultado{}, err
+	}
+	r, err := s.Facturar(ctx, empresa, usuario, turno, Cobranza{CpeID: cid, Pagos: a.Pagos, Anticipo: doc})
+	if err != nil {
+		s.fac.Eliminar(ctx, empresa, cid)
+	}
+	return r, err
+}
+
+// valorParaTotal is the value before IGV, in cents, that makes a voucher of
+// one taxed line add up to a total. Some totals cannot be reached (the IGV
+// is rounded to the cent): then it gives the nearest ones below and above.
+func valorParaTotal(comp cpe.Comprobante, total money.Amount) (string, money.Amount, money.Amount) {
+	tasa, err := money.ParseRate(comp.PorcentajeIGV)
+	if err != nil || tasa <= 0 {
+		tasa = 18_000_000
+	}
+	base := total.Div(1_000_000 + tasa/100) // total / (1 + rate)
+	var menor, mayor money.Amount
+	for v := base - 3; v <= base+3; v++ {
+		if v <= 0 {
+			continue
+		}
+		prueba := comp
+		prueba.Items = []cpe.Item{comp.Items[0]}
+		prueba.Items[0].ValorUnitario = v.String()
+		if cpe.Calcular(&prueba) != nil {
+			continue
+		}
+		t, _ := money.ParseAmount(prueba.Totales.Total)
+		switch {
+		case t == total:
+			return v.String(), 0, 0
+		case t < total:
+			menor = t
+		case mayor == 0:
+			mayor = t
+		}
+	}
+	return "", menor, mayor
+}
+
 // Cobranza is a voucher draft issued by another module, to charge at a
 // till: what the customer pays now, the deposits (adelanto sales) it
 // applies and whether the cashier may leave it on credit.
@@ -93,6 +192,7 @@ type Cobranza struct {
 	Pagos        []Pago
 	Adelantos    []int64
 	PuedeCredito bool
+	Anticipo     string // the voucher is a deposit's: what it is for (R-000001)
 }
 
 // Facturar charges a voucher draft at an open shift: it takes the till's
@@ -120,18 +220,25 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	case v.Tipo == cpe.Factura && c.SerieFactura != "":
 		v.Serie = c.SerieFactura
 	}
-	total, _ := money.ParseAmount(v.Totales.Total)
+	// deposits with a voucher are deducted on this one; those without, from
+	// what is paid now
 	var adelantos money.Amount
 	if len(k.Adelantos) > 0 {
-		var n int
-		if err := s.pool.QueryRow(ctx, `SELECT count(*)::int, COALESCE(sum(total), 0) FROM pos_ventas
-			WHERE empresa_id=$1 AND id = ANY($2) AND anticipo_doc <> '' AND aplica_cpe_id IS NULL`, empresa, k.Adelantos).Scan(&n, &adelantos); err != nil {
+		deducidos, sinComprobante, err := s.deducirAdelantos(ctx, empresa, &v, k.Adelantos)
+		if err != nil {
 			return Resultado{}, err
 		}
-		if n != len(k.Adelantos) {
-			return Resultado{}, contab.ValidationError{"alguno de los adelantos no existe o ya está aplicado"}
+		adelantos = sinComprobante
+		if deducidos > 0 {
+			if err := cpe.Calcular(&v); err != nil {
+				return Resultado{}, err
+			}
+			if strings.HasPrefix(v.Totales.Gravada, "-") {
+				return Resultado{}, contab.ValidationError{"los adelantos superan el valor gravado del comprobante"}
+			}
 		}
 	}
+	total, _ := money.ParseAmount(v.Totales.Total)
 	if adelantos > total {
 		return Resultado{}, contab.ValidationError{fmt.Sprintf("los adelantos (%s) superan el comprobante (%s)", adelantos.Display(), total.Display())}
 	}
@@ -174,8 +281,10 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 		return r, err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-		empresa, turno, k.CpeID, resto, recibido).Scan(&r.VentaID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+		empresa, turno, k.CpeID, resto, recibido, k.Anticipo, map[bool]string{true: v.ClienteDoc}[k.Anticipo != ""],
+		map[bool]string{true: v.ClienteNombre}[k.Anticipo != ""]).Scan(&r.VentaID); err != nil {
 		return r, err
 	}
 	for _, p := range pagos {
@@ -194,4 +303,69 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	}
 	s.emitir(ctx, empresa, usuario, c, &r, avisos)
 	return r, nil
+}
+
+// ValidarAdelantos checks, before invoicing, that a voucher of a type and
+// customer can apply some deposits.
+func (s *Service) ValidarAdelantos(ctx context.Context, empresa int, tipo, clienteDoc string, ventas []int64) error {
+	v := cpe.Comprobante{Tipo: tipo, ClienteDoc: clienteDoc}
+	_, _, err := s.deducirAdelantos(ctx, empresa, &v, ventas)
+	return err
+}
+
+// deducirAdelantos checks the deposits a voucher applies and adds, for each
+// one issued with its own voucher, the line that deducts it (its value
+// before IGV, citing its series and number). That voucher must be issued,
+// of the same type and customer. It returns how many it deducted and the
+// sum of the deposits without a voucher.
+func (s *Service) deducirAdelantos(ctx context.Context, empresa int, v *cpe.Comprobante, ventas []int64) (int, money.Amount, error) {
+	rows, err := s.pool.Query(ctx, `SELECT v.id, v.total, v.anticipo_doc, COALESCE(c.tipo, ''), COALESCE(c.serie, ''), COALESCE(c.numero, 0),
+			COALESCE(c.cliente_doc, ''), COALESCE(c.estado, ''), COALESCE(c.datos->'totales'->>'gravada', ''), v.cpe_id IS NOT NULL
+		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id
+		WHERE v.empresa_id=$1 AND v.id = ANY($2) AND v.anticipo_doc <> '' AND v.aplica_cpe_id IS NULL ORDER BY v.id`, empresa, ventas)
+	if err != nil {
+		return 0, 0, err
+	}
+	type adelanto struct {
+		id                       int64
+		total                    money.Amount
+		doc, tipo, serie         string
+		numero                   int
+		cliente, estado, gravada string
+		conComprobante           bool
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (adelanto, error) {
+		var a adelanto
+		err := r.Scan(&a.id, &a.total, &a.doc, &a.tipo, &a.serie, &a.numero, &a.cliente, &a.estado, &a.gravada, &a.conComprobante)
+		return a, err
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(list) != len(ventas) {
+		return 0, 0, contab.ValidationError{"alguno de los adelantos no existe o ya está aplicado"}
+	}
+	var n int
+	var sin money.Amount
+	for _, a := range list {
+		if !a.conComprobante {
+			sin += a.total
+			continue
+		}
+		numero := fmt.Sprintf("%s-%d", a.serie, a.numero)
+		switch {
+		case a.numero == 0 || a.estado == "borrador" || a.estado == "anulado" || a.estado == "rechazado" || a.estado == "baja_pendiente":
+			return 0, 0, contab.ValidationError{"el comprobante del adelanto " + a.doc + " no está emitido: emítalo antes de aplicarlo"}
+		case a.tipo != v.Tipo:
+			return 0, 0, contab.ValidationError{fmt.Sprintf("el adelanto %s salió en %s %s: solo se deduce en una %s",
+				a.doc, strings.ToLower(cpe.NombreTipo[a.tipo]), numero, strings.ToLower(cpe.NombreTipo[a.tipo]))}
+		case a.cliente != v.ClienteDoc:
+			return 0, 0, contab.ValidationError{fmt.Sprintf("el adelanto %s (%s) es de otro cliente (%s): se deduce en el comprobante de ese cliente",
+				a.doc, numero, a.cliente)}
+		}
+		v.Items = append(v.Items, cpe.Item{Unidad: "ZZ", Descripcion: "ANTICIPO " + numero + " " + a.doc, Cantidad: "1", ValorUnitario: a.gravada,
+			TipoIGV: cpe.IGVGravado, AnticipoRegularizacion: true, AnticipoSerie: a.serie, AnticipoNumero: a.numero})
+		n++
+	}
+	return n, sin, nil
 }

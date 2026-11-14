@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"contabb/internal/hotel"
+	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/money"
 	"contabb/internal/pos"
 )
@@ -156,4 +157,17 @@ func (s *Server) hotSalidaGuardar(w http.ResponseWriter, r *http.Request) {
 	}
 	setFlash(w, strings.TrimSpace(msg+" "+out.Aviso))
 	http.Redirect(w, r, fmt.Sprintf("/hotel/estadias/%d", e.ID), http.StatusSeeOther)
+}
+
+// mensajeAdelanto tells the voucher a deposit was issued with.
+func (s *Server) mensajeAdelanto(r *http.Request, res pos.Resultado) string {
+	msg := "Adelanto cobrado en la caja de la recepción."
+	if d, err := s.fac.Documento(r.Context(), sess(r).EmpresaID, res.CpeID); err == nil && res.CpeID != 0 {
+		numero := d.Datos.Serie
+		if d.Datos.Numero != 0 {
+			numero = fmt.Sprintf("%s-%d", d.Datos.Serie, d.Datos.Numero)
+		}
+		msg = fmt.Sprintf("Adelanto cobrado con la %s %s.", strings.ToLower(cpe.NombreTipo[d.Datos.Tipo]), numero)
+	}
+	return strings.TrimSpace(msg + " " + res.Aviso)
 }

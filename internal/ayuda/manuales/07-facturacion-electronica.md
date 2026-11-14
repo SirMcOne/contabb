@@ -36,6 +36,29 @@ Agregue en **Configuración** una serie por tipo de documento:
 
 En contingencia, la serie empieza con un dígito.
 
+### Tasa del IGV
+
+Los comprobantes salen con el **18 %** (IGV más el Impuesto de Promoción Municipal) salvo que la empresa tenga una tasa especial, como la de
+las micro y pequeñas empresas de restaurantes, hoteles y alojamientos turísticos. En ese caso, en **Configuración → Tasa del IGV** registre un
+**tramo**: desde, hasta (vacío mientras siga vigente), el porcentaje y la base legal. Verifique con su contador la tasa y los requisitos
+vigentes antes de registrarla.
+
+- La tasa es la de la **fecha de emisión**. El punto de venta, las órdenes de venta, las cotizaciones, los alquileres y el hotel la toman
+  solos; en un comprobante manual el campo **IGV %** viene con la tasa del día y se puede cambiar.
+- Las **órdenes de venta** y los **folios del hotel** se recalculan con la tasa del día en que se facturan, no la del día en que se
+  registraron.
+- Las **notas de crédito y débito** llevan siempre la tasa del comprobante que modifican, aunque se emitan con otra tasa vigente.
+- Un tramo con comprobantes emitidos no cambia de porcentaje ni se elimina, y sus fechas no pueden dejar fuera esos comprobantes: ciérrelo
+  con una fecha final y cree otro. Tampoco se crea un tramo sobre fechas con comprobantes emitidos a otra tasa.
+
+El catálogo y las listas de precios guardan el **valor sin IGV**, así que al cambiar la tasa cambia el precio con IGV. Para conservar los
+precios que ve el cliente, use **Recalcular los valores del catálogo**: indique la tasa anterior y la nueva, revise la lista de cambios
+(valor actual y nuevo, precio con IGV antes y después) y confirme. Se ajustan los productos gravados en soles del catálogo y de las listas.
+Los precios del hotel ya están con IGV y no cambian.
+
+El registro de ventas toma los importes de cada comprobante. En un comprobante contable registrado a mano, la base se deduce del IGV al 18 %:
+si tiene otra tasa, corrija el registro.
+
 ## Productos y servicios
 
 En **Facturación → Productos y servicios** se registra el catálogo: código, descripción, unidad, valor unitario sin IGV, tipo de IGV, código de SUNAT y cuenta de ventas. Al escribir el código en un comprobante, sus datos se completan solos. El mismo catálogo sirve para las compras, con categorías, listas de precios e importación desde Excel: vea el manual **Catálogo, compras y proveedores**.
@@ -56,7 +79,7 @@ Operaciones gravadas, exoneradas, inafectas, de exportación y gratuitas; IVAP; 
 
 ### Notas de crédito y débito
 
-Desde un comprobante aceptado, use **Nota de crédito** o **Nota de débito**: el formulario se abre con los datos del documento que modifica. Elija el **tipo de nota** (anulación de la operación, descuento, devolución, corrección, intereses por mora, etc.) y ajuste los ítems.
+Desde un comprobante aceptado, use **Nota de crédito** o **Nota de débito**: el formulario se abre con los datos del documento que modifica. Elija el **tipo de nota** (anulación de la operación, descuento, devolución, corrección, intereses por mora, etc.) y ajuste los ítems. La nota lleva la tasa del IGV del comprobante que modifica.
 
 ## Después de emitir
 
@@ -82,6 +105,8 @@ Desde el comprobante puede:
 ## Asiento de provisión
 
 Cuando SUNAT acepta (o el OSE recibe) el comprobante, contabb genera el asiento de provisión en el subdiario configurado: cuentas por cobrar contra ventas e IGV. Ese asiento alimenta el registro de ventas y el PLE. Si falta alguna cuenta en la configuración, contabb lo avisa y el asiento se puede generar después desde el comprobante.
+
+**Anticipos.** Un ítem cuya cuenta de ventas es la **cuenta de anticipos** de la configuración factura un anticipo: el asiento la abona con el cliente como anexo y el número del comprobante. Un ítem de **regularización de anticipo** (que cita la serie y el número del comprobante de anticipo) la carga con el mismo cliente y ese número, así que cada anticipo queda en cero al deducirse. Sin cuenta de anticipos configurada, la regularización se carga a la cuenta de ventas por defecto.
 
 ## Anular un comprobante
 

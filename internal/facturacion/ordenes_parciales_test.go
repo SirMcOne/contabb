@@ -159,7 +159,11 @@ func TestEnlaceOrden(t *testing.T) {
 	if err != nil || o.ID != id || e != emp {
 		t.Fatalf("by link %+v %d %v", o, e, err)
 	}
-	if _, _, err := s.OrdenPorEnlace(ctx, tok[:len(tok)-1]+"x"); err == nil {
+	otro := "x"
+	if strings.HasSuffix(tok, "x") {
+		otro = "y" // a token may already end in x
+	}
+	if _, _, err := s.OrdenPorEnlace(ctx, tok[:len(tok)-1]+otro); err == nil {
 		t.Error("wrong token found an order")
 	}
 

@@ -150,8 +150,9 @@ func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 		err, msg = s.hot.Cancelar(r.Context(), se.EmpresaID, id, r.FormValue("motivo")), "Reserva cancelada."
 	case "adelanto":
 		importe, pagos := pagoAdelanto(r)
-		_, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, importe, pagos)
-		msg = "Adelanto cobrado en la caja de la recepción."
+		var res pos.Resultado
+		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, importe, pagos)
+		msg = s.mensajeAdelanto(r, res)
 	default:
 		http.NotFound(w, r)
 		return
@@ -224,7 +225,7 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 		default:
 			err = s.hot.GuardarConfig(ctx, se.EmpresaID, hotel.Config{HoraCheckin: r.FormValue("hora_checkin"), HoraCheckout: r.FormValue("hora_checkout"),
 				ProductoAlojamiento: r.FormValue("producto_alojamiento"), DiasTentativa: atoi(r.FormValue("dias_tentativa"), 2),
-				CajaID: atoi(r.FormValue("caja"), 0)})
+				CajaID: atoi(r.FormValue("caja"), 0), ProductoAnticipo: r.FormValue("producto_anticipo")})
 		}
 		if err != nil {
 			if s.flashError(w, err) {

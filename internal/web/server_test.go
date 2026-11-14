@@ -878,7 +878,7 @@ func TestPOSRender(t *testing.T) {
 	v := pos.Venta{Tipo: "03", Items: []pos.ItemVenta{{Producto: "CAFE", Cantidad: "2"}, {}}, PedidoID: 5, Referencia: "ANA", Lista: "MAY"}
 	cajaGrilla := caja
 	cajaGrilla.Vista = pos.VistaCuadricula
-	cafe := productoPOS{"CAFE", "CAFE AMERICANO", "11.80", "7751234567890"}
+	cafe := productoPOS{"CAFE", "CAFE AMERICANO", "11.80", "7751234567890", "11.80"}
 	pedidos := []pos.Pedido{{ID: 5, Numero: 5, Referencia: "ANA", Creado: f, Lineas: []pos.LineaPedido{{Linea: 1, Producto: "CAFE", Cantidad: "2"}}}}
 	paginas := map[string]map[string]any{
 		"po_inicio": {"Cajas": []pos.Caja{caja, {ID: 2, Codigo: "C2", Nombre: "Caja 2", SerieBoleta: "B002", Turno: 4}}},
@@ -1020,7 +1020,7 @@ func TestSalonRender(t *testing.T) {
 	comanda := pos.Comanda{ID: 3, Pedido: p, Area: "COCINA", AreaDesc: "Cocina", Ronda: 1, Creado: f, Lineas: p.Lineas[:1]}
 	paginas := map[string]map[string]any{
 		"po_salon": {"T": tr, "Caja": caja, "Mesas": mesas, "Otros": []pos.Pedido{llevar}, "NombreModalidad": pos.NombreModalidad},
-		"po_pedido": {"P": p, "Caja": caja, "Productos": []productoPOS{{"LOMO", "LOMO SALTADO", "29.50", ""}}, "Filas": make([]struct{}, 2),
+		"po_pedido": {"P": p, "Caja": caja, "Productos": []productoPOS{{"LOMO", "LOMO SALTADO", "29.50", "", "29.50"}}, "Filas": make([]struct{}, 2),
 			"Mesas": mesas, "Otros": []pos.Pedido{llevar}, "Nuevas": true, "NombreModalidad": pos.NombreModalidad, "Cobrar": true, "Anular": true},
 		"po_precuenta": {"P": p, "V": pre, "C": facturacion.Config{NombreComercial: "RESTAURANTE SAC"}, "Ancho": 80, "Partes": []int{2, 3}, "Turno": int64(4)},
 		"po_comandas":  {"P": p, "Lista": []pos.Comanda{comanda}, "Ancho": 58, "Imprimir": true, "NombreModalidad": pos.NombreModalidad},
@@ -1084,7 +1084,7 @@ func TestHotelRender(t *testing.T) {
 			"NombreEstado": hotel.NombreEstado, "Estados": []string{"tentativa", "confirmada"}},
 		"hot_reserva": {"R": res, "Filas": append(res.Lineas, hotel.LineaReserva{}), "Tipos": []hotel.Tipo{tipo}, "Habitaciones": []hotel.Habitacion{hab, hab2},
 			"Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal, "NombreEstado": hotel.NombreEstado},
-		"hot_config": {"Cfg": hotel.Config{HoraCheckin: "14:00", HoraCheckout: "12:00", ProductoAlojamiento: "ALOJ", DiasTentativa: 2},
+		"hot_config": {"Cfg": hotel.Config{HoraCheckin: "14:00", HoraCheckout: "12:00", ProductoAlojamiento: "ALOJ", DiasTentativa: 2, ProductoAnticipo: "ANT"},
 			"Tipos": []hotel.Tipo{tipo}, "Habitaciones": []hotel.Habitacion{hab, hab2},
 			"Tarifas": []hotel.Tarifa{{ID: 1, TipoID: 1, Tipo: "MAT", Nombre: "Fin de semana", Desde: d("2026-01-01"), Hasta: d("2026-12-31"), Dias: "56",
 				Precio: 18000, EstanciaMinima: 2, Activo: true}},
@@ -1095,7 +1095,7 @@ func TestHotelRender(t *testing.T) {
 			"R-000009", "desde=2026-12-06"},
 		"hot_reservas": {"R-000009", "ANA PEREZ", "MAT 101", "340.00", "Tentativa"},
 		"hot_reserva":  {"Reserva R-000009 · Tentativa", `value="12345678"`, `data-buscar-cliente="/api/hotel/cliente"`, `value="3" data-tipo="1" selected`, `value="170.00"`, "/hotel/reservas/9/confirmar", "/hotel/reservas/9/cancelar", "data-hot-reserva"},
-		"hot_config":   {`name="hora_checkin" value="14:00"`, "Matrimonial", "04/12/2026 a 04/12/2026: Pintura", "Fin de semana", "180.00", `name="que" value="tarifa"`},
+		"hot_config":   {`name="hora_checkin" value="14:00"`, `name="producto_anticipo" value="ANT"`, "Matrimonial", "04/12/2026 a 04/12/2026: Pintura", "Fin de semana", "180.00", `name="que" value="tarifa"`},
 	}
 	for nombre, data := range paginas {
 		var buf strings.Builder

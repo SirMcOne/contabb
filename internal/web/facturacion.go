@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -85,8 +86,100 @@ func (s *Server) facturacionConfig(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	tramos, err := s.fac.TramosIGV(r.Context(), se.EmpresaID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	var tramo facturacion.TramoIGV
+	if id, _ := strconv.ParseInt(r.URL.Query().Get("tasa"), 10, 64); id != 0 {
+		for _, t := range tramos {
+			if t.ID == id {
+				tramo = t
+			}
+		}
+	}
 	s.render(w, r, "facturacion_config", page{Title: "Facturación electrónica", S: se, Active: "fac-config", Data: map[string]any{
 		"C": cfg, "Series": series, "Tipos": facturacion.TiposSerie, "Subdiarios": s.tabla(r, contab.TablaSubdiarios), "Caja": s.cajaLista,
+		"Tramos": tramos, "Tramo": tramo, "TasaHoy": s.fac.TasaHoy(r.Context(), se.EmpresaID),
+	}})
+}
+
+// facturacionTasa saves a period of the IGV rate.
+func (s *Server) facturacionTasa(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	t := facturacion.TramoIGV{Desde: fechaDe(r, "desde"), Porcentaje: r.FormValue("porcentaje"), BaseLegal: r.FormValue("base_legal")}
+	t.ID, _ = strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if h := fechaDe(r, "hasta"); !h.IsZero() {
+		t.Hasta = &h
+	}
+	if err := s.fac.GuardarTramoIGV(r.Context(), sess(r).EmpresaID, t); err != nil {
+		msg, ok := msgError(err)
+		if !ok {
+			s.serverError(w, err)
+			return
+		}
+		setFlash(w, msg)
+		http.Redirect(w, r, "/facturacion/config?tasa="+r.FormValue("id")+"#tasa-igv", http.StatusSeeOther)
+		return
+	}
+	setFlash(w, "Tasa del IGV guardada.")
+	http.Redirect(w, r, "/facturacion/config#tasa-igv", http.StatusSeeOther)
+}
+
+func (s *Server) facturacionTasaEliminar(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err := s.fac.EliminarTramoIGV(r.Context(), sess(r).EmpresaID, id); err != nil {
+		msg, ok := msgError(err)
+		if !ok {
+			s.serverError(w, err)
+			return
+		}
+		setFlash(w, msg)
+	} else {
+		setFlash(w, "Tasa del IGV eliminada.")
+	}
+	http.Redirect(w, r, "/facturacion/config#tasa-igv", http.StatusSeeOther)
+}
+
+// facturacionRecalcular lists (GET) or applies (POST) the change of the
+// catalogue's values so their prices with IGV survive a change of rate.
+func (s *Server) facturacionRecalcular(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	se := sess(r)
+	anterior, nueva := r.FormValue("anterior"), r.FormValue("nueva")
+	if anterior == "" && nueva == "" {
+		anterior, nueva = facturacion.TasaGeneral, s.fac.TasaHoy(r.Context(), se.EmpresaID)
+	}
+	aplicar := r.Method == http.MethodPost
+	var errs []string
+	var cambios []facturacion.CambioValor
+	var err error
+	consultado := aplicar || r.URL.Query().Has("anterior") || anterior != nueva
+	if consultado {
+		cambios, err = s.fac.RecalcularValores(r.Context(), se.EmpresaID, anterior, nueva, aplicar)
+	}
+	if err != nil {
+		msg, ok := msgError(err)
+		if !ok {
+			s.serverError(w, err)
+			return
+		}
+		errs = append(errs, msg)
+	} else if aplicar {
+		setFlash(w, fmt.Sprintf("Se recalcularon %d valores del catálogo y de las listas de precios.", len(cambios)))
+		http.Redirect(w, r, "/facturacion/config#tasa-igv", http.StatusSeeOther)
+		return
+	}
+	s.render(w, r, "fac_recalcular", page{Title: "Recalcular valores", S: se, Active: "fac-config", Errors: errs, Data: map[string]any{
+		"Anterior": anterior, "Nueva": nueva, "Cambios": cambios, "Consultado": consultado,
 	}})
 }
 
@@ -204,8 +297,8 @@ func (s *Server) cpeForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	se := sess(r)
-	v := cpe.Comprobante{Tipo: cpe.Factura, FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: "18.00",
-		ClienteTipoDoc: "6", Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}}
+	v := cpe.Comprobante{Tipo: cpe.Factura, FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", Operacion: 1,
+		PorcentajeIGV: s.fac.TasaHoy(r.Context(), se.EmpresaID), ClienteTipoDoc: "6", Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}}
 	var id int64
 	origen := r.PathValue("id")
 	if origen == "" {
@@ -235,6 +328,9 @@ func (s *Server) cpeForm(w http.ResponseWriter, r *http.Request) {
 			id = oid
 		} else {
 			v.Numero, v.FechaEmision = 0, time.Now().Format("2006-01-02")
+		}
+		if nota := r.URL.Query().Get("nota"); r.PathValue("id") == "" && nota != cpe.NotaCredito && nota != cpe.NotaDebito {
+			v.PorcentajeIGV = s.fac.TasaHoy(r.Context(), se.EmpresaID) // a copy is a new sale
 		}
 		if nota := r.URL.Query().Get("nota"); nota == cpe.NotaCredito || nota == cpe.NotaDebito {
 			v.RefTipo, v.RefSerie, v.RefNumero = d.Datos.Tipo, d.Datos.Serie, d.Datos.Numero

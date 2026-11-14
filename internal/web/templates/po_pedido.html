@@ -30,7 +30,7 @@
 {{if $d.Nuevas}}<form method="post" action="/pos/pedidos/{{$p.ID}}/enviar" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}">
   <button class="primary">Enviar a cocina</button> <span class="muted">imprime una comanda por área</span></form>{{end}}
 <h2>Agregar</h2>
-<datalist id="po-productos">{{range $d.Productos}}<option value="{{.Codigo}}">{{.Descripcion}} · S/ {{.Precio}}</option>{{with .Barras}}<option value="{{.}}"></option>{{end}}{{end}}</datalist>
+<datalist id="po-productos">{{range $d.Productos}}<option value="{{.Codigo}}">{{.Descripcion}} · S/ {{.Muestra}}</option>{{with .Barras}}<option value="{{.}}"></option>{{end}}{{end}}</datalist>
 <form method="post" action="/pos/pedidos/{{$p.ID}}/agregar">
   <input type="hidden" name="csrf" value="{{$csrf}}">
   <div class="table-wrap">

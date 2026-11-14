@@ -13,6 +13,8 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
 - Anexos con validación de RUC, búsqueda del nombre, la dirección y el ubigeo en SUNAT (RUC) o RENIEC (DNI) y registro desde el mismo comprobante cuando el anexo no existe; tablas generales (subdiarios, monedas, documentos, centros de costo…), tipo de cambio diario traído de SUNAT
 - Comprobantes bimoneda (MN / US$) con numeración por subdiario y mes, validación debe = haber, ajuste de redondeo, anulación y cierre de periodos
 - Libro diario, libro mayor y balance de comprobación con la hoja de trabajo del PCGE (inventario, naturaleza, función)
+- Tasa del IGV por empresa y periodo (por ejemplo, la tasa especial de las MYPE de restaurantes y hoteles): la toma cada comprobante según
+  su fecha de emisión, las notas la del comprobante que modifican, y una herramienta recalcula el catálogo para conservar los precios.
 - Facturación electrónica (Perú): factura, boleta, notas de crédito y débito con todos los casos de la API de
   NUBEFACT (gravado, exonerado, inafecto, exportación, gratuitas, IVAP, ISC, ICBPER, descuentos, anticipos,
   detracción, percepción, retención, crédito en cuotas, guías); envío por el OSE NUBEFACT, consulta y anulación;
@@ -168,7 +170,7 @@ Todo se compila en un solo ejecutable con las plantillas y los estilos incluidos
   huéspedes (documento, nacionalidad, residencia, tarjeta andina), estadías con o sin reserva, cuenta de la habitación con
   folios A y B donde cada cargo es una orden de venta del cliente, anulación con motivo, y cierre del día que carga cada noche
   una sola vez y marca las reservas que no se presentaron. Adelantos de reservas y estadías cobrados en la caja de la recepción
-  (anticipo 122 al cerrar el turno). Check-out: carga las noches pendientes, factura cada folio en un solo comprobante con sus
+  con su boleta o factura de anticipo (en el hospedaje el IGV nace al cobrar), deducidos en el comprobante del check-out. Check-out: carga las noches pendientes, factura cada folio en un solo comprobante con sus
   órdenes de venta y el cliente que se indique, aplica los adelantos y cobra el saldo por medio de pago o al crédito de la empresa.
   Cargo a habitación desde las cajas del punto de venta que lo ofrecen (orden de venta del folio, sin cobro, con vale de cargo
   para la firma del huésped) y tablero de limpieza con camarera y nota; el check-in solo acepta habitaciones limpias.

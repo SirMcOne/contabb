@@ -26,6 +26,9 @@ func (s *Service) Copiar(ctx context.Context, empresa, usuario int, id int64, fe
 	v := d.Datos
 	v.Numero, v.FechaEmision, v.FechaVencimiento = 0, fecha, ""
 	v.Cuotas, v.Guias, v.Totales = nil, nil, cpe.Totales{}
+	if _, nota := s.tasaReferencia(ctx, empresa, v); !nota {
+		v.PorcentajeIGV = s.tasaDe(ctx, empresa, fecha)
+	}
 	return s.Guardar(ctx, empresa, usuario, 0, v)
 }
 

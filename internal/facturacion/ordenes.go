@@ -242,7 +242,7 @@ func (s *Service) calcularOrden(ctx context.Context, empresa int, v *cpe.Comprob
 		v.Moneda = "PEN"
 	}
 	if v.PorcentajeIGV == "" {
-		v.PorcentajeIGV = "18.00"
+		v.PorcentajeIGV = s.tasaDe(ctx, empresa, v.FechaEmision)
 	}
 	if v.Operacion == 0 {
 		v.Operacion = 1
@@ -521,6 +521,7 @@ func (s *Service) canjear(ctx context.Context, empresa, usuario int, ids []int64
 	}
 	v.Observaciones = strings.TrimSpace(ref + " " + v.Observaciones)
 	v.Numero, v.FechaEmision, v.FechaVencimiento, v.Totales = 0, fecha, "", cpe.Totales{}
+	v.PorcentajeIGV = s.tasaDe(ctx, empresa, fecha) // the rate of the day it is invoiced, not of the order
 	if v.Moneda == "USD" {
 		// orders carry no rate: the voucher takes the selling rate of its date
 		f, err := time.Parse("2006-01-02", fecha)

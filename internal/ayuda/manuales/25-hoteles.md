@@ -27,6 +27,8 @@ En **Hotel → Configuración**:
 3. Elija la **caja de la recepción**: una caja del punto de venta (Punto de venta → Configuración) con sus series de boleta y factura y su
    cuenta de efectivo. Los adelantos y el check-out se cobran en su turno abierto, y al cerrarlo se registran como en cualquier caja. Para
    cobrar, abra un turno en esa caja cada día.
+   Indique también el **producto de anticipo**: un servicio activo, gravado con el IGV, cuya **cuenta de ventas** es la de **anticipos**
+   de Facturación → Configuración (por ejemplo 122101). Sin él no se cobran adelantos.
 4. Cree los **tipos de habitación**: código, descripción, cuántos adultos y niños admite, camas y la **tarifa base** por noche, con IGV. Un
    tipo puede tener su propio producto de alojamiento.
 5. Cree las **habitaciones**: número, piso y tipo. Una habitación se puede **bloquear** entre dos fechas con su motivo (mantenimiento,
@@ -35,6 +37,10 @@ En **Hotel → Configuración**:
    por noche con IGV y estancia mínima.
 
 ### Cómo se calcula el precio
+
+Los precios del hotel se publican con IGV. Si la empresa tiene una tasa especial del IGV (vea el manual **Facturación electrónica**), cada
+noche y cada cargo se separan con la tasa de su fecha, así que el precio con IGV se conserva. Si la tasa cambia entre la noche y el
+check-out, el comprobante se calcula con la tasa del día en que se emite y su total puede variar unos céntimos o más.
 
 Cada noche de una estadía toma la tarifa más específica que la cubre: la de temporada más corta (si empatan, la más barata), siempre que la
 estancia cumpla su mínimo de noches. Si ninguna la cubre, toma la tarifa base del tipo.
@@ -170,10 +176,22 @@ Una reserva o una estadía puede recibir **adelantos** (la garantía o el pago a
 el medio de pago y su referencia. Se cobran en el turno abierto de la caja de la recepción, a nombre del cliente de la reserva o de quien paga
 la estadía, y cuentan en el arqueo de ese turno.
 
-Al cerrar el turno, el adelanto se registra como **anticipo del cliente** (la cuenta 122 de la configuración del punto de venta), con el
-tipo de documento AN y el código de la reserva o de la estadía. En el check-out se aplica al comprobante: el saldo por cobrar baja en el
-adelanto y, cuando el comprobante queda aceptado, el anticipo se cancela contra la cuenta por cobrar del comprobante. Si el comprobante ya
-estaba aceptado cuando se cierra el turno del adelanto, el cobro va directo contra el comprobante.
+En el hospedaje el IGV nace al cobrar, incluso si el pago es un depósito o una garantía. Por eso cada adelanto sale con su **comprobante de
+anticipo**: una **factura** si el cliente tiene RUC (con su dirección) o una **boleta** si no, del producto de anticipo, con la serie de la
+caja de la recepción y enviado como diga la caja. La lista de adelantos muestra su número y lo imprime como ticket. Su asiento abona la
+cuenta de anticipos con el cliente y el número del comprobante, y el cierre del turno registra el cobro como el de cualquier venta.
+
+Como el IGV se redondea al céntimo, algunos importes no salen exactos en un comprobante (por ejemplo S/ 100.00 al 18 %): contabb lo dice y
+propone los importes más cercanos (S/ 99.99 o S/ 100.01).
+
+En el check-out, el comprobante del folio que aplica los adelantos los **deduce** como anticipo, citando su serie y número: su total ya
+viene descontado y su asiento carga la cuenta de anticipos de cada uno, que queda en cero. Solo se deduce en un comprobante del **mismo tipo
+y cliente**: la factura de anticipo de una empresa, en la factura de esa empresa; la boleta de un huésped, en su boleta. Si no coinciden, el
+check-out se detiene antes de emitir nada.
+
+Los adelantos cobrados antes de esta versión no tienen comprobante: siguen como antes (anticipo con el tipo de documento AN al cerrar el
+turno) y en el check-out se descuentan de lo que se cobra. La devolución de un adelanto de una reserva cancelada todavía se hace a mano: una
+nota de crédito del comprobante de anticipo desde Facturación y la salida del dinero fuera del sistema.
 
 ## Check-out
 

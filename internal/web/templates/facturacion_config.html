@@ -120,4 +120,36 @@
   <button>Agregar o actualizar</button>
 </form>
 <p class="muted">Si la serie ya tiene comprobantes emitidos en otro sistema, indique el último número para continuar desde ahí. El número nunca retrocede.</p>
+
+<h2 id="tasa-igv">Tasa del IGV</h2>
+<p>Tasa de hoy: <strong>{{.Data.TasaHoy}} %</strong>. Sin tramos, los comprobantes salen con el 18 % (IGV más IPM). Registre un tramo cuando la
+  empresa tenga una tasa especial, por ejemplo la de las micro y pequeñas empresas de restaurantes, hoteles y alojamientos turísticos.</p>
+<div class="table-wrap">
+<table class="grid narrow">
+  <thead><tr><th>Desde</th><th>Hasta</th><th class="num">IGV %</th><th>Base legal</th><th class="num">Emitidos</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data.Tramos}}<tr><td>{{fecha .Desde}}</td><td>{{with .Hasta}}{{fecha .}}{{else}}vigente{{end}}</td><td class="num">{{.Porcentaje}}</td>
+    <td>{{.BaseLegal}}</td><td class="num">{{.Emitidos}}</td>
+    <td><a href="/facturacion/config?tasa={{.ID}}#tasa-igv">Editar</a>{{if not .Emitidos}}
+      <form method="post" action="/facturacion/tasas/{{.ID}}/eliminar" class="inline" data-confirm="¿Eliminar la tasa?">
+        <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><button class="link">Eliminar</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Sin tramos: rige el 18 %.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{$t := .Data.Tramo}}
+<form method="post" action="/facturacion/tasas" class="inline-form">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <input type="hidden" name="id" value="{{$t.ID}}">
+  <label>Desde <input type="date" name="desde" value="{{if not $t.Desde.IsZero}}{{$t.Desde.Format "2006-01-02"}}{{end}}" required></label>
+  <label>Hasta <input type="date" name="hasta" value="{{with $t.Hasta}}{{.Format "2006-01-02"}}{{end}}"></label>
+  <label>IGV % <input name="porcentaje" value="{{$t.Porcentaje}}" inputmode="decimal" placeholder="10.50" required class="num"></label>
+  <label>Base legal <input name="base_legal" value="{{$t.BaseLegal}}" placeholder="Ley 31556 y Ley 32219"></label>
+  <button>{{if $t.ID}}Guardar cambios{{else}}Agregar tramo{{end}}</button>{{if $t.ID}} <a href="/facturacion/config#tasa-igv">Cancelar</a>{{end}}
+</form>
+<p class="muted">La tasa es la de la fecha de emisión: las órdenes de venta y los folios del hotel se recalculan con la tasa del día en que se
+  facturan, y las notas de crédito y débito llevan la del comprobante que modifican. Deje «Hasta» vacío mientras la tasa siga vigente. Un tramo
+  con comprobantes emitidos no cambia de porcentaje: ciérrelo con una fecha final y cree otro.
+  Verifique con su contador la tasa y los requisitos vigentes antes de registrarla.</p>
+<p><a href="/facturacion/tasas/recalcular">Recalcular los valores del catálogo para conservar los precios con IGV</a></p>
 {{end}}

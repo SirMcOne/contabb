@@ -649,7 +649,7 @@ const (
 // list, computed.
 func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (cpe.Comprobante, error) {
 	var errs contab.ValidationError
-	comp := cpe.Comprobante{Tipo: v.Tipo, FechaEmision: hoy().Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: "18.00",
+	comp := cpe.Comprobante{Tipo: v.Tipo, FechaEmision: hoy().Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: s.fac.TasaIGV(ctx, empresa, hoy()),
 		FormatoPDF: "TICKET", ClienteNombre: strings.TrimSpace(v.ClienteNombre), ClienteDireccion: strings.TrimSpace(v.ClienteDireccion),
 		ClienteEmail: strings.TrimSpace(v.ClienteEmail), MedioPago: "CONTADO"}
 	doc := strings.TrimSpace(v.ClienteDoc)

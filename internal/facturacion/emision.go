@@ -145,6 +145,9 @@ func (s *Service) Guardar(ctx context.Context, empresa, usuario int, id int64, v
 	if err := s.validarSeriesCPE(ctx, empresa, id, &v, false); err != nil {
 		return 0, err
 	}
+	if p, ok := s.tasaReferencia(ctx, empresa, v); ok {
+		v.PorcentajeIGV = p // a note changes a sale at the rate it was made
+	}
 	if err := cpe.Calcular(&v); err != nil {
 		return 0, err
 	}

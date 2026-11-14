@@ -12,8 +12,8 @@
 </div>
 <p class="muted">Turno abierto el {{fechahora $t.Abierto}} · {{$t.Turno.Ventas}} ventas por S/ {{amt0 $t.Total}} ·
   atajos: F2 cobrar, F4 poner en espera, Esc borrar el campo</p>
-<datalist id="po-productos">{{range $d.Productos}}{{$p := .}}<option value="{{.Codigo}}" data-precio="{{.Precio}}">{{.Descripcion}} · S/ {{.Precio}}</option>
-  {{with .Barras}}<option value="{{.}}" data-precio="{{$p.Precio}}">{{$p.Descripcion}} · S/ {{$p.Precio}}</option>{{end}}{{end}}</datalist>
+<datalist id="po-productos">{{range $d.Productos}}{{$p := .}}<option value="{{.Codigo}}" data-precio="{{.Precio}}">{{.Descripcion}} · S/ {{.Muestra}}</option>
+  {{with .Barras}}<option value="{{.}}" data-precio="{{$p.Precio}}">{{$p.Descripcion}} · S/ {{$p.Muestra}}</option>{{end}}{{end}}</datalist>
 {{with $d.Almacenes}}<datalist id="po-almacenes">{{range .}}<option value="{{.Codigo}}">{{.Descripcion}}</option>{{end}}</datalist>{{end}}
 {{if $d.Pedidos}}<div class="pos-espera">
   <strong>En espera:</strong>
@@ -29,7 +29,7 @@
   {{if and (eq $d.Caja.Vista "cuadricula") $d.Grupos}}<div class="pos-grilla" data-pos-grilla>
     <div class="pos-pestanas" role="tablist">{{range $i, $g := $d.Grupos}}<button type="button" role="tab" data-pos-pestana="{{$i}}" {{if eq $i 0}}aria-selected="true"{{end}}>{{$g.Nombre}}</button>{{end}}</div>
     {{range $i, $g := $d.Grupos}}<div class="pos-botones" data-pos-panel="{{$i}}" {{if ne $i 0}}hidden{{end}}>
-      {{range $g.Productos}}<button type="button" data-pos-agregar="{{.Codigo}}"><span>{{.Descripcion}}</span><small>S/ {{.Precio}}</small></button>{{end}}
+      {{range $g.Productos}}<button type="button" data-pos-agregar="{{.Codigo}}"><span>{{.Descripcion}}</span><small>S/ {{.Muestra}}</small></button>{{end}}
     </div>{{end}}
   </div>{{end}}
   <div class="pos-cuerpo">

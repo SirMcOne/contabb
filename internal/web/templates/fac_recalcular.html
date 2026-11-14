@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="titlebar"><h1>Recalcular valores por cambio de tasa</h1></div>
+<p>El catálogo y las listas de precios guardan el <strong>valor sin IGV</strong>. Al cambiar la tasa del IGV, el precio con IGV cambia con ella.
+  Si quiere conservar los precios con IGV que ve el cliente, recalcule los valores: se ajustan los productos gravados en soles del catálogo
+  y de las listas de precios. Los precios del hotel (tipos y tarifas) ya están con IGV y no cambian.</p>
+<form method="get" action="/facturacion/tasas/recalcular" class="form-grid">
+  <label>Tasa anterior (IGV %) <input name="anterior" value="{{$d.Anterior}}" inputmode="decimal" class="num" required></label>
+  <label>Tasa nueva (IGV %) <input name="nueva" value="{{$d.Nueva}}" inputmode="decimal" class="num" required></label>
+  <div class="actions"><button>Ver los cambios</button></div>
+</form>
+{{with $d.Cambios}}
+<form method="post" action="/facturacion/tasas/recalcular" data-confirm="¿Recalcular {{len .}} valores? No se puede deshacer automáticamente.">
+  <input type="hidden" name="csrf" value="{{$.S.CSRF}}">
+  <input type="hidden" name="anterior" value="{{$d.Anterior}}"><input type="hidden" name="nueva" value="{{$d.Nueva}}">
+  <div class="actions"><button class="primary">Recalcular {{len .}} valores</button></div>
+</form>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Lista</th><th>Producto</th><th class="num">Valor actual</th><th class="num">Valor nuevo</th><th class="num">Precio con IGV antes</th><th class="num">Precio con IGV después</th></tr></thead>
+  <tbody>{{range .}}<tr><td>{{or .Lista "Catálogo"}}</td><td><span class="code">{{.Producto}}</span> {{.Descripcion}}</td><td class="num">{{.Antes}}</td>
+    <td class="num">{{.Despues}}</td><td class="num">{{.PrecioAntes}}</td><td class="num">{{.Precio}}</td></tr>{{end}}</tbody>
+</table></div>
+{{else}}{{if and $d.Consultado (not $.Errors)}}<p class="muted">No hay productos gravados en soles con valor.</p>{{end}}{{end}}
+{{end}}

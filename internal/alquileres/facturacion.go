@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
+	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/money"
 )
@@ -213,7 +214,7 @@ func (s *Service) comprobante(ctx context.Context, tx pgx.Tx, empresa int, p Por
 	}
 	return cpe.Comprobante{Tipo: tipo, Serie: serie, FechaEmision: fecha.Format("2006-01-02"), FechaVencimiento: vence.Format("2006-01-02"),
 		ClienteTipoDoc: c.InquilinoTipoDoc, ClienteDoc: c.InquilinoDoc, ClienteNombre: c.InquilinoNombre, ClienteDireccion: c.InquilinoDireccion,
-		ClienteEmail: c.InquilinoEmail, Moneda: "PEN", Operacion: 1, PorcentajeIGV: "18.00",
+		ClienteEmail: c.InquilinoEmail, Moneda: "PEN", Operacion: 1, PorcentajeIGV: facturacion.TasaIGVEn(ctx, tx, empresa, fecha),
 		Observaciones: fmt.Sprintf("CONTRATO %s - %s %d", c.Codigo, meses[periodo.Month()], periodo.Year()), Items: items}, nil
 }
 

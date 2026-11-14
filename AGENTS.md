@@ -1,11 +1,12 @@
 # AGENTS.md — contabb
 
-Guía para cualquier agente que trabaje en este repositorio. Tiene cuatro partes:
+Guía para cualquier agente que trabaje en este repositorio. Tiene cinco partes:
 
 - **Parte A:** reglas permanentes del proyecto.
 - **Parte B:** el ERP completo: arquitectura, módulos, tablas, rutas, permisos y cómo se conectan.
 - **Parte C:** el proyecto **POS multirrubro**, detallado por fases (terminado y desplegado).
-- **Parte D:** el proyecto en curso, **módulo de hoteles**, por fases.
+- **Parte D:** el proyecto **módulo de hoteles**, por fases (H1 a H5 desplegadas; queda H3b).
+- **Parte E:** el proyecto en curso, **fase T1**: tasa del IGV por empresa y periodo, y adelantos con comprobante.
 
 Léala entera antes de tocar código. Si algo de aquí contradice al código, manda el código: verifíquelo y corrija este archivo.
 
@@ -27,7 +28,7 @@ ERP para empresas del Perú (contabb.com). Un solo binario Go que sirve HTML ren
 | Ruta | Contenido |
 | --- | --- |
 | `cmd/contabb` | El binario y sus subcomandos (`usuario`, etc.) |
-| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `055_hotel_cargos_limpieza.sql`; la siguiente es **056** |
+| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `057_adelantos_comprobante.sql`; la siguiente es **058** |
 | `internal/contab` | Plan de cuentas, comprobantes contables (`contab.Save`), `contab.ValidationError` |
 | `internal/money` | `money.Amount`: **int64 en céntimos**. Nunca `float64` para dinero |
 | `internal/localization/pe/cpe` | Estructura del comprobante electrónico (`cpe.Comprobante`, `cpe.Item`), `Calcular`, `Validar` |
@@ -780,8 +781,172 @@ Cada fase sigue las reglas de C.7: migración propia, pruebas de dominio y de vi
 | --- | --- | --- | --- |
 | Medios de pago extensibles (preparación) | Desplegada | (mismo commit que el envío por caja) | `pos.MediosPago` (código, nombre, en pantalla, con cobranza, cuenta); `Medios`, `NombreMedio` y la lista SQL de medios sin cobranza salen de la tabla |
 | H1. Maestros, reservas y calendario | Desplegada | (ver git log) | Migración 052 (`hot_config`, `hot_tipos`, `hot_habitaciones` con bloqueo por fechas y `estado_limpieza` para H4, `hot_tarifas`, `hot_reservas`, `hot_reserva_habitaciones`). Paquete `internal/hotel`: `Config`, `Tipos`, `Habitaciones`, `Tarifas`, `Cotizar` (tarifa más específica por noche con estancia mínima, si no la base), `GuardarReserva` (sin choque de habitación ni bloqueo, capacidad del tipo, disponibilidad por tipo y noche bajo bloqueo consultivo, al editar solo se exige lo que se agrega, precio vacío = promedio cotizado), `Confirmar`, `Cancelar`, vencimiento de tentativas, `Calendario`. Web `internal/web/hotel.go`: `/hotel/calendario`, `/hotel/reservas`, `/hotel/reservas/{id}`, `/hotel/config`, `/api/hotel/cotizar`, `/api/hotel/cliente`; permisos `hotel`, `hotel_config`, `hotel_sobreventa`; manual 25. Pruebas: `hotel/hotel_test.go`, `TestHotelRender`. Decisiones de D.9 aplicadas por defecto (aceptadas por el usuario) |
-| H2. Check-in, huéspedes, folio y cierre del día | Hecha en local, sin commit | — | Migración 053 (`hot_huespedes` único por documento, `hot_estadias` con una abierta por habitación, `hot_estadia_huespedes`, `hot_cargos` con una noche por estadía y fecha, `hot_dias`). `hotel/estadias.go`: `BuscarHuesped`, `CheckIn` (reserva o walk-in; habitación libre, no bloqueada ni en mantenimiento, sin otra reserva; walk-in revisa disponibilidad), `Estadia`, `EnCasa`, `Llegadas`, `AgregarCargo`, `AnularCargo`, `CerrarDia`, `UltimoDia`; cada cargo es una orden de venta (`facturacion.GuardarOrden`) del pagador, con el precio con IGV convertido a valor con 10 decimales. `hotel.New` recibe `facturacion`. Las estadías sin reserva descuentan disponibilidad y chocan con reservas de su habitación. Web `internal/web/hotel_estadias.go`: `/hotel/recepcion` (también `/hotel`), `/hotel/checkin`, `/hotel/estadias/{id}`, `/hotel/dia`, `/api/hotel/huesped`; permiso `hotel_anular`. Pruebas: `hotel/estadias_test.go`, `web/hotel_render_test.go` |
-| H3. Check-out, adelantos y cobro en la recepción | Hecha en local, sin commit | — | Migración 054 (`hot_config.caja_id`; `pos_ventas` admite adelantos: `anticipo_doc`, `cliente_doc`, `cliente_nombre`, `aplica_cpe_id`, y el CHECK de documento pasa a uno de cpe, orden o adelanto; `hot_adelantos`; `hot_estadias.checkout_usuario_id`). POS `pos/externos.go`: `TurnoAbierto`, `CobrarAdelanto`, `Facturar` (borrador de otro módulo con la serie de la caja, adelantos descontados, crédito con cuota, envío como la caja) y `emitir` compartido con `Vender`. `Contabilizar` registra los adelantos sin comprobante como anticipo (tipo de documento AN) y `aplicarAnticipos` también aplica los adelantos de otros turnos aplicados a comprobantes del turno. `hotel/salidas.go`: `CobrarAdelanto`, `AdelantosReserva`, `AdelantosEstadia`, `PorFacturar`, `NochesPorCargar`, `CheckOut` (carga noches pendientes, por folio fija el cliente en sus órdenes, `Canjear` en un comprobante y `pos.Facturar`; si falla, `Eliminar` el borrador; cierra la estadía, habitación sucia, reserva en salida). `AnularCargo` rechaza cargos facturados. `hotel.New` recibe `pos`. Web `internal/web/hotel_salidas.go`: `/hotel/estadias/{id}/salida`, acción `adelanto` en reservas y estadías, caja en la configuración, parcial `_hotel.html`. **Exportación a no domiciliados pendiente**: el XML 0202 lleva datos del huésped (catálogo 55, códigos 4000 a 4009) por verificar en la guía UBL de SUNAT y el código de NUBEFACT. Pruebas: `hotel/salidas_test.go`, `TestHotelEstadiasRender` |
+| H2. Check-in, huéspedes, folio y cierre del día | Desplegada | 1827b90 | Migración 053 (`hot_huespedes` único por documento, `hot_estadias` con una abierta por habitación, `hot_estadia_huespedes`, `hot_cargos` con una noche por estadía y fecha, `hot_dias`). `hotel/estadias.go`: `BuscarHuesped`, `CheckIn` (reserva o walk-in; habitación libre, no bloqueada ni en mantenimiento, sin otra reserva; walk-in revisa disponibilidad), `Estadia`, `EnCasa`, `Llegadas`, `AgregarCargo`, `AnularCargo`, `CerrarDia`, `UltimoDia`; cada cargo es una orden de venta (`facturacion.GuardarOrden`) del pagador, con el precio con IGV convertido a valor con 10 decimales. `hotel.New` recibe `facturacion`. Las estadías sin reserva descuentan disponibilidad y chocan con reservas de su habitación. Web `internal/web/hotel_estadias.go`: `/hotel/recepcion` (también `/hotel`), `/hotel/checkin`, `/hotel/estadias/{id}`, `/hotel/dia`, `/api/hotel/huesped`; permiso `hotel_anular`. Pruebas: `hotel/estadias_test.go`, `web/hotel_render_test.go` |
+| H3. Check-out, adelantos y cobro en la recepción | Desplegada | 1827b90 | Migración 054 (`hot_config.caja_id`; `pos_ventas` admite adelantos: `anticipo_doc`, `cliente_doc`, `cliente_nombre`, `aplica_cpe_id`, y el CHECK de documento pasa a uno de cpe, orden o adelanto; `hot_adelantos`; `hot_estadias.checkout_usuario_id`). POS `pos/externos.go`: `TurnoAbierto`, `CobrarAdelanto`, `Facturar` (borrador de otro módulo con la serie de la caja, adelantos descontados, crédito con cuota, envío como la caja) y `emitir` compartido con `Vender`. `Contabilizar` registra los adelantos sin comprobante como anticipo (tipo de documento AN) y `aplicarAnticipos` también aplica los adelantos de otros turnos aplicados a comprobantes del turno. `hotel/salidas.go`: `CobrarAdelanto`, `AdelantosReserva`, `AdelantosEstadia`, `PorFacturar`, `NochesPorCargar`, `CheckOut` (carga noches pendientes, por folio fija el cliente en sus órdenes, `Canjear` en un comprobante y `pos.Facturar`; si falla, `Eliminar` el borrador; cierra la estadía, habitación sucia, reserva en salida). `AnularCargo` rechaza cargos facturados. `hotel.New` recibe `pos`. Web `internal/web/hotel_salidas.go`: `/hotel/estadias/{id}/salida`, acción `adelanto` en reservas y estadías, caja en la configuración, parcial `_hotel.html`. **Exportación a no domiciliados pendiente**: el XML 0202 lleva datos del huésped (catálogo 55, códigos 4000 a 4009) por verificar en la guía UBL de SUNAT y el código de NUBEFACT. Pruebas: `hotel/salidas_test.go`, `TestHotelEstadiasRender` |
 | H3b. Exportación de hospedaje a no domiciliados | Pendiente (por verificar) | — | Ver D.3.2 y la nota de H3 |
-| H4. Cargo a habitación desde el POS y tablero de limpieza | Hecha en local, sin commit | — | Migración 055 (`pos_cajas.cargo_habitacion`; `hot_habitaciones.camarera`, `limpieza_nota`, `limpieza_cambio`, `limpieza_usuario_id`; el CHECK de `pos_pagos.medio` admite `habitacion`). POS `pos/habitaciones.go`: medio `MedioHabitacion` (sin cobranza, así el cierre no lo canjea ni registra), documento `DocHabitacion` con `Venta.EstadiaID` y `Folio`, interfaz `Habitaciones` (`HabitacionesPOS`, `HabitacionPOS`, `CargarPOS` dentro de la transacción de la venta) que el hotel implementa y el servidor instala con `pos.UsarHabitaciones` (el POS no importa el hotel). `Vender` deja la orden de venta del cliente del folio y, si el folio no la toma, la anula. El turno muestra «cargo a habitación» y el desglose «HA». `hotel/consumos.go`: `HabitacionesPOS`, `HabitacionPOS`, `CargarPOS` (bloquea la estadía), `ValeDeOrden`; `CheckOut` bloquea la estadía al cerrar y se detiene si llegó un cargo sin facturar. `hotel/limpieza.go`: `Limpieza`, `CambiarLimpieza`. El check-in exige habitación limpia y el cierre del día deja sucias las ocupadas. Web: vale en `/pos/ventas/{id}/ticket` (`po_vale.html`), `/hotel/limpieza` (`hot_limpieza.html`), permiso `hotel_limpieza`. Pruebas: `hotel/consumos_test.go`, `TestHotelEstadiasRender`, `po_vender` en `server_test.go` |
-| H5. Reportes | Hecha en local, sin commit | — | Sin migración. `hotel/reportes.go`: `OcupacionDiaria` y `OcupacionPorTipo` (disponibles = habitaciones activas no bloqueadas ese día; vendidas = noches cargadas no anuladas; ingreso sin IGV de `ordenes_venta_lineas.subtotal`; métodos `Porcentaje`, `ADR`, `RevPAR`), `SumarOcupacion`, `Ingresos` (cargos por concepto y área de los ítems de la orden), `RegistroHuespedes` (estadías que se cruzan con el periodo), `EstadisticaMensual` (arribos por `llegada` en el mes, pernoctaciones por noche cargada y huésped; residente si `pais_residencia` es Perú o vacío, agrupado por `procedencia`; plazas = adultos + niños del tipo). Web `internal/web/hotel_reportes.go`: `/hotel/reportes?vista=ocupacion|ingresos|registro|estadistica`, `&csv=1` descarga CSV con BOM; permiso `hotel_reportes`. **Por verificar**: los grupos exactos del formulario T-1 mensual de MINCETUR (no se pudo leer el formulario en línea). Pruebas: `hotel/reportes_test.go`, `TestHotelReportesRender` |
+| H4. Cargo a habitación desde el POS y tablero de limpieza | Desplegada | 1827b90 | Migración 055 (`pos_cajas.cargo_habitacion`; `hot_habitaciones.camarera`, `limpieza_nota`, `limpieza_cambio`, `limpieza_usuario_id`; el CHECK de `pos_pagos.medio` admite `habitacion`). POS `pos/habitaciones.go`: medio `MedioHabitacion` (sin cobranza, así el cierre no lo canjea ni registra), documento `DocHabitacion` con `Venta.EstadiaID` y `Folio`, interfaz `Habitaciones` (`HabitacionesPOS`, `HabitacionPOS`, `CargarPOS` dentro de la transacción de la venta) que el hotel implementa y el servidor instala con `pos.UsarHabitaciones` (el POS no importa el hotel). `Vender` deja la orden de venta del cliente del folio y, si el folio no la toma, la anula. El turno muestra «cargo a habitación» y el desglose «HA». `hotel/consumos.go`: `HabitacionesPOS`, `HabitacionPOS`, `CargarPOS` (bloquea la estadía), `ValeDeOrden`; `CheckOut` bloquea la estadía al cerrar y se detiene si llegó un cargo sin facturar. `hotel/limpieza.go`: `Limpieza`, `CambiarLimpieza`. El check-in exige habitación limpia y el cierre del día deja sucias las ocupadas. Web: vale en `/pos/ventas/{id}/ticket` (`po_vale.html`), `/hotel/limpieza` (`hot_limpieza.html`), permiso `hotel_limpieza`. Pruebas: `hotel/consumos_test.go`, `TestHotelEstadiasRender`, `po_vender` en `server_test.go` |
+| H5. Reportes | Desplegada | 1827b90 | Sin migración. `hotel/reportes.go`: `OcupacionDiaria` y `OcupacionPorTipo` (disponibles = habitaciones activas no bloqueadas ese día; vendidas = noches cargadas no anuladas; ingreso sin IGV de `ordenes_venta_lineas.subtotal`; métodos `Porcentaje`, `ADR`, `RevPAR`), `SumarOcupacion`, `Ingresos` (cargos por concepto y área de los ítems de la orden), `RegistroHuespedes` (estadías que se cruzan con el periodo), `EstadisticaMensual` (arribos por `llegada` en el mes, pernoctaciones por noche cargada y huésped; residente si `pais_residencia` es Perú o vacío, agrupado por `procedencia`; plazas = adultos + niños del tipo). Web `internal/web/hotel_reportes.go`: `/hotel/reportes?vista=ocupacion|ingresos|registro|estadistica`, `&csv=1` descarga CSV con BOM; permiso `hotel_reportes`. **Por verificar**: los grupos exactos del formulario T-1 mensual de MINCETUR (no se pudo leer el formulario en línea). Pruebas: `hotel/reportes_test.go`, `TestHotelReportesRender` |
+
+---
+
+# Parte E. Proyecto: fase T1, tasa del IGV y adelantos con comprobante
+
+Fase transversal (facturación, punto de venta, hotel) que va antes del motor de reservas web y de las mejoras de `mejoras-hotel.md`. Tiene dos
+partes independientes, **T1a** y **T1b**, que pueden ir en commits separados.
+
+## E.1 Problema
+
+1. **La tasa del IGV está fija en 18 %.** Las micro y pequeñas empresas de restaurantes, hoteles y alojamientos turísticos tienen una tasa
+   especial y temporal (Ley 31556, prorrogada por la Ley 32219). contabb escribe `"18.00"` en:
+   - `facturacion/ordenes.go` (por defecto de las órdenes);
+   - `pos.Preparar` y el precio en pantalla (`web/pos.go`);
+   - las órdenes, comprobantes y cotizaciones nuevas (`web/facturacion.go`, `web/ordenes.go`, `web/crm.go`);
+   - el alquiler (`alquileres/facturacion.go`);
+   - el hotel (`hotel.cargar` y `valorSinIGV`, que además divide entre 1.18 a mano).
+
+   El cálculo (`cpe.Calcular`), el XML directo (`see/ubl.go`) y NUBEFACT (`porcentaje_de_igv`) ya toman `PorcentajeIGV` del comprobante:
+   lo que falta es de dónde sale ese valor.
+2. **Los adelantos del hotel y del POS no tienen comprobante.** `pos.CobrarAdelanto` registra el cobro y el cierre lo contabiliza como
+   anticipo (122) sin comprobante. En los servicios el IGV nace al percibir la retribución. En los establecimientos de hospedaje nace **incluso
+   si el pago es depósito, garantía o arras**, sin el tope general del 3 % (SUNAT, Informe 048-2011). El adelanto de una reserva debe salir
+   con su boleta o factura de anticipo, y el comprobante del check-out lo deduce. La deducción ya existe: `cpe.Item.AnticipoRegularizacion`
+   con `AnticipoSerie` y `AnticipoNumero`, en el XML, en NUBEFACT y en el asiento con `CtaAnticipos`.
+
+## E.2 Por verificar antes de programar
+
+1. La tasa vigente y su composición. Para 2026, SUNAT publica 8 % de IGV más el IPM, con una tasa aplicable de 10.5 %; otras fuentes dicen
+   10 %, y la tasa de 2027 está en trámite. El sistema **no fija tasas legales en el código**: la empresa registra su tasa y su vigencia.
+2. Qué operaciones de la MYPE beneficiaria van con la tasa especial: todas sus ventas, o solo las de la actividad. De eso depende si hace
+   falta que un producto pueda quedarse con la tasa general (E.4, punto 6).
+3. Qué valores de porcentaje acepta SUNAT en el XML (validación del porcentaje de IGV) y NUBEFACT en `porcentaje_de_igv` (10.00, 10.50).
+4. Adelanto de un huésped extranjero que al llegar califica como exportación: si el anticipo salió con IGV, cómo se regulariza. Propuesta:
+   nota de crédito del anticipo y su importe como pago a cuenta del comprobante de exportación. Confirmar con un contador.
+5. El texto vigente del reglamento sobre hospedaje (numeral citado por el Informe 048-2011).
+
+## E.3 Decisiones pendientes del usuario
+
+| # | Pregunta | Propuesta por defecto |
+| --- | --- | --- |
+| 1 | Al pasar a la tasa especial, ¿se mantiene el precio con IGV de los productos o su valor sin IGV? | Se mantiene el valor; una herramienta opcional recalcula el valor del catálogo y de las listas para conservar el precio con IGV |
+| 2 | ¿El adelanto del hotel siempre con comprobante? | Sí, sin opción de desactivarlo en el hotel |
+| 3 | ¿Y el adelanto genérico del POS (notas de venta, encargos)? | Opción por caja: «emitir comprobante del adelanto», activada por defecto en las cajas nuevas |
+| 4 | ¿Boleta o factura del anticipo? | Factura si el cliente tiene RUC; si no, boleta, igual que en el POS |
+| 5 | ¿Qué pasa con los adelantos ya registrados sin comprobante? | Siguen como están y se aplican como hoy; las reglas nuevas valen para los nuevos |
+
+## E.4 T1a. Tasa del IGV por empresa y periodo
+
+**Migración 056.**
+
+- Tabla `tasas_igv`:
+  - `licencia_id`, `empresa_id`, `desde` (date), `hasta` (date, nula = vigente);
+  - `porcentaje` (`numeric(5,2)`, por ejemplo 10.50) y `base_legal` (texto);
+  - RLS como el resto;
+  - sin solapes por empresa, validado en Go. Sin `EXCLUDE` con `btree_gist`, para no depender de extensiones; producción es PG14.
+- Sin filas, la tasa es 18.00.
+
+**Dominio, en `facturacion`.**
+
+- `TasaIGV(ctx, empresa, fecha) string` devuelve la tasa vigente en una fecha.
+- `TasasIGV`, `GuardarTasaIGV` y `EliminarTasaIGV`, con estas validaciones:
+  - porcentaje entre 0 y 18;
+  - fechas en orden;
+  - sin solape;
+  - no se cambia ni se borra un tramo que ya tiene comprobantes emitidos.
+
+**La fecha manda.** La tasa es la de la **fecha de emisión** del comprobante, que es cuando nace la obligación en el hospedaje y en la venta
+del POS.
+
+1. `facturacion.Canjear`, al fijar la fecha de emisión, pone `PorcentajeIGV = TasaIGV(fecha)`. Las órdenes de venta se recalculan con la
+   tasa del día en que se canjean.
+2. Toman `TasaIGV(hoy)` como valor por defecto:
+   - `facturacion` (ordenes.go:245), `web/facturacion.go`, `web/ordenes.go`, `web/crm.go`;
+   - `pos.Preparar` y el precio en pantalla de `web/pos.go`;
+   - `alquileres/facturacion.go`.
+
+   El formulario manual sigue permitiendo cambiarla.
+3. **Notas de crédito y débito:** toman la tasa del comprobante que modifican, no la del día. En el formulario, al indicar la referencia se
+   copia su tasa, y al guardar se avisa si difiere.
+4. **Hotel:**
+   - `valorSinIGV` divide entre (1 + tasa) con la tasa de la fecha del cargo; desaparece el `118/100`.
+   - `hotel.cargar` usa la tasa de la noche.
+   - Si la tasa cambia entre la noche y el check-out, `Canjear` recalcula con la tasa nueva y el total con IGV del folio cambia. El check-out
+     lo avisa en la revisión del folio.
+5. **Registros:** el registro de ventas exacto (`registroExacto`) ya usa los importes del comprobante, sin cambios.
+   `contab.syncRegistro` deduce la base de un comprobante manual dividiendo el IGV entre `TasaImpuesto` (18 %). Para un comprobante con otra
+   tasa la base sale mal: se documenta que el registro se corrige a mano, como hoy con los casos mixtos. Una mejora posterior podría probar
+   las tasas de la empresa.
+6. **Productos con la tasa general** (solo si E.2.2 lo exige): marca `tasa_general` en el producto. Un comprobante no puede llevar dos tasas
+   de IGV, así que el POS y `Canjear` separarían esos productos en otro comprobante. Se deja fuera de T1a salvo que la verificación lo pida.
+7. **Pantalla:** «Facturación → Configuración → Tasa del IGV», con la lista de tramos, alta, edición y baja. Ruta `/facturacion/config`, con
+   el permiso `facturacion`, como la configuración actual.
+8. **Herramienta opcional (decisión E.3.1):** «Recalcular valores para conservar el precio con IGV» al crear un tramo. Ajusta
+   `productos.valor_unitario` y `listas_precios_items.valor_unitario` por el factor (1 + tasa anterior) / (1 + tasa nueva), con 10
+   decimales, y muestra antes la lista de cambios.
+
+**Pruebas.**
+
+- `TasaIGV` en los bordes de los tramos y con solapes rechazados.
+- `Canjear` con una orden creada al 18 % y canjeada en un tramo especial.
+- Venta del POS con tasa especial: totales e IGV.
+- Nota de crédito que hereda la tasa.
+- Noche del hotel con tasa especial: el precio con IGV publicado se conserva al céntimo.
+- XML y JSON de NUBEFACT con el porcentaje especial.
+- Vista de la configuración.
+
+## E.5 T1b. Adelantos con comprobante
+
+**POS.**
+
+1. `pos_cajas.adelanto_comprobante` (boolean): el adelanto genérico del POS emite comprobante. Lo pide la decisión E.3.3.
+2. `pos.CobrarAdelanto` con comprobante:
+   - arma un borrador con el producto de anticipo de la configuración (`facturacion` o `pos`: un servicio del catálogo cuya **cuenta de
+     ventas es la de anticipos**, 122). Así el asiento del comprobante abona 122 y el IGV sin cambios en `asiento.go`.
+   - lo cobra con el flujo de `pos.Facturar`: serie de la caja, envío o solo firma.
+   - guarda `pos_ventas.cpe_id` del anticipo.
+   - el cierre del turno ya no lo contabiliza como anticipo sin comprobante; el asiento lo hizo el comprobante.
+3. Aplicación: `pos.Facturar` recibe los adelantos con comprobante.
+   - Por cada uno agrega al borrador un ítem `AnticipoRegularizacion` con la serie y el número del anticipo y su valor sin IGV.
+   - Recalcula: el comprobante final lleva el IGV neto, y su asiento carga 122 por el anticipo (`CtaAnticipos`).
+   - Lo que queda por cobrar es el total neto.
+   - Los adelantos sin comprobante (los antiguos y los de cajas sin la marca) siguen el camino actual.
+4. Reglas:
+   - el anticipo y el comprobante final van al mismo cliente (documento), con el mismo tipo (factura con factura, boleta con boleta) y la
+     misma moneda;
+   - no se aplica un anticipo anulado o con nota de crédito.
+
+**Hotel.**
+
+5. `hotel.CobrarAdelanto` siempre con comprobante. El cliente es quien paga la reserva o el folio. El vale muestra el número del
+   comprobante.
+6. Check-out:
+   - los adelantos de la reserva y de la estadía se aplican como `AnticipoRegularizacion` en el folio que corresponde;
+   - si un folio no alcanza, el sobrante queda para el otro folio o se devuelve con una nota de crédito (cargo manual con permiso);
+   - el folio de exportación (H3b) sigue E.2.4.
+7. Cancelación con penalidad: el anticipo cubre la penalidad (comprobante de la penalidad que deduce el anticipo). El resto se devuelve con
+   una nota de crédito.
+
+**Migración 057** (hecha): `pos_cajas.adelanto_comprobante`, `pos_ventas.cpe_id` del anticipo y el producto de
+anticipo en la configuración.
+
+**Pruebas.**
+
+- Adelanto con boleta: comprobante, asiento con 122 e IGV, turno.
+- Check-out que deduce dos adelantos: totales, XML con `PrepaidPayment`, NUBEFACT con `anticipo_regularizacion`, asiento balanceado.
+- Adelanto mayor que el folio.
+- Adelanto antiguo sin comprobante aplicado como hoy.
+- Cancelación con penalidad.
+
+## E.6 Documentación
+
+- Manual de facturación: la tasa del IGV.
+- Manual 23: el adelanto con comprobante en la caja.
+- Manual 25: los adelantos del hotel y el aviso de cambio de tasa.
+- Manual 02: sin permisos nuevos.
+- README y bitácora E.7.
+
+## E.7 Bitácora
+
+| Fase | Estado | Commit | Notas |
+| --- | --- | --- | --- |
+| T1a. Tasa del IGV por empresa y periodo | Hecha en local, sin commit | — | Migración 056 (`tasas_igv`: desde, hasta nula = vigente, porcentaje, base legal; RLS). `facturacion/tasas.go`: `TasaGeneral`, `TasaIGVEn` (con pool o transacción), `TasaIGV`, `TasaHoy`, `TramosIGV` (con los emitidos de cada tramo), `GuardarTramoIGV` (sin solapes bajo bloqueo 7160; un tramo con emitidos no cambia de porcentaje ni deja fuera sus comprobantes; no se crea sobre emitidos a otra tasa, salvo notas), `EliminarTramoIGV`, `tasaReferencia` (la nota toma la tasa del comprobante que modifica, en `Guardar`), `RecalcularValores` (vista previa o aplicación sobre productos y listas gravados en soles). Usan la tasa: `calcularOrden`, `Canjear` (tasa de la fecha del canje), `Copiar`, `pos.Preparar`, el precio en pantalla del POS, los formularios de comprobante, orden y cotización, los alquileres (`TasaIGVEn` con su transacción) y el hotel (`valorSinIGV` con la tasa de la noche). Compras sigue con 18 % por defecto (es la tasa del proveedor). Web: sección «Tasa del IGV» en `/facturacion/config`, `POST /facturacion/tasas`, `/facturacion/tasas/{id}/eliminar`, `/facturacion/tasas/recalcular` (`fac_recalcular.html`). Pruebas: `facturacion/tasas_test.go`, `pos/tasa_test.go`, `hotel/tasa_test.go`, `TestTasasIGVRender`. Pendiente E.2: confirmar la tasa vigente, el alcance por operación y los porcentajes que aceptan SUNAT y NUBEFACT |
+| T1b. Adelantos con comprobante | Hecha en local, sin commit | — | Migración 057 (`hot_config.producto_anticipo`; el CHECK `pos_ventas_documento` admite una venta con comprobante y `anticipo_doc`). POS `pos/externos.go`: `CobrarAdelanto` devuelve `Resultado`; con `Adelanto.Producto` emite el comprobante de anticipo (`Preparar` con el producto, `valorParaTotal` busca el valor en céntimos que da el total exacto o propone los más cercanos, `fac.Guardar` y `Facturar` con `Cobranza.Anticipo`, que deja `anticipo_doc` y el cliente en la venta); sin producto, el adelanto sin comprobante de antes. `Facturar` llama a `deducirAdelantos`: los adelantos con comprobante se agregan como ítems `AnticipoRegularizacion` (valor gravado, serie y número; exige emitido, mismo tipo y cliente) y los antiguos se restan de lo cobrado; `ValidarAdelantos` lo revisa antes de emitir. `Contabilizar` trata la venta de un adelanto con comprobante como venta (cobranza contra su cuenta por cobrar). Facturación `asiento.go`: un ítem con la cuenta de anticipos abona 122 con el cliente (`anexoDeCliente`) y el número del comprobante; la regularización carga 122 con el número del anticipo; `validarCuentasVentas` admite la cuenta de anticipos en un ítem. Hotel: `productoAnticipo` (servicio gravado activo con la cuenta de anticipos de la facturación), `CobrarAdelanto` exige el producto y devuelve `pos.Resultado`; `CheckOut` valida los adelantos antes de facturar; la lista muestra el comprobante con enlace al ticket. **Cambios respecto del plan**: el POS genérico no tiene pantalla de adelantos, así que no se agregó `pos_cajas.adelanto_comprobante` (E.3.3); la penalidad por cancelación y la devolución con nota de crédito (E.5.7) quedan pendientes (el manual indica hacerlo a mano). Pruebas: `TestCheckOut` (rehecha), vistas en `hotel_render_test.go` y `server_test.go` |

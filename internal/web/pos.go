@@ -21,8 +21,9 @@ const filasVenta = 8
 // productoPOS is a product offered at the till with its price with taxes.
 type productoPOS struct {
 	Codigo, Descripcion string
-	Precio              string
+	Precio              string // per unit with taxes, with its decimals: the screen multiplies it
 	Barras              string // its barcode, when it has one
+	Muestra             string // what one unit costs, in cents, as the voucher rounds it
 }
 
 func (s *Server) poInicio(w http.ResponseWriter, r *http.Request) {
@@ -236,17 +237,18 @@ func (s *Server) productosCaja(ctx context.Context, empresa int, lista string) (
 	var productos []productoPOS
 	var grupos []grupoPOS
 	pos := map[string]int{}
+	tasa := s.fac.TasaHoy(ctx, empresa)
 	for _, p := range ps {
 		if p.Series || (p.Moneda != "PEN" && p.Moneda != "") {
 			continue
 		}
 		// the price with taxes, as the voucher computes it
-		c := cpe.Comprobante{Tipo: cpe.Boleta, Moneda: "PEN", PorcentajeIGV: "18.00",
+		c := cpe.Comprobante{Tipo: cpe.Boleta, Moneda: "PEN", PorcentajeIGV: tasa,
 			Items: []cpe.Item{{Unidad: p.Unidad, Descripcion: p.Descripcion, Cantidad: "1", ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV}}}
 		if cpe.Calcular(&c) != nil {
 			continue
 		}
-		x := productoPOS{p.Codigo, p.Descripcion, c.Items[0].PrecioUnitario, p.CodigoBarras}
+		x := productoPOS{p.Codigo, p.Descripcion, c.Items[0].PrecioUnitario, p.CodigoBarras, c.Items[0].Total}
 		productos = append(productos, x)
 		i, ok := pos[p.Categoria]
 		if !ok {

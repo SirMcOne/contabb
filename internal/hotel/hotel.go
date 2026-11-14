@@ -8,6 +8,7 @@ package hotel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -46,12 +47,14 @@ type Config struct {
 	ProductoAlojamiento       string // the service the nights are invoiced with
 	DiasTentativa             int    // a tentative booking lapses after these days unless confirmed
 	CajaID                    int    // the till where deposits and check-outs are charged
+	ProductoAnticipo          string // the service a deposit's voucher is issued with
 }
 
 func (s *Service) Config(ctx context.Context, empresa int) (Config, error) {
 	c := Config{HoraCheckin: "14:00", HoraCheckout: "12:00", DiasTentativa: 2}
-	err := s.pool.QueryRow(ctx, `SELECT hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, COALESCE(caja_id, 0)
-		FROM hot_config WHERE empresa_id=$1`, empresa).Scan(&c.HoraCheckin, &c.HoraCheckout, &c.ProductoAlojamiento, &c.DiasTentativa, &c.CajaID)
+	err := s.pool.QueryRow(ctx, `SELECT hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, COALESCE(caja_id, 0), producto_anticipo
+		FROM hot_config WHERE empresa_id=$1`, empresa).Scan(&c.HoraCheckin, &c.HoraCheckout, &c.ProductoAlojamiento, &c.DiasTentativa, &c.CajaID,
+		&c.ProductoAnticipo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -66,6 +69,7 @@ func horaValida(h string) bool {
 func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) error {
 	c.HoraCheckin, c.HoraCheckout = strings.TrimSpace(c.HoraCheckin), strings.TrimSpace(c.HoraCheckout)
 	c.ProductoAlojamiento = strings.ToUpper(strings.TrimSpace(c.ProductoAlojamiento))
+	c.ProductoAnticipo = strings.ToUpper(strings.TrimSpace(c.ProductoAnticipo))
 	var errs contab.ValidationError
 	if !horaValida(c.HoraCheckin) || !horaValida(c.HoraCheckout) {
 		errs = append(errs, "las horas de check-in y check-out van como 14:00")
@@ -74,6 +78,9 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 		errs = append(errs, "los días de una reserva tentativa no pueden ser negativos")
 	}
 	if m := s.servicio(ctx, empresa, c.ProductoAlojamiento); m != "" {
+		errs = append(errs, m)
+	}
+	if m := s.productoAnticipo(ctx, empresa, c.ProductoAnticipo); c.ProductoAnticipo != "" && m != "" {
 		errs = append(errs, m)
 	}
 	if c.CajaID != 0 {
@@ -88,12 +95,42 @@ func (s *Service) GuardarConfig(ctx context.Context, empresa int, c Config) erro
 	if c.CajaID != 0 {
 		caja = &c.CajaID
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO hot_config (empresa_id, hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, caja_id)
-		VALUES ($1,$2,$3,$4,$5,$6)
+	_, err := s.pool.Exec(ctx, `INSERT INTO hot_config (empresa_id, hora_checkin, hora_checkout, producto_alojamiento, dias_tentativa, caja_id,
+			producto_anticipo)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (empresa_id) DO UPDATE SET hora_checkin=EXCLUDED.hora_checkin, hora_checkout=EXCLUDED.hora_checkout,
-			producto_alojamiento=EXCLUDED.producto_alojamiento, dias_tentativa=EXCLUDED.dias_tentativa, caja_id=EXCLUDED.caja_id`,
-		empresa, c.HoraCheckin, c.HoraCheckout, c.ProductoAlojamiento, c.DiasTentativa, caja)
+			producto_alojamiento=EXCLUDED.producto_alojamiento, dias_tentativa=EXCLUDED.dias_tentativa, caja_id=EXCLUDED.caja_id,
+			producto_anticipo=EXCLUDED.producto_anticipo`,
+		empresa, c.HoraCheckin, c.HoraCheckout, c.ProductoAlojamiento, c.DiasTentativa, caja, c.ProductoAnticipo)
 	return err
+}
+
+// productoAnticipo checks the service deposits are invoiced with: active,
+// taxed with IGV and posted to the advances account of the invoicing setup,
+// so its voucher credits 122 and the check-out's deducts it from there.
+func (s *Service) productoAnticipo(ctx context.Context, empresa int, codigo string) string {
+	if codigo == "" {
+		return "indique el producto de anticipo en la configuración del hotel: los adelantos salen con su comprobante"
+	}
+	var tipo, cuenta string
+	var tipoIGV int
+	var activo bool
+	if err := s.pool.QueryRow(ctx, `SELECT tipo, tipo_igv, cuenta_ventas, activo FROM productos WHERE empresa_id=$1 AND codigo=$2`,
+		empresa, codigo).Scan(&tipo, &tipoIGV, &cuenta, &activo); err != nil {
+		return "el producto de anticipo " + codigo + " no existe"
+	}
+	if tipo != "S" || !activo || tipoIGV != 1 {
+		return "el producto de anticipo debe ser un servicio activo gravado con el IGV: " + codigo + " no lo es"
+	}
+	fc, err := s.fac.Config(ctx, empresa)
+	if err != nil || fc.CtaAnticipos == "" {
+		return "indique la cuenta de anticipos (122) en Facturación → Configuración"
+	}
+	if cuenta != fc.CtaAnticipos {
+		return fmt.Sprintf("la cuenta de ventas del producto de anticipo %s debe ser la de anticipos de la facturación (%s), no %q", codigo,
+			fc.CtaAnticipos, cuenta)
+	}
+	return ""
 }
 
 // servicio checks the lodging service of the catalogue, when given.

@@ -395,7 +395,7 @@ func (s *Server) crmCotizacionForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	se := sess(r)
-	c := crm.Cotizacion{Datos: cpe.Comprobante{FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", PorcentajeIGV: "18.00",
+	c := crm.Cotizacion{Datos: cpe.Comprobante{FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", PorcentajeIGV: s.fac.TasaHoy(r.Context(), se.EmpresaID),
 		ClienteTipoDoc: "6", Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}},
 		Vendedor: s.crm.VendedorDe(r.Context(), se.EmpresaID, se.UsuarioID)}
 	q := r.URL.Query()

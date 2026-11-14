@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
+	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/money"
 	"contabb/internal/pos"
 )
@@ -23,6 +24,7 @@ type Adelanto struct {
 	Fecha       time.Time
 	Importe     money.Amount
 	Documento   string // the booking's or the stay's code
+	Comprobante string // its own voucher, when it has one
 	Medios      string
 	CpeID       int64  // the voucher it was applied to
 	Aplicado    string // that voucher's series and number
@@ -31,6 +33,7 @@ type Adelanto struct {
 
 func (s *Service) adelantos(ctx context.Context, empresa int, reserva, estadia int64) ([]Adelanto, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.id, a.venta_id, a.fecha, a.importe, v.anticipo_doc,
+			COALESCE((SELECT x.serie || '-' || COALESCE(x.numero::text, 'borrador') FROM cpe x WHERE x.id = v.cpe_id), ''),
 			COALESCE((SELECT string_agg(p.medio, ', ' ORDER BY p.medio) FROM pos_pagos p WHERE p.venta_id = v.id), ''),
 			COALESCE(v.aplica_cpe_id, 0), COALESCE(c.serie || '-' || COALESCE(c.numero::text, 'borrador'), ''), COALESCE(u.alias, '')
 		FROM hot_adelantos a JOIN pos_ventas v ON v.id = a.venta_id LEFT JOIN cpe c ON c.id = v.aplica_cpe_id
@@ -97,36 +100,45 @@ func (s *Service) turnoRecepcion(ctx context.Context, empresa int) (int64, error
 }
 
 // CobrarAdelanto receives a deposit for a booking (reserva) or a stay
-// (estadia) at the reception till's open shift, in the name of who pays.
-func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, reserva, estadia int64, importe money.Amount, pagos []pos.Pago) (int64, error) {
+// (estadia) at the reception till's open shift, in the name of who pays,
+// with its voucher of the advance service: at a lodging the IGV is due when
+// the deposit is received.
+func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, reserva, estadia int64, importe money.Amount, pagos []pos.Pago) (pos.Resultado, error) {
+	cfg, err := s.Config(ctx, empresa)
+	if err != nil {
+		return pos.Resultado{}, err
+	}
+	if m := s.productoAnticipo(ctx, empresa, cfg.ProductoAnticipo); m != "" {
+		return pos.Resultado{}, contab.ValidationError{m}
+	}
 	var doc, cliDoc, cliNombre string
 	if reserva != 0 {
 		r, err := s.Reserva(ctx, empresa, reserva)
 		if err != nil {
-			return 0, err
+			return pos.Resultado{}, err
 		}
 		if r.Estado != Tentativa && r.Estado != Confirmada && r.Estado != EnCasa {
-			return 0, contab.ValidationError{"la reserva está " + strings.ToLower(NombreEstado[r.Estado])}
+			return pos.Resultado{}, contab.ValidationError{"la reserva está " + strings.ToLower(NombreEstado[r.Estado])}
 		}
 		doc, cliDoc, cliNombre = r.Codigo(), r.ClienteDoc, r.ClienteNombre
 	} else {
 		e, err := s.Estadia(ctx, empresa, estadia)
 		if err != nil {
-			return 0, err
+			return pos.Resultado{}, err
 		}
 		if e.Estado != EnCasa {
-			return 0, contab.ValidationError{"la estadía ya está cerrada"}
+			return pos.Resultado{}, contab.ValidationError{"la estadía ya está cerrada"}
 		}
 		doc, cliDoc, cliNombre = e.Codigo(), e.ClienteDoc, e.ClienteNombre
 	}
 	turno, err := s.turnoRecepcion(ctx, empresa)
 	if err != nil {
-		return 0, err
+		return pos.Resultado{}, err
 	}
-	venta, err := s.pos.CobrarAdelanto(ctx, empresa, usuario, turno, pos.Adelanto{Documento: doc, ClienteDoc: cliDoc, ClienteNombre: cliNombre,
-		Importe: importe, Pagos: pagos})
+	r, err := s.pos.CobrarAdelanto(ctx, empresa, usuario, turno, pos.Adelanto{Documento: doc, ClienteDoc: cliDoc, ClienteNombre: cliNombre,
+		Importe: importe, Pagos: pagos, Producto: cfg.ProductoAnticipo})
 	if err != nil {
-		return 0, err
+		return r, err
 	}
 	var res, est *int64
 	if reserva != 0 {
@@ -134,13 +146,11 @@ func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, rese
 	} else {
 		est = &estadia
 	}
-	var id int64
-	err = s.pool.QueryRow(ctx, `INSERT INTO hot_adelantos (empresa_id, reserva_id, estadia_id, venta_id, importe, fecha, usuario_id)
-		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7, 0)) RETURNING id`, empresa, res, est, venta, importe, Hoy(), usuario).Scan(&id)
-	if err != nil {
-		s.pool.Exec(ctx, `DELETE FROM pos_ventas WHERE id=$1 AND empresa_id=$2`, venta, empresa)
+	if _, err = s.pool.Exec(ctx, `INSERT INTO hot_adelantos (empresa_id, reserva_id, estadia_id, venta_id, importe, fecha, usuario_id)
+		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7, 0))`, empresa, res, est, r.VentaID, importe, Hoy(), usuario); err != nil {
+		return r, fmt.Errorf("el comprobante del adelanto se emitió, pero no quedó en %s: %w", doc, err)
 	}
-	return id, err
+	return r, nil
 }
 
 // ---- check-out ----
@@ -259,6 +269,22 @@ func (s *Service) CheckOut(ctx context.Context, empresa, usuario int, estadia in
 	for _, f := range folios {
 		if _, ok := porFolio[f.Folio]; !ok {
 			return out, contab.ValidationError{"indique cómo se factura el folio " + f.Folio}
+		}
+	}
+	// the deposits go to one folio: checked before any voucher is issued
+	if len(ventas) > 0 {
+		for _, f := range folios {
+			if fs := porFolio[f.Folio]; fs.Adelantos {
+				doc := strings.ToUpper(strings.TrimSpace(fs.ClienteDoc))
+				tipo := cpe.Boleta
+				if tipoDocCliente(doc) == "6" {
+					tipo = cpe.Factura
+				}
+				if err := s.pos.ValidarAdelantos(ctx, empresa, tipo, primero(doc, "-"), ventas); err != nil {
+					return out, err
+				}
+				break
+			}
 		}
 	}
 	var avisos []string

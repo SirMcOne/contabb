@@ -509,14 +509,19 @@ type NuevoCargo struct {
 	Folio       string
 }
 
-// valorSinIGV is a price with IGV less the IGV of an item, with the ten
-// decimals a voucher takes, so the voucher adds up to the price.
-func valorSinIGV(precio money.Amount, tipoIGV int) string {
-	prueba := cpe.Comprobante{Moneda: "PEN", PorcentajeIGV: "18.00", Items: []cpe.Item{{Descripcion: "x", Cantidad: "1", ValorUnitario: "100", TipoIGV: tipoIGV}}}
+// valorSinIGV is a price with IGV less the IGV of an item at a rate
+// ("10.50"), with the ten decimals a voucher takes, so the voucher adds up
+// to the price.
+func valorSinIGV(precio money.Amount, tipoIGV int, tasa string) string {
+	prueba := cpe.Comprobante{Moneda: "PEN", PorcentajeIGV: tasa, Items: []cpe.Item{{Descripcion: "x", Cantidad: "1", ValorUnitario: "100", TipoIGV: tipoIGV}}}
 	cpe.Calcular(&prueba)
 	p := new(big.Rat).SetFrac64(int64(precio), 100)
 	if prueba.Totales.IGV != "" && prueba.Totales.IGV != "0.00" {
-		p.Quo(p, big.NewRat(118, 100))
+		t, ok := new(big.Rat).SetString(tasa)
+		if !ok {
+			t = big.NewRat(18, 1)
+		}
+		p.Quo(p, t.Add(t.Quo(t, big.NewRat(100, 1)), big.NewRat(1, 1)))
 	}
 	return p.FloatString(10)
 }
@@ -544,10 +549,11 @@ func (s *Service) cargar(ctx context.Context, empresa, usuario int, e Estadia, d
 	}
 	item := cpe.Item{Producto: p.Codigo, Unidad: p.Unidad, CodigoSunat: p.CodigoSunat, Descripcion: primero(strings.TrimSpace(c.Descripcion), p.Descripcion),
 		Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas}
+	tasa := s.fac.TasaIGV(ctx, empresa, dia)
 	if c.Precio > 0 {
-		item.ValorUnitario = valorSinIGV(c.Precio, p.TipoIGV)
+		item.ValorUnitario = valorSinIGV(c.Precio, p.TipoIGV, tasa)
 	}
-	v := cpe.Comprobante{FechaEmision: dia.Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: "18.00", ClienteTipoDoc: e.ClienteTipo,
+	v := cpe.Comprobante{FechaEmision: dia.Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: tasa, ClienteTipoDoc: e.ClienteTipo,
 		ClienteDoc: primero(e.ClienteDoc, "-"), ClienteNombre: e.ClienteNombre, Items: []cpe.Item{item},
 		Observaciones: fmt.Sprintf("Estadía %s · habitación %s", e.Codigo(), e.Habitacion)}
 	calc := v

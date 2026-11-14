@@ -6,12 +6,15 @@
   <label>Hora de check-in <input name="hora_checkin" value="{{$c.HoraCheckin}}" placeholder="14:00"></label>
   <label>Hora de check-out <input name="hora_checkout" value="{{$c.HoraCheckout}}" placeholder="12:00"></label>
   <label>Producto del alojamiento <input name="producto_alojamiento" value="{{$c.ProductoAlojamiento}}" placeholder="Código de un servicio"></label>
+  <label>Producto de anticipo <input name="producto_anticipo" value="{{$c.ProductoAnticipo}}" placeholder="Servicio con cuenta 122"></label>
   <label>Días para confirmar una reserva tentativa <input name="dias_tentativa" value="{{$c.DiasTentativa}}" inputmode="numeric" class="num"></label>
   <label>Caja de la recepción
     <select name="caja"><option value="0">(ninguna)</option>{{range $d.Cajas}}<option value="{{.ID}}" {{if eq .ID $c.CajaID}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
   <p class="wide muted">Las noches se facturan con el producto del alojamiento (un servicio del catálogo) o con el de cada tipo de habitación. Una
     reserva tentativa que no se confirma en esos días se cancela sola (0: nunca). Los adelantos y el check-out se cobran en el turno abierto de la
-    caja de la recepción, una caja del punto de venta con sus series de boleta y factura.</p>
+    caja de la recepción, una caja del punto de venta con sus series de boleta y factura. Cada adelanto sale con su boleta o factura del
+    producto de anticipo: un servicio gravado cuya cuenta de ventas es la de anticipos de la facturación (122); el comprobante del check-out
+    lo deduce.</p>
   <div class="actions wide"><button class="primary">Guardar</button></div>
 </form>
 

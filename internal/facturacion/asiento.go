@@ -67,10 +67,14 @@ func (s *Service) GenerarAsiento(ctx context.Context, empresa, usuario int, id i
 func (s *Service) validarCuentasVentas(ctx context.Context, empresa int, cfg Config, v cpe.Comprobante) error {
 	var errs contab.ValidationError
 	vistas := map[string]bool{}
+	anticipos := cfg.CtaAnticipos
+	if anticipos == "" {
+		s.pool.QueryRow(ctx, `SELECT cta_anticipos FROM facturacion_config WHERE empresa_id=$1`, empresa).Scan(&anticipos)
+	}
 	for i, it := range v.Items {
 		cuenta := or(it.CuentaVentas, cfg.CtaVentas)
-		if cuenta == "" || vistas[cuenta] {
-			continue
+		if cuenta == "" || vistas[cuenta] || cuenta == anticipos {
+			continue // an item posted to the advances account invoices an advance: the entry gives it the customer
 		}
 		vistas[cuenta] = true
 		var imputable, activo bool
@@ -123,19 +127,9 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 	var tipoAnexo string
 	var exigeVenc bool
 	s.pool.QueryRow(ctx, `SELECT tipo_anexo, requiere_venc FROM cuentas WHERE empresa_id=$1 AND codigo=$2`, empresa, cobrar).Scan(&tipoAnexo, &exigeVenc)
-	anexo := ""
-	if tipoAnexo != "" {
-		ruc, nombre := v.ClienteDoc, v.ClienteNombre
-		anexo = v.ClienteDoc
-		if v.ClienteTipoDoc == "-" || anexo == "" {
-			anexo, ruc, nombre = "VARIOS", "", "CLIENTES VARIOS"
-		}
-		if _, err := s.pool.Exec(ctx, `INSERT INTO anexos (empresa_id, tipo, codigo, descripcion, ruc, direccion, email) VALUES ($1,$2,$3,$4,$5,$6,$7)
-			ON CONFLICT (empresa_id, tipo, codigo) DO UPDATE SET direccion=COALESCE(NULLIF(EXCLUDED.direccion,''), anexos.direccion),
-				email=COALESCE(NULLIF(EXCLUDED.email,''), anexos.email)`,
-			empresa, tipoAnexo, anexo, strings.ToUpper(nombre), ruc, v.ClienteDireccion, v.ClienteEmail); err != nil {
-			return "", err
-		}
+	anexo, err := s.anexoDeCliente(ctx, empresa, cobrar, v)
+	if err != nil {
+		return "", err
 	}
 	var tipoDoc string
 	s.pool.QueryRow(ctx, `SELECT clave FROM tablas_generales WHERE empresa_id=$1 AND tabla=$2 AND codigo_fiscal=$3 ORDER BY clave LIMIT 1`,
@@ -181,16 +175,32 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 	add(or(cfg.CtaISC, cfg.CtaVentas), haber, amt(t.ISC), "ISC")
 	add(or(cfg.CtaICBPER, cfg.CtaVentas), haber, amt(t.Bolsas), "ICBPER")
 	add(or(cfg.CtaOtrosCargos, cfg.CtaVentas), haber, amt(t.OtrosCargos), "OTROS CARGOS")
+	// an advance invoiced, or deducted, moves the advances account with the
+	// customer and the advance's document, so each one is settled
 	var anticipo money.Amount
+	var anexoAnticipo string
+	if cfg.CtaAnticipos != "" {
+		if anexoAnticipo, err = s.anexoDeCliente(ctx, empresa, cfg.CtaAnticipos, v); err != nil {
+			return "", err
+		}
+	}
 	for _, it := range v.Items {
 		if cpe.EsGratuito(it) {
 			continue // free transfers have no sales amount
 		}
-		if it.AnticipoRegularizacion {
+		switch {
+		case it.AnticipoRegularizacion && cfg.CtaAnticipos != "":
+			lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: anexoAnticipo, DH: debe, Importe: amt(it.Subtotal),
+				TipoDoc: tipoDoc, NumDoc: fmt.Sprintf("%s-%d", it.AnticipoSerie, it.AnticipoNumero), FechaDoc: fecha, FechaVen: fecha,
+				Glosa: recortar("ANTICIPO APLICADO", 30)})
+		case it.AnticipoRegularizacion:
 			anticipo += amt(it.Subtotal)
-			continue
+		case cfg.CtaAnticipos != "" && it.CuentaVentas == cfg.CtaAnticipos:
+			lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: anexoAnticipo, DH: haber, Importe: amt(it.Subtotal),
+				TipoDoc: tipoDoc, NumDoc: numDoc, FechaDoc: fecha, FechaVen: fecha, Glosa: recortar("ANTICIPO "+v.ClienteNombre, 30)})
+		default:
+			ventas[cuentaCentro{or(it.CuentaVentas, cfg.CtaVentas), it.CentroCosto}] += amt(it.Subtotal)
 		}
-		ventas[cuentaCentro{or(it.CuentaVentas, cfg.CtaVentas), it.CentroCosto}] += amt(it.Subtotal)
 	}
 	ventas[cuentaCentro{cuenta: cfg.CtaVentas}] -= amt(v.DescuentoGlobal)
 	claves := make([]cuentaCentro, 0, len(ventas))
@@ -209,7 +219,7 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 			lines = append(lines, contab.LineInput{Cuenta: k.cuenta, CentroCosto: k.centro, DH: haber, Importe: a, Glosa: "VENTAS"})
 		}
 	}
-	add(or(cfg.CtaAnticipos, cfg.CtaVentas), debe, anticipo, "ANTICIPO APLICADO")
+	add(cfg.CtaVentas, debe, anticipo, "ANTICIPO APLICADO")
 
 	in := contab.VoucherInput{ID: existente, Subdiario: cfg.Subdiario, Fecha: fecha, Moneda: moneda, Conversion: contab.ConvVenta,
 		Glosa: recortar(fmt.Sprintf("%s %s %s", tipoDoc, numDoc, v.ClienteNombre), 40), Lines: lines}
@@ -301,4 +311,26 @@ func recortar(s string, n int) string {
 		r = r[:n]
 	}
 	return string(r)
+}
+
+// anexoDeCliente is the voucher's customer as an annex of an account that
+// keeps them (registered if new): its document, or VARIOS without one.
+// Empty when the account keeps no annexes.
+func (s *Service) anexoDeCliente(ctx context.Context, empresa int, cuenta string, v cpe.Comprobante) (string, error) {
+	var tipoAnexo string
+	s.pool.QueryRow(ctx, `SELECT tipo_anexo FROM cuentas WHERE empresa_id=$1 AND codigo=$2`, empresa, cuenta).Scan(&tipoAnexo)
+	if tipoAnexo == "" {
+		return "", nil
+	}
+	anexo, ruc, nombre := v.ClienteDoc, v.ClienteDoc, v.ClienteNombre
+	if v.ClienteTipoDoc == "-" || anexo == "" || anexo == "-" {
+		anexo, ruc, nombre = "VARIOS", "", "CLIENTES VARIOS"
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO anexos (empresa_id, tipo, codigo, descripcion, ruc, direccion, email) VALUES ($1,$2,$3,$4,$5,$6,$7)
+		ON CONFLICT (empresa_id, tipo, codigo) DO UPDATE SET direccion=COALESCE(NULLIF(EXCLUDED.direccion,''), anexos.direccion),
+			email=COALESCE(NULLIF(EXCLUDED.email,''), anexos.email)`,
+		empresa, tipoAnexo, anexo, strings.ToUpper(nombre), ruc, v.ClienteDireccion, v.ClienteEmail); err != nil {
+		return "", err
+	}
+	return anexo, nil
 }

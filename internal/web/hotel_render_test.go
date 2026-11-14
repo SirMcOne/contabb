@@ -38,7 +38,7 @@ func TestHotelEstadiasRender(t *testing.T) {
 				EstadoLimpieza: "sucia"}}, "TiposDoc": hotel.TiposDoc, "NombreLimpieza": hotel.NombreLimpieza},
 		"hot_estadia": {"E": e, "NombreConcepto": hotel.NombreConcepto, "Anular": true, "PorAplicar": money.Amount(5000), "Medios": pos.Medios,
 			"NombreMedio": pos.NombreMedio, "Adelantos": []hotel.Adelanto{{ID: 1, VentaID: 7, Fecha: hoy, Importe: 5000, Documento: "R-000009",
-				Medios: "Efectivo"}, {ID: 2, Fecha: hoy, Importe: 1000, Documento: "E-000005", Medios: "Tarjeta", CpeID: 11, Aplicado: "F001-3"}}},
+				Comprobante: "B001-44", Medios: "Efectivo"}, {ID: 2, Fecha: hoy, Importe: 1000, Documento: "E-000005", Medios: "Tarjeta", CpeID: 11, Aplicado: "F001-3"}}},
 		"hot_salida": {"E": e, "PorAplicar": money.Amount(5000), "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Credito": true,
 			"MedioCredito": pos.MedioCredito, "Adelantos": []hotel.Adelanto(nil), "Folios": []folioVista{
 				{F: hotel.Folio{Folio: "A", Cargos: e.Cargos[:1], Total: 35400}, In: hotel.FolioSalida{Folio: "A", ClienteDoc: "20100070970",
@@ -60,7 +60,7 @@ func TestHotelEstadiasRender(t *testing.T) {
 			`name="fecha" value="2026-12-03"`, "Último día cerrado: 02/12/2026"},
 		"hot_checkin": {"reserva R-000009", `name="reserva" value="9"`, `value="3"`, `name="h_numero" value="X123"`, `name="h_tarjeta" value="TA99"`,
 			"Titular", "Huésped 2", "data-hot-huesped"},
-		"hot_estadia": {"Estadía E-000005 · habitación 101", "titular", "Pasaporte X123", "TA99", `href="/ordenes/4"`, "OV-000004", "anulado: error",
+		"hot_estadia": {"Estadía E-000005 · habitación 101", `href="/pos/ventas/7/ticket">B001-44`, "titular", "Pasaporte X123", "TA99", `href="/ordenes/4"`, "OV-000004", "anulado: error",
 			"177.00", "/hotel/estadias/5/anular", "/hotel/estadias/5/cargo", "/hotel/estadias/5/salida", "Adelantos por aplicar", "por aplicar",
 			`href="/cpe/11"`, "F001-3", "/hotel/estadias/5/adelanto", `name="medio"`},
 		"hot_salida": {"Folio A · S/ 354.00", `name="A_folio"`, `name="B_folio"`, `name="A_doc" value="20100070970"`, "1 noche aún no cargada",

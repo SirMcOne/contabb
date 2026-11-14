@@ -5,8 +5,8 @@
 <h2>Adelantos</h2>
 {{if .Lista}}<div class="table-wrap">
 <table class="grid">
-  <thead><tr><th>Fecha</th><th>Documento</th><th>Medio</th><th>Usuario</th><th>Aplicado a</th><th class="num">Importe</th></tr></thead>
-  <tbody>{{range .Lista}}<tr><td>{{fecha .Fecha}}</td><td class="code">{{.Documento}}</td><td>{{.Medios}}</td><td>{{.Usuario}}</td>
+  <thead><tr><th>Fecha</th><th>Documento</th><th>Comprobante</th><th>Medio</th><th>Usuario</th><th>Aplicado a</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{range .Lista}}{{$a := .}}<tr><td>{{fecha .Fecha}}</td><td class="code">{{.Documento}}</td><td class="code">{{with .Comprobante}}<a href="/pos/ventas/{{$a.VentaID}}/ticket">{{.}}</a>{{else}}—{{end}}</td><td>{{.Medios}}</td><td>{{.Usuario}}</td>
     <td class="code">{{if .CpeID}}<a href="/cpe/{{.CpeID}}">{{.Aplicado}}</a>{{else}}<span class="badge">por aplicar</span>{{end}}</td>
     <td class="num">{{amt0 .Importe}}</td></tr>{{end}}</tbody>
 </table>
@@ -18,8 +18,8 @@
   {{$nm := .NombreMedio}}<label>Medio
     <select name="medio">{{range .Medios}}<option value="{{.}}">{{index $nm .}}</option>{{end}}</select></label>
   <label>Referencia <input name="referencia" placeholder="operación, últimos dígitos"></label>
-  <p class="wide muted">Se cobra en el turno abierto de la caja de la recepción. Al cerrar el turno queda como anticipo del cliente; en el check-out
-    se aplica a su comprobante.</p>
+  <p class="wide muted">Se cobra en el turno abierto de la caja de la recepción con su boleta o factura de anticipo (en el hospedaje el IGV
+    nace al cobrar), a nombre de quien paga. En el check-out se deduce en el comprobante del mismo cliente y tipo.</p>
   <div class="actions wide"><button>Cobrar adelanto</button></div>
 </form>
 </details>{{end}}

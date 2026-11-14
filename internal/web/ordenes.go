@@ -81,7 +81,7 @@ func (s *Server) ordenForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	se := sess(r)
-	v := cpe.Comprobante{FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", PorcentajeIGV: "18.00", ClienteTipoDoc: "1",
+	v := cpe.Comprobante{FechaEmision: time.Now().Format("2006-01-02"), Moneda: "PEN", PorcentajeIGV: s.fac.TasaHoy(r.Context(), se.EmpresaID), ClienteTipoDoc: "1",
 		Items: []cpe.Item{{Unidad: "NIU", Cantidad: "1", TipoIGV: 1}}}
 	var id int64
 	var lista string

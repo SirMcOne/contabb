@@ -183,8 +183,9 @@ func (s *Server) hotEstadiaAccion(w http.ResponseWriter, r *http.Request) {
 		msg = "Cargo anulado."
 	case "adelanto":
 		importe, pagos := pagoAdelanto(r)
-		_, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, 0, id, importe, pagos)
-		msg = "Adelanto cobrado en la caja de la recepción."
+		var res pos.Resultado
+		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, 0, id, importe, pagos)
+		msg = s.mensajeAdelanto(r, res)
 	default:
 		http.NotFound(w, r)
 		return
