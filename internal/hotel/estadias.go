@@ -549,7 +549,10 @@ func (s *Service) cargar(ctx context.Context, empresa, usuario int, e Estadia, d
 	}
 	item := cpe.Item{Producto: p.Codigo, Unidad: p.Unidad, CodigoSunat: p.CodigoSunat, Descripcion: primero(strings.TrimSpace(c.Descripcion), p.Descripcion),
 		Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas}
-	tasa := s.fac.TasaIGV(ctx, empresa, dia)
+	tasa, err := s.fac.TasaComprobante(ctx, empresa, dia.Format("2006-01-02"), []cpe.Item{item})
+	if err != nil {
+		return 0, err
+	}
 	if c.Precio > 0 {
 		item.ValorUnitario = valorSinIGV(c.Precio, p.TipoIGV, tasa)
 	}

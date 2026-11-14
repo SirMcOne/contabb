@@ -45,6 +45,7 @@ type Producto struct {
 	Area                                     string // point-of-sale area; empty: its category's
 	AlmacenVenta                             string // warehouse it is sold from at the till; empty: the till's
 	CodigoBarras                             string // what the scanner reads, when it is not the code
+	TasaGeneral                              bool   // always at the general IGV rate (18 %), outside the main activity
 }
 
 // Servicio tells whether the item is a service.
@@ -52,14 +53,15 @@ func (p Producto) Servicio() bool { return p.Tipo == "S" }
 
 const productoSelect = `SELECT p.codigo, p.descripcion, p.unidad, p.codigo_sunat, trim_scale(p.valor_unitario)::text, p.moneda, p.tipo_igv,
 		p.cuenta_ventas, p.activo, p.tipo, p.inventariable, p.categoria, p.marca, p.tipo_existencia, trim_scale(p.valor_compra)::text,
-		p.cuenta_compras, p.detraccion, trim_scale(p.stock_minimo)::text, p.lotes, p.series, p.area, p.almacen_venta, p.codigo_barras
+		p.cuenta_compras, p.detraccion, trim_scale(p.stock_minimo)::text, p.lotes, p.series, p.area, p.almacen_venta, p.codigo_barras,
+		p.tasa_general
 	FROM productos p`
 
 func scanProducto(r pgx.CollectableRow) (Producto, error) {
 	var p Producto
 	return p, r.Scan(&p.Codigo, &p.Descripcion, &p.Unidad, &p.CodigoSunat, &p.ValorUnitario, &p.Moneda, &p.TipoIGV, &p.CuentaVentas,
 		&p.Activo, &p.Tipo, &p.Inventariable, &p.Categoria, &p.Marca, &p.TipoExistencia, &p.ValorCompra, &p.CuentaCompras, &p.Detraccion,
-		&p.StockMinimo, &p.Lotes, &p.Series, &p.Area, &p.AlmacenVenta, &p.CodigoBarras)
+		&p.StockMinimo, &p.Lotes, &p.Series, &p.Area, &p.AlmacenVenta, &p.CodigoBarras, &p.TasaGeneral)
 }
 
 // FiltroProductos narrows the catalogue.
@@ -107,7 +109,8 @@ func (s *Service) ProductosParaVender(ctx context.Context, empresa int, q, lista
 			trim_scale(COALESCE(l.valor_unitario, p.valor_unitario))::text, CASE WHEN l.valor_unitario IS NULL THEN p.moneda ELSE lp.moneda END,
 			p.tipo_igv, COALESCE(NULLIF(p.cuenta_ventas, ''), c.cuenta_ventas, ''), p.activo, p.tipo, p.inventariable, p.categoria, p.marca,
 			p.tipo_existencia, trim_scale(p.valor_compra)::text, COALESCE(NULLIF(p.cuenta_compras, ''), c.cuenta_compras, ''), p.detraccion,
-			trim_scale(p.stock_minimo)::text, p.lotes, p.series, COALESCE(NULLIF(p.area, ''), c.area, ''), p.almacen_venta, p.codigo_barras
+			trim_scale(p.stock_minimo)::text, p.lotes, p.series, COALESCE(NULLIF(p.area, ''), c.area, ''), p.almacen_venta, p.codigo_barras,
+			p.tasa_general
 		FROM productos p
 		LEFT JOIN catalogo_categorias c ON c.empresa_id = p.empresa_id AND c.codigo = p.categoria
 		LEFT JOIN listas_precios lp ON lp.empresa_id = p.empresa_id AND lp.codigo = $3 AND lp.activo
@@ -301,8 +304,8 @@ func (s *Service) GuardarProducto(ctx context.Context, empresa int, p Producto) 
 		return err
 	}
 	// kept apart from the upsert so an import without these columns keeps them
-	_, err = tx.Exec(ctx, `UPDATE productos SET area=$3, almacen_venta=$4, codigo_barras=$5 WHERE empresa_id=$1 AND codigo=$2`,
-		empresa, p.Codigo, p.Area, p.AlmacenVenta, p.CodigoBarras)
+	_, err = tx.Exec(ctx, `UPDATE productos SET area=$3, almacen_venta=$4, codigo_barras=$5, tasa_general=$6 WHERE empresa_id=$1 AND codigo=$2`,
+		empresa, p.Codigo, p.Area, p.AlmacenVenta, p.CodigoBarras, p.TasaGeneral)
 	if err != nil && strings.Contains(err.Error(), "productos_codigo_barras") {
 		return contab.ValidationError{"el código de barras " + p.CodigoBarras + " ya es de otro producto"}
 	}

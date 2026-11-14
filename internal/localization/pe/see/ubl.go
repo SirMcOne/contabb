@@ -194,10 +194,9 @@ func XML(em Emisor, v *cpe.Comprobante) (*etree.Document, error) {
 	var anticipos []cpe.Item
 	for _, it := range v.Items {
 		if it.AnticipoRegularizacion {
-			// SUNAT recomputes the total as taxes-included minus advances, which
-			// does not match advances deducted from the base; until that rule is
-			// settled, these invoices go through an OSE.
-			return nil, fmt.Errorf("la regularización de anticipos todavía no está disponible en el envío directo a SUNAT; emítala por NUBEFACT")
+			// not a line: a global allowance (04) and a prepaid payment
+			anticipos = append(anticipos, it)
+			continue
 		}
 		l := linea{it: it, base: rat(it.Subtotal), isc: rat(it.ISC), bolsa: rat(it.ImpuestoBolsas), igv: rat(it.IGV)}
 		switch {
@@ -269,7 +268,11 @@ func XML(em Emisor, v *cpe.Comprobante) (*etree.Document, error) {
 	for _, a := range anticipos {
 		d := cac(r, "AdditionalDocumentReference")
 		b.cbc(d, "ID", fmt.Sprintf("%s-%d", a.AnticipoSerie, a.AnticipoNumero))
-		b.cbc(d, "DocumentTypeCode", "02")
+		tipo := "02" // catalogue 12: factura issued for advances
+		if strings.HasPrefix(a.AnticipoSerie, "B") {
+			tipo = "03" // boleta issued for advances
+		}
+		b.cbc(d, "DocumentTypeCode", tipo)
 		b.cbc(d, "DocumentStatusCode", fmt.Sprintf("%s-%d", a.AnticipoSerie, a.AnticipoNumero))
 		ip := cac(cac(d, "IssuerParty"), "PartyIdentification")
 		b.cbc(ip, "ID", em.RUC, "schemeID", "6")
@@ -479,8 +482,16 @@ func XML(em Emisor, v *cpe.Comprobante) (*etree.Document, error) {
 		totTag = "RequestedMonetaryTotal"
 	}
 	lm := cac(r, totTag)
-	b.monto(lm, "LineExtensionAmount", valorVenta)
-	b.monto(lm, "TaxInclusiveAmount", conImpuestos)
+	// with advances SUNAT takes the sale before deducting them: the value
+	// includes their base and the total their amount with taxes, and the
+	// payable is that total less the advances (checked in its beta)
+	lineExt, inclusive := valorVenta, conImpuestos
+	if anticipoTotal.Sign() > 0 {
+		lineExt = new(big.Rat).Add(valorVenta, antBase)
+		inclusive = new(big.Rat).Add(conImpuestos, anticipoTotal)
+	}
+	b.monto(lm, "LineExtensionAmount", lineExt)
+	b.monto(lm, "TaxInclusiveAmount", inclusive)
 	if otros.Sign() > 0 {
 		b.monto(lm, "ChargeTotalAmount", otros)
 	}

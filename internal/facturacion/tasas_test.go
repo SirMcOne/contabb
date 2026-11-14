@@ -187,3 +187,61 @@ func TestTasaIGV(t *testing.T) {
 		t.Errorf("exempt product changed: %s", p.ValorUnitario)
 	}
 }
+
+// TestTasaGeneralProducto checks a product outside the main activity: it
+// goes at the general rate on its own voucher, a voucher mixing it with the
+// company's special rate is refused (SUNAT takes one rate per voucher),
+// and the recomputation of the catalogue leaves it alone.
+func TestTasaGeneralProducto(t *testing.T) {
+	s, _, ctx, emp := setup(t)
+	if err := s.GuardarTramoIGV(ctx, emp, TramoIGV{Desde: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Porcentaje: "10.50"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Producto{{Codigo: "MENU", Descripcion: "MENU", Unidad: "NIU", ValorUnitario: "100", Moneda: "PEN", TipoIGV: 1, Activo: true, Tipo: "S"},
+		{Codigo: "POLO", Descripcion: "POLO DE RECUERDO", Unidad: "NIU", ValorUnitario: "50", Moneda: "PEN", TipoIGV: 1, Activo: true, Tipo: "B",
+			TasaGeneral: true}} {
+		if err := s.GuardarProducto(ctx, emp, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, _ := s.Producto(ctx, emp, "POLO"); !p.TasaGeneral {
+		t.Fatal("the general rate mark was not kept")
+	}
+	item := func(codigo string) cpe.Item {
+		return cpe.Item{Producto: codigo, Unidad: "NIU", Descripcion: codigo, Cantidad: "1", ValorUnitario: "10", TipoIGV: 1}
+	}
+	libro := cpe.Item{Unidad: "NIU", Descripcion: "LIBRO", Cantidad: "1", ValorUnitario: "10", TipoIGV: 8}
+	for _, c := range []struct {
+		items []cpe.Item
+		tasa  string
+	}{{[]cpe.Item{item("MENU")}, "10.50"}, {[]cpe.Item{item("POLO")}, "18.00"}, {[]cpe.Item{item("POLO"), libro}, "18.00"},
+		{[]cpe.Item{libro}, "10.50"}, {[]cpe.Item{{Unidad: "NIU", Descripcion: "LIBRE", Cantidad: "1", ValorUnitario: "5", TipoIGV: 1}}, "10.50"}} {
+		if got, err := s.TasaComprobante(ctx, emp, "2026-11-04", c.items); err != nil || got != c.tasa {
+			t.Errorf("%+v: %s %v", c.items, got, err)
+		}
+	}
+	if _, err := s.TasaComprobante(ctx, emp, "2026-11-04", []cpe.Item{item("MENU"), item("POLO")}); err == nil ||
+		!strings.Contains(err.Error(), "comprobantes separados") || !strings.Contains(err.Error(), "POLO") {
+		t.Errorf("mixed rates: %v", err)
+	}
+	if got, _ := s.TasaComprobante(ctx, emp, "2025-12-31", []cpe.Item{item("MENU"), item("POLO")}); got != "18.00" {
+		t.Errorf("before the special rate everything is general: %s", got)
+	}
+	orden := cpe.Comprobante{FechaEmision: "2026-11-04", ClienteTipoDoc: "1", ClienteDoc: "44556677", ClienteNombre: "CLIENTE",
+		Items: []cpe.Item{{Producto: "POLO", Unidad: "NIU", Descripcion: "POLO", Cantidad: "1", ValorUnitario: "50", TipoIGV: 1}}}
+	oid, err := s.GuardarOrden(ctx, emp, 0, 0, orden, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := s.Orden(ctx, emp, oid); o.Datos.PorcentajeIGV != "18.00" || o.Datos.Totales.Total != "59.00" {
+		t.Errorf("order of a general product %s %+v", o.Datos.PorcentajeIGV, o.Datos.Totales)
+	}
+	orden.Items = append(orden.Items, item("MENU"))
+	if _, err := s.GuardarOrden(ctx, emp, 0, 0, orden, ""); err == nil {
+		t.Error("an order mixing rates")
+	}
+	cambios, err := s.RecalcularValores(ctx, emp, "18", "10.5", false)
+	if err != nil || len(cambios) != 1 || cambios[0].Producto != "MENU" {
+		t.Errorf("recomputation %+v %v", cambios, err)
+	}
+}

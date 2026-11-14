@@ -76,7 +76,7 @@ func (s *Server) productoGuardar(w http.ResponseWriter, r *http.Request) {
 		Inventariable: r.FormValue("inventariable") == "on", Activo: r.FormValue("activo") == "on",
 		StockMinimo: r.FormValue("stock_minimo"), Lotes: r.FormValue("lotes") == "on",
 		Series: r.FormValue("series") == "on", Area: r.FormValue("area"), AlmacenVenta: r.FormValue("almacen_venta"),
-		CodigoBarras: r.FormValue("codigo_barras")}
+		CodigoBarras: r.FormValue("codigo_barras"), TasaGeneral: r.FormValue("tasa_general") == "on"}
 	if err := s.fac.GuardarProducto(r.Context(), sess(r).EmpresaID, p); err != nil {
 		msg, ok := msgError(err)
 		if !ok {

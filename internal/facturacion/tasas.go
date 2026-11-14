@@ -63,6 +63,59 @@ func (s *Service) TasaHoy(ctx context.Context, empresa int) string {
 	return s.TasaIGV(ctx, empresa, time.Now().In(zonaPeru))
 }
 
+// TasaComprobante is the IGV rate of a voucher of some items issued on a
+// date (YYYY-MM-DD): the company's, or the general one when its taxed items
+// are products marked to always go at it. SUNAT takes one rate per voucher
+// (validation 3462), so items of both kinds are refused: they go on
+// separate vouchers.
+func (s *Service) TasaComprobante(ctx context.Context, empresa int, fecha string, items []cpe.Item) (string, error) {
+	tasa := s.tasaDe(ctx, empresa, fecha)
+	if tasa == TasaGeneral {
+		return tasa, nil
+	}
+	var codigos []string
+	gravados := 0
+	for _, it := range items {
+		if it.TipoIGV >= 1 && it.TipoIGV <= 7 && it.TipoIVAP == 0 && !it.AnticipoRegularizacion {
+			gravados++
+			if it.Producto != "" {
+				codigos = append(codigos, strings.ToUpper(it.Producto))
+			}
+		}
+	}
+	if gravados == 0 {
+		return tasa, nil
+	}
+	var generales []string
+	if len(codigos) > 0 {
+		rows, err := s.pool.Query(ctx, `SELECT codigo FROM productos WHERE empresa_id=$1 AND codigo = ANY($2) AND tasa_general ORDER BY codigo`,
+			empresa, codigos)
+		if err != nil {
+			return "", err
+		}
+		if generales, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return "", err
+		}
+	}
+	n := 0
+	for _, c := range codigos {
+		for _, g := range generales {
+			if c == g {
+				n++
+				break
+			}
+		}
+	}
+	switch {
+	case n == 0:
+		return tasa, nil
+	case n == gravados:
+		return TasaGeneral, nil
+	}
+	return "", contab.ValidationError{fmt.Sprintf("SUNAT exige la misma tasa del IGV en todo el comprobante: %s va con la tasa general (18 %%) y "+
+		"lo demás con la de la empresa (%s %%); emítalos en comprobantes separados", strings.Join(generales, ", "), tasa)}
+}
+
 // tasaDe is the rate of a voucher's issue date (YYYY-MM-DD); today when the
 // date is not valid.
 func (s *Service) tasaDe(ctx context.Context, empresa int, fecha string) string {
@@ -224,12 +277,12 @@ func (s *Service) RecalcularValores(ctx context.Context, empresa int, anterior, 
 	const precio = `(round(%[1]s, 2) + round(round(%[1]s, 2) * %[2]s::numeric / 100, 2))`
 	const valores = `WITH v AS (
 			SELECT '' AS lista, p.codigo, p.descripcion, p.valor_unitario AS antes FROM productos p
-			WHERE p.empresa_id=$1 AND p.tipo_igv = 1 AND p.moneda = 'PEN' AND p.valor_unitario > 0
+			WHERE p.empresa_id=$1 AND p.tipo_igv = 1 AND p.moneda = 'PEN' AND p.valor_unitario > 0 AND NOT p.tasa_general
 			UNION ALL
 			SELECT i.lista, p.codigo, p.descripcion, i.valor_unitario FROM listas_precios_items i
 			JOIN productos p ON p.empresa_id = i.empresa_id AND p.codigo = i.producto
 			JOIN listas_precios l ON l.empresa_id = i.empresa_id AND l.codigo = i.lista
-			WHERE i.empresa_id=$1 AND p.tipo_igv = 1 AND l.moneda = 'PEN' AND i.valor_unitario > 0)
+			WHERE i.empresa_id=$1 AND p.tipo_igv = 1 AND l.moneda = 'PEN' AND i.valor_unitario > 0 AND NOT p.tasa_general)
 		SELECT lista, codigo, descripcion, antes, round(` + "(round(antes, 2) + round(round(antes, 2) * $2::numeric / 100, 2))" + ` / (1 + $3::numeric / 100), 10) AS despues FROM v`
 	rows, err := s.pool.Query(ctx, `SELECT lista, codigo, descripcion, antes::text, despues::text,
 			to_char(`+fmt.Sprintf(precio, "antes", "$2")+`, 'FM999999999990.00'), to_char(`+fmt.Sprintf(precio, "despues", "$3")+`, 'FM999999999990.00')
@@ -255,13 +308,13 @@ func (s *Service) RecalcularValores(ctx context.Context, empresa int, anterior, 
 		return "round(" + fmt.Sprintf(precio, v, "$2") + " / (1 + $3::numeric / 100), 10)"
 	}
 	if _, err := tx.Exec(ctx, `UPDATE productos SET valor_unitario = `+nuevo("valor_unitario")+`
-		WHERE empresa_id=$1 AND tipo_igv = 1 AND moneda = 'PEN' AND valor_unitario > 0`, empresa, ant, nue); err != nil {
+		WHERE empresa_id=$1 AND tipo_igv = 1 AND moneda = 'PEN' AND valor_unitario > 0 AND NOT tasa_general`, empresa, ant, nue); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE listas_precios_items i SET valor_unitario = `+nuevo("i.valor_unitario")+`
 		FROM productos p, listas_precios l
 		WHERE i.empresa_id=$1 AND p.empresa_id = i.empresa_id AND p.codigo = i.producto AND l.empresa_id = i.empresa_id AND l.codigo = i.lista
-			AND p.tipo_igv = 1 AND l.moneda = 'PEN' AND i.valor_unitario > 0`, empresa, ant, nue); err != nil {
+			AND p.tipo_igv = 1 AND l.moneda = 'PEN' AND i.valor_unitario > 0 AND NOT p.tasa_general`, empresa, ant, nue); err != nil {
 		return nil, err
 	}
 	return cambios, tx.Commit(ctx)

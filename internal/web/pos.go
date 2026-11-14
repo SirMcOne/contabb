@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/pos"
 )
@@ -243,7 +244,11 @@ func (s *Server) productosCaja(ctx context.Context, empresa int, lista string) (
 			continue
 		}
 		// the price with taxes, as the voucher computes it
-		c := cpe.Comprobante{Tipo: cpe.Boleta, Moneda: "PEN", PorcentajeIGV: tasa,
+		pct := tasa
+		if p.TasaGeneral {
+			pct = facturacion.TasaGeneral
+		}
+		c := cpe.Comprobante{Tipo: cpe.Boleta, Moneda: "PEN", PorcentajeIGV: pct,
 			Items: []cpe.Item{{Unidad: p.Unidad, Descripcion: p.Descripcion, Cantidad: "1", ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV}}}
 		if cpe.Calcular(&c) != nil {
 			continue

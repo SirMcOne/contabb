@@ -17,6 +17,9 @@
     <label>Valor de venta sin IGV <input name="valor_unitario" value="{{$p.ValorUnitario}}" inputmode="decimal" class="num"></label>
     <label>Moneda <select name="moneda">{{range $m := (list "PEN" "USD" "EUR" "GBP")}}<option {{if eq $m $p.Moneda}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
     <label class="wide">Tipo de IGV <select name="tipo_igv">{{range $d.TiposIGV}}<option value="{{.Codigo}}" {{if eq .Codigo $p.TipoIGV}}selected{{end}}>{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
+    <label class="check wide"><input type="checkbox" name="tasa_general" {{if $p.TasaGeneral}}checked{{end}}> Siempre con la tasa general del IGV (18 %),
+      aunque la empresa tenga una tasa especial: para lo que no es de su actividad principal. Va en un comprobante aparte, porque SUNAT exige una
+      sola tasa por comprobante.</label>
     <label>Cuenta de ventas <input name="cuenta_ventas" value="{{$p.CuentaVentas}}" inputmode="numeric" placeholder="la de la categoría"></label>
     <label>Código de producto SUNAT <input name="codigo_sunat" value="{{$p.CodigoSunat}}" maxlength="8" inputmode="numeric"></label>
     <label>Detracción (tabla 54) <input name="detraccion" value="{{$p.Detraccion}}" maxlength="3" inputmode="numeric" placeholder="037"></label>

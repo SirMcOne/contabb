@@ -764,6 +764,11 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 	if len(errs) > 0 {
 		return comp, errs
 	}
+	tasa, err := s.fac.TasaComprobante(ctx, empresa, comp.FechaEmision, comp.Items)
+	if err != nil {
+		return comp, err
+	}
+	comp.PorcentajeIGV = tasa
 	if err := cpe.Calcular(&comp); err != nil {
 		return comp, err
 	}

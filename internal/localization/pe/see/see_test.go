@@ -164,11 +164,8 @@ func TestBeta(t *testing.T) {
 	ant := base(cpe.Factura, "F001", n+12, gravado("SALDO DEL SERVICIO", "1", "2000"),
 		cpe.Item{Unidad: "ZZ", Descripcion: "ANTICIPO", Cantidad: "1", ValorUnitario: "500", TipoIGV: 1, AnticipoRegularizacion: true,
 			AnticipoSerie: "F001", AnticipoNumero: n})
-	ant.Operacion = 4
 	cpe.Calcular(ant)
-	if _, err := XML(emisor(), ant); err == nil {
-		t.Error("advance regularization should be refused for now")
-	}
+	casos["factura que deduce un anticipo"] = ant
 	usd := base(cpe.Factura, "F001", n+11, gravado("SERVICIO", "1", "100"))
 	usd.Moneda, usd.TipoCambio = "USD", "3.452"
 	casos["factura en dólares"] = usd

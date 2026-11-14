@@ -51,9 +51,17 @@ vigentes antes de registrarla.
 - Un tramo con comprobantes emitidos no cambia de porcentaje ni se elimina, y sus fechas no pueden dejar fuera esos comprobantes: ciérrelo
   con una fecha final y cree otro. Tampoco se crea un tramo sobre fechas con comprobantes emitidos a otra tasa.
 
+**Productos con la tasa general.** La tasa especial se aplica por actividad principal. Un producto ajeno a ella (por ejemplo, la venta de
+recuerdos en un hotel MYPE) se marca en el catálogo como **«Siempre con la tasa general del IGV (18 %)»**. SUNAT exige **una sola tasa
+por comprobante**: un comprobante con líneas a dos tasas se rechaza (validaciones 3068 y 3462, comprobado en su ambiente beta). Por eso el
+punto de venta, las órdenes y el check-out del hotel toman la tasa de los productos del comprobante (la general si todos sus gravados son
+de tasa general; la de la empresa si no) y rechazan la mezcla: esos productos se venden en un comprobante aparte. SUNAT acepta hoy la tasa
+de 18 % y la de 10.5 %.
+
 El catálogo y las listas de precios guardan el **valor sin IGV**, así que al cambiar la tasa cambia el precio con IGV. Para conservar los
 precios que ve el cliente, use **Recalcular los valores del catálogo**: indique la tasa anterior y la nueva, revise la lista de cambios
-(valor actual y nuevo, precio con IGV antes y después) y confirme. Se ajustan los productos gravados en soles del catálogo y de las listas.
+(valor actual y nuevo, precio con IGV antes y después) y confirme. Se ajustan los productos gravados en soles del catálogo y de las listas,
+salvo los de tasa general.
 Los precios del hotel ya están con IGV y no cambian.
 
 El registro de ventas toma los importes de cada comprobante. En un comprobante contable registrado a mano, la base se deduce del IGV al 18 %:
@@ -105,6 +113,10 @@ Desde el comprobante puede:
 ## Asiento de provisión
 
 Cuando SUNAT acepta (o el OSE recibe) el comprobante, contabb genera el asiento de provisión en el subdiario configurado: cuentas por cobrar contra ventas e IGV. Ese asiento alimenta el registro de ventas y el PLE. Si falta alguna cuenta en la configuración, contabb lo avisa y el asiento se puede generar después desde el comprobante.
+
+**Anticipos por el envío directo a SUNAT.** El comprobante que deduce anticipos se envía también por el envío directo: su valor de venta
+incluye la base de los anticipos, el importe con impuestos incluye su total, y el monto a pagar es ese total menos los anticipos
+(comprobado en el ambiente beta de SUNAT, en facturas y boletas).
 
 **Comprobante pagado con anticipos.** Si los anticipos deducidos cubren todo el comprobante, su total es cero: el asiento no lleva cuenta por cobrar y el comprobante igual va al registro de ventas.
 
