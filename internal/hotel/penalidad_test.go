@@ -46,9 +46,9 @@ func TestLiquidarAdelantos(t *testing.T) {
 	turno, err := ps.AbrirTurno(ctx, emp, 0, caja, 0)
 	must(err)
 	efectivo := func(c money.Amount) []pos.Pago { return []pos.Pago{{Medio: "efectivo", Importe: c}} }
-	_, err = s.CobrarAdelanto(ctx, emp, 0, r1, 0, 11800, efectivo(11800))
+	_, err = s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 11800, efectivo(11800))
 	must(err)
-	_, err = s.CobrarAdelanto(ctx, emp, 0, r1, 0, 5900, efectivo(5900))
+	_, err = s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 5900, efectivo(5900))
 	must(err)
 
 	if _, err := s.LiquidarAdelantos(ctx, emp, 0, r1, 0, "efectivo"); err == nil || !strings.Contains(err.Error(), "cancelada") {
@@ -68,7 +68,7 @@ func TestLiquidarAdelantos(t *testing.T) {
 	// keep 141.60: all of the first deposit (118.00) and 23.60 of the second
 	l, err := s.LiquidarAdelantos(ctx, emp, 0, r1, 14160, "efectivo")
 	must(err)
-	if l.Penalidad == 0 || len(l.Notas) != 1 || l.Retenido != 14160 || l.Devuelto != 3540 {
+	if l.Penalidad == 0 || len(l.Notas) != 1 || l.Retenido != 14160 || l.Devuelto["PEN"] != 3540 {
 		t.Fatalf("settlement %+v", l)
 	}
 	p, err := s.fac.Documento(ctx, emp, l.Penalidad)

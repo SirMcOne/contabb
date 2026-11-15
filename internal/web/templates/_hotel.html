@@ -9,22 +9,27 @@
   <thead><tr><th>Fecha</th><th>Documento</th><th>Comprobante</th><th>Medio</th><th>Usuario</th><th>Aplicado a</th><th class="num">Importe</th></tr></thead>
   <tbody>{{range .Lista}}{{$a := .}}<tr><td>{{fecha .Fecha}}</td><td class="code">{{.Documento}}</td><td class="code">{{with .Comprobante}}<a href="/pos/ventas/{{$a.VentaID}}/ticket">{{.}}</a>{{else}}—{{end}}</td><td>{{.Medios}}</td><td>{{.Usuario}}</td>
     <td class="code">{{if .CpeID}}<a href="/cpe/{{.CpeID}}">{{.Aplicado}}</a>{{else}}<span class="badge">por aplicar</span>{{end}}</td>
-    <td class="num">{{amt0 .Importe}}</td></tr>{{end}}</tbody>
+    <td class="num">{{if eq .Moneda "USD"}}US$ {{end}}{{amt0 .Importe}}</td></tr>{{end}}</tbody>
 </table>
 </div>{{else}}<p class="muted">No hay adelantos.</p>{{end}}
 {{if .Abierta}}<details><summary>Cobrar un adelanto</summary>
 <form method="post" action="{{.Accion}}" class="form-grid">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{$mon := .Moneda}}{{if .ConTC}}<label>Moneda <select name="moneda"><option value="PEN" {{if ne $mon "USD"}}selected{{end}}>Soles</option>
+    <option value="USD" {{if eq $mon "USD"}}selected{{end}}>Dólares</option></select></label>
+  {{else}}<input type="hidden" name="moneda" value="{{$mon}}">{{end}}
   <label>Importe <input name="importe" inputmode="decimal" class="num" required></label>
   {{$nm := .NombreMedio}}<label>Medio
     <select name="medio">{{range .Medios}}<option value="{{.}}">{{index $nm .}}</option>{{end}}</select></label>
   <label>Referencia <input name="referencia" placeholder="operación, últimos dígitos"></label>
-  {{if .ConTC}}<label>Dólares entregados <input name="dolares" inputmode="decimal" class="num" placeholder="los que cubren el importe"></label>
+  {{if .ConTC}}<label>Entregado <input name="entregado" inputmode="decimal" class="num" placeholder="en la moneda del medio"></label>
   <label>Vuelto en <select name="vuelto_moneda"><option value="">Automático</option><option value="PEN">Soles</option><option value="USD">Dólares</option></select></label>
-  <p class="wide muted">El importe va en soles. Con un medio en dólares, los dólares valen la compra del tipo de cambio comercial
-    ({{.TC.Compra.Display}}); sin indicar los dólares entregados, se cobran los que cubren el importe.</p>{{end}}
+  <p class="wide muted">El importe va en la moneda del adelanto (la de la reserva, si no se cambia); su comprobante sale en esa moneda. Con un
+    medio en la otra moneda, los dólares valen la compra del tipo de cambio comercial ({{.TC.Compra.Display}}) y los soles la venta
+    ({{.TC.Venta.Display}}); sin indicar lo entregado, se cobra lo que cubre el importe.</p>{{end}}
   <p class="wide muted">Se cobra en el turno abierto de la caja de la recepción con su boleta o factura de anticipo (en el hospedaje el IGV
-    nace al cobrar), a nombre de quien paga. En el check-out se deduce en el comprobante del mismo cliente y tipo.</p>
+    nace al cobrar), a nombre de quien paga. En el check-out se deduce en el comprobante del mismo cliente, tipo y moneda; si el comprobante
+    sale en la otra moneda, el adelanto se devuelve con nota de crédito y su dinero lo paga.</p>
   <div class="actions wide"><button>Cobrar adelanto</button></div>
 </form>
 </details>{{end}}

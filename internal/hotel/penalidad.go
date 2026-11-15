@@ -19,8 +19,9 @@ import (
 type Liquidacion struct {
 	Penalidad int64 // its voucher, when part is kept
 	Notas     []int64
-	Retenido  money.Amount
-	Devuelto  money.Amount
+	Moneda    string       // of the deposits the penalty is kept from
+	Retenido  money.Amount // in it
+	Devuelto  Saldos
 	Aviso     string
 }
 
@@ -28,8 +29,10 @@ type Liquidacion struct {
 // no-show booking: it keeps up to retener as a penalty, invoiced with the
 // penalty service and paid with the deposits (deducted as advances), and
 // gives the rest back with a credit note of each deposit's voucher. Cash
-// given back comes out of the reception till's open shift. Deposits taken
-// before they had a voucher are settled by hand.
+// given back comes out of the reception till's open shift, in the note's
+// currency, and is posted against the note at the shift's close. A penalty
+// is kept from deposits of one currency, and invoiced in it. Deposits
+// taken before they had a voucher are settled by hand.
 func (s *Service) LiquidarAdelantos(ctx context.Context, empresa, usuario int, reserva int64, retener money.Amount, medio string) (Liquidacion, error) {
 	var out Liquidacion
 	r, err := s.Reserva(ctx, empresa, reserva)
@@ -53,32 +56,31 @@ func (s *Service) LiquidarAdelantos(ctx context.Context, empresa, usuario int, r
 	}
 	var adelantos []adelanto
 	var total money.Amount
+	una := true // all of them in one currency
 	for _, a := range lista {
 		if a.CpeID != 0 {
 			continue
 		}
-		if a.Comprobante == "" {
-			return out, contab.ValidationError{"el adelanto del " + a.Fecha.Format("02/01/2006") + " no tiene comprobante (es de antes): devuélvalo a mano"}
-		}
-		var cid int64
-		if err := s.pool.QueryRow(ctx, `SELECT cpe_id FROM pos_ventas WHERE id=$1`, a.VentaID).Scan(&cid); err != nil {
-			return out, err
-		}
-		d, err := s.fac.Documento(ctx, empresa, cid)
+		d, err := s.comprobanteAdelanto(ctx, empresa, a)
 		if err != nil {
 			return out, err
 		}
-		if d.Datos.Numero == 0 || d.Estado == "borrador" || d.Estado == "anulado" || d.Estado == "rechazado" {
-			return out, contab.ValidationError{"el comprobante del adelanto " + a.Comprobante + " no está emitido: emítalo antes de liquidarlo"}
+		if len(adelantos) > 0 && a.Moneda != adelantos[0].a.Moneda {
+			una = false
 		}
-		adelantos = append(adelantos, adelanto{a, d.Datos})
+		adelantos = append(adelantos, adelanto{a, d})
 		total += a.Importe
 	}
 	if len(adelantos) == 0 {
 		return out, contab.ValidationError{"la reserva no tiene adelantos por liquidar"}
 	}
-	if retener < 0 || retener > total {
-		return out, contab.ValidationError{fmt.Sprintf("la penalidad debe estar entre 0 y los adelantos (%s)", total.Display())}
+	out.Moneda, out.Devuelto = adelantos[0].a.Moneda, Saldos{}
+	switch {
+	case !una && retener != 0:
+		return out, contab.ValidationError{"la penalidad se retiene de adelantos de una sola moneda, y la reserva los tiene en soles y en dólares: " +
+			"liquídelos sin penalidad y cobre la penalidad aparte"}
+	case una && (retener < 0 || retener > total):
+		return out, contab.ValidationError{fmt.Sprintf("la penalidad debe estar entre 0 y los adelantos (%s %s)", SimboloMoneda[out.Moneda], total.Display())}
 	}
 	if retener > 0 {
 		if m := s.productoPenalidad(ctx, empresa, cfg.ProductoPenalidad); m != "" {
@@ -86,7 +88,7 @@ func (s *Service) LiquidarAdelantos(ctx context.Context, empresa, usuario int, r
 		}
 	}
 	turno := int64(0)
-	if retener < total && medio == "efectivo" {
+	if (retener < total || !una) && medio == "efectivo" {
 		if turno, err = s.turnoRecepcion(ctx, empresa); err != nil {
 			return out, err
 		}
@@ -129,29 +131,34 @@ func (s *Service) LiquidarAdelantos(ctx context.Context, empresa, usuario int, r
 		gravada, _ := money.ParseAmount(x.d.Totales.Gravada)
 		aplicado := out.Penalidad
 		if devolver := gravada - valores[i]; devolver > 0 {
-			nid, importe, aviso, err := s.notaDevolucion(ctx, empresa, usuario, r, x.d, devolver, valores[i] == 0)
+			nid, importe, aviso, err := s.notaDevolucion(ctx, empresa, usuario, x.d, devolver, valores[i] == 0,
+				"DEVOLUCIÓN DEL ADELANTO DE LA RESERVA "+r.Codigo())
 			if err != nil {
 				return out, fmt.Errorf("adelanto %s: %w", x.a.Comprobante, err)
 			}
-			out.Notas, out.Devuelto = append(out.Notas, nid), out.Devuelto+importe
+			out.Notas = append(out.Notas, nid)
+			out.Devuelto[x.a.Moneda] += importe
 			if aplicado == 0 {
 				aplicado = nid
 			}
 			avisos = append(avisos, aviso)
+			if turno != 0 {
+				// the cash comes out of the drawer of the note's currency
+				if err := s.pos.Mover(ctx, empresa, usuario, turno, pos.Movimiento{Tipo: "retiro", Importe: importe, Moneda: x.a.Moneda, CpeID: nid,
+					Motivo: "Devolución del adelanto " + x.a.Comprobante + " de " + r.Codigo() + " a " + r.ClienteNombre}); err != nil {
+					return out, err
+				}
+			}
 		}
 		if _, err := s.pool.Exec(ctx, `UPDATE pos_ventas SET aplica_cpe_id=$2 WHERE id=$1`, x.a.VentaID, aplicado); err != nil {
 			return out, err
 		}
 	}
-	if out.Devuelto > 0 {
+	if len(out.Devuelto) > 0 {
 		if turno != 0 {
-			if err := s.pos.Mover(ctx, empresa, usuario, turno, pos.Movimiento{Tipo: "retiro", Importe: out.Devuelto,
-				Motivo: "Devolución de adelantos " + r.Codigo() + " a " + r.ClienteNombre}); err != nil {
-				return out, err
-			}
-			avisos = append(avisos, fmt.Sprintf("Entregue S/ %s de la caja de la recepción.", out.Devuelto.Display()))
+			avisos = append(avisos, "Entregue "+out.Devuelto.Texto()+" de la caja de la recepción.")
 		} else {
-			avisos = append(avisos, fmt.Sprintf("Devuelva S/ %s por %s y regístrelo en Tesorería.", out.Devuelto.Display(),
+			avisos = append(avisos, fmt.Sprintf("Devuelva %s por %s y regístrelo en Tesorería.", out.Devuelto.Texto(),
 				strings.ToLower(primero(pos.NombreMedio[medio], "transferencia"))))
 		}
 	}
@@ -168,12 +175,23 @@ func (s *Service) facturarPenalidad(ctx context.Context, empresa, usuario int, r
 	if err != nil {
 		return 0, "", err
 	}
-	v := cpe.Comprobante{Tipo: base.Tipo, FechaEmision: Hoy().Format("2006-01-02"), Moneda: "PEN", Operacion: 1, ClienteTipoDoc: base.ClienteTipoDoc,
+	v := cpe.Comprobante{Tipo: base.Tipo, FechaEmision: Hoy().Format("2006-01-02"), Moneda: base.Moneda, Operacion: 1, ClienteTipoDoc: base.ClienteTipoDoc,
 		ClienteDoc: base.ClienteDoc, ClienteNombre: base.ClienteNombre, ClienteDireccion: base.ClienteDireccion, ClienteEmail: base.ClienteEmail,
 		MedioPago: "CONTADO", Observaciones: "PENALIDAD POR CANCELACIÓN DE LA RESERVA " + r.Codigo()}
 	v.Serie = caja.SerieBoleta
 	if v.Tipo == cpe.Factura {
 		v.Serie = caja.SerieFactura
+	}
+	if v.Moneda == "" {
+		v.Moneda = "PEN"
+	}
+	if v.Moneda == "USD" {
+		// kept from deposits in dollars: in dollars, at SUNAT's selling rate of today
+		_, venta, err := s.fac.TipoCambioSUNAT(ctx, Hoy())
+		if err != nil || venta <= 0 {
+			return 0, "", contab.ValidationError{"registre el tipo de cambio de SUNAT de hoy para la penalidad en dólares"}
+		}
+		v.TipoCambio = venta.Display()
 	}
 	var retenido money.Amount
 	lineas(func(d cpe.Comprobante, valor money.Amount) {
@@ -197,22 +215,53 @@ func (s *Service) facturarPenalidad(ctx context.Context, empresa, usuario int, r
 	return cid, aviso, err
 }
 
-// notaDevolucion issues the credit note that gives back part (or all) of
-// a deposit: the advance service for the value given back, so its entry
-// takes it out of the advances account.
-func (s *Service) notaDevolucion(ctx context.Context, empresa, usuario int, r Reserva, d cpe.Comprobante, valor money.Amount, total bool) (int64, money.Amount, string, error) {
+// comprobanteAdelanto is the voucher of a deposit, issued.
+func (s *Service) comprobanteAdelanto(ctx context.Context, empresa int, a Adelanto) (cpe.Comprobante, error) {
+	if a.Comprobante == "" {
+		return cpe.Comprobante{}, contab.ValidationError{"el adelanto del " + a.Fecha.Format("02/01/2006") + " no tiene comprobante (es de antes): devuélvalo a mano"}
+	}
+	var cid int64
+	if err := s.pool.QueryRow(ctx, `SELECT cpe_id FROM pos_ventas WHERE id=$1`, a.VentaID).Scan(&cid); err != nil {
+		return cpe.Comprobante{}, err
+	}
+	d, err := s.fac.Documento(ctx, empresa, cid)
+	if err != nil {
+		return cpe.Comprobante{}, err
+	}
+	if d.Datos.Numero == 0 || d.Estado == "borrador" || d.Estado == "anulado" || d.Estado == "rechazado" {
+		return cpe.Comprobante{}, contab.ValidationError{"el comprobante del adelanto " + a.Comprobante + " no está emitido: emítalo antes de devolverlo"}
+	}
+	return d.Datos, nil
+}
+
+// serieNota is the credit note series for a voucher of a series: one that
+// starts with the same letter.
+func (s *Service) serieNota(ctx context.Context, empresa int, de string) (string, error) {
 	var serie string
 	s.pool.QueryRow(ctx, `SELECT serie FROM series WHERE empresa_id=$1 AND tipo=$2 AND activo AND left(serie, 1) = left($3, 1) ORDER BY serie LIMIT 1`,
-		empresa, cpe.NotaCredito, d.Serie).Scan(&serie)
+		empresa, cpe.NotaCredito, de).Scan(&serie)
 	if serie == "" {
-		return 0, 0, "", contab.ValidationError{"habilite una serie de nota de crédito que empiece con " + d.Serie[:1] + " (Facturación → Configuración)"}
+		return "", contab.ValidationError{"habilite una serie de nota de crédito que empiece con " + de[:1] + " (Facturación → Configuración)"}
+	}
+	return serie, nil
+}
+
+// notaDevolucion issues the credit note that gives back part (or all) of
+// a deposit: the advance service for the value given back, so its entry
+// takes it out of the advances account. In dollars it takes the deposit's
+// rate, so it reverses the deposit at its own soles.
+func (s *Service) notaDevolucion(ctx context.Context, empresa, usuario int, d cpe.Comprobante, valor money.Amount, total bool,
+	observaciones string) (int64, money.Amount, string, error) {
+	serie, err := s.serieNota(ctx, empresa, d.Serie)
+	if err != nil {
+		return 0, 0, "", err
 	}
 	it := d.Items[0]
 	it.ValorUnitario, it.Cantidad, it.Descuento = valor.String(), "1", ""
-	n := cpe.Comprobante{Tipo: cpe.NotaCredito, Serie: serie, FechaEmision: Hoy().Format("2006-01-02"), Moneda: d.Moneda, Operacion: 1,
-		PorcentajeIGV: d.PorcentajeIGV, ClienteTipoDoc: d.ClienteTipoDoc, ClienteDoc: d.ClienteDoc, ClienteNombre: d.ClienteNombre,
+	n := cpe.Comprobante{Tipo: cpe.NotaCredito, Serie: serie, FechaEmision: Hoy().Format("2006-01-02"), Moneda: d.Moneda, TipoCambio: d.TipoCambio,
+		Operacion: 1, PorcentajeIGV: d.PorcentajeIGV, ClienteTipoDoc: d.ClienteTipoDoc, ClienteDoc: d.ClienteDoc, ClienteNombre: d.ClienteNombre,
 		ClienteDireccion: d.ClienteDireccion, ClienteEmail: d.ClienteEmail, RefTipo: d.Tipo, RefSerie: d.Serie, RefNumero: d.Numero,
-		TipoNotaCredito: 9, Observaciones: "DEVOLUCIÓN DEL ADELANTO DE LA RESERVA " + r.Codigo(), Items: []cpe.Item{it}}
+		TipoNotaCredito: 9, Observaciones: observaciones, Items: []cpe.Item{it}}
 	if total {
 		n.TipoNotaCredito = 6 // devolución total
 	}

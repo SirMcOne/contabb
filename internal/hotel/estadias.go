@@ -185,6 +185,10 @@ type Cargo struct {
 	Creado      time.Time
 	CpeID       int64  // the voucher its order was invoiced with, once exchanged
 	Cpe         string // its series and number
+	// a charge converted from dollars (a night of a booking in dollars):
+	// its price in dollars, which a voucher in dollars takes
+	MonedaOrigen  string
+	ImporteOrigen money.Amount
 }
 
 // Facturado tells whether the charge's order is already in a voucher.
@@ -223,7 +227,7 @@ func (s *Service) completarEstadia(ctx context.Context, e *Estadia) error {
 	}
 	rows, err = s.pool.Query(ctx, `SELECT c.id, c.fecha, c.concepto, c.descripcion, c.importe, COALESCE(c.orden_id, 0),
 			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), ''), c.folio, c.anulado, c.motivo, COALESCE(u.alias, ''), c.creado,
-			COALESCE(v.id, 0), COALESCE(v.serie || '-' || COALESCE(v.numero::text, 'borrador'), '')
+			COALESCE(v.id, 0), COALESCE(v.serie || '-' || COALESCE(v.numero::text, 'borrador'), ''), c.moneda_origen, COALESCE(c.importe_origen, 0)
 		FROM hot_cargos c LEFT JOIN ordenes_venta o ON o.id = c.orden_id LEFT JOIN usuarios u ON u.id = c.usuario_id
 			LEFT JOIN LATERAL (SELECT x.id, x.serie, x.numero FROM ordenes_venta_canjes k JOIN cpe x ON x.id = k.cpe_id
 				WHERE k.orden_id = c.orden_id AND x.estado NOT IN ('anulado', 'rechazado') ORDER BY x.id DESC LIMIT 1) v ON true

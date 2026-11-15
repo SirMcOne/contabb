@@ -62,18 +62,19 @@
   <input type="hidden" name="csrf" value="{{$csrf}}"><input name="motivo" placeholder="Motivo de la cancelación" required aria-label="Motivo">
   <button class="danger">Cancelar reserva</button></form>{{end}}
 {{if $r.ID}}{{template "hot_adelantos" (dict "ConTC" .Data.ConTC "TC" .Data.TC "Lista" .Data.Adelantos "Accion" (printf "/hotel/reservas/%d/adelanto" $r.ID)
-  "Abierta" (or $r.Editable (eq $r.Estado "en_casa")) "Medios" .Data.Medios "NombreMedio" .Data.NombreMedio "CSRF" $csrf)}}{{end}}
+  "Abierta" (or $r.Editable (eq $r.Estado "en_casa")) "Medios" .Data.Medios "NombreMedio" .Data.NombreMedio "CSRF" $csrf "Moneda" $r.Moneda)}}{{end}}
 {{if and $r.ID .Data.PorAplicar (or (eq $r.Estado "cancelada") (eq $r.Estado "no_show"))}}
 <h2>Liquidar los adelantos</h2>
 <form method="post" action="/hotel/reservas/{{$r.ID}}/liquidar" class="form-grid" data-confirm="¿Liquidar los adelantos de la reserva {{$r.Codigo}}?">
   <input type="hidden" name="csrf" value="{{$csrf}}">
-  <label>Penalidad que se retiene (con IGV) <input name="retener" value="{{.Data.Retener.String}}" inputmode="decimal" class="num"></label>
+  <label>Penalidad que se retiene ({{index .Data.Simbolo .Data.MonedaRetener}}, con IGV) <input name="retener" value="{{.Data.Retener.String}}" inputmode="decimal" class="num"></label>
   <label>Se devuelve por <select name="medio"><option value="efectivo">Efectivo, de la caja de la recepción</option>
     <option value="transferencia">Transferencia</option></select></label>
-  <p class="wide muted">Adelantos por aplicar: S/ {{amt0 .Data.PorAplicar}}. Se propone la penalidad de la política ({{$r.Simbolo}} {{amt0 $r.Penalidad}}{{if eq $r.Moneda "USD"}}, S/ {{amt0 .Data.PenalidadSoles}} al tipo de cambio del hotel de hoy{{end}}),
-    hasta los adelantos; puede cambiarla. La penalidad se factura con el producto de penalidad y se paga con los
-    adelantos (el comprobante los deduce y suma cero); el resto se devuelve con una nota de crédito de cada comprobante de anticipo. El efectivo
-    sale del turno abierto de la caja de la recepción.</p>
+  <p class="wide muted">Adelantos por aplicar: {{.Data.PorAplicar.Texto}}. Se propone la penalidad de la política ({{$r.Simbolo}} {{amt0 $r.Penalidad}}{{if ne .Data.MonedaRetener $r.Moneda}}, en soles al tipo de cambio del hotel de hoy{{end}}),
+    hasta los adelantos; puede cambiarla. La penalidad se retiene de adelantos de una sola moneda, se factura en esa moneda con el producto de
+    penalidad y se paga con los adelantos (el comprobante los deduce y suma cero); el resto se devuelve con una nota de crédito de cada
+    comprobante de anticipo. El efectivo sale del turno abierto de la caja de la recepción, del cajón de la moneda de cada nota, y se
+    contabiliza contra la nota al cerrar el turno.</p>
   <div class="actions wide"><button>Liquidar adelantos</button></div>
 </form>{{end}}
 {{end}}

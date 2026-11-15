@@ -137,6 +137,17 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 	if tipoDoc == "" {
 		tipoDoc = tipoDocDefecto[v.Tipo]
 	}
+	// a credit note of an advance's voucher settles that advance: its line
+	// in the advances account carries the voucher's document
+	anticipoTipo, anticipoNum := tipoDoc, fmt.Sprintf("%s-%d", v.Serie, v.Numero)
+	if v.Tipo == cpe.NotaCredito && v.RefSerie != "" {
+		anticipoTipo, anticipoNum = "", fmt.Sprintf("%s-%d", v.RefSerie, v.RefNumero)
+		s.pool.QueryRow(ctx, `SELECT clave FROM tablas_generales WHERE empresa_id=$1 AND tabla=$2 AND codigo_fiscal=$3 ORDER BY clave LIMIT 1`,
+			empresa, contab.TablaTiposDocumento, v.RefTipo).Scan(&anticipoTipo)
+		if anticipoTipo == "" {
+			anticipoTipo = tipoDocDefecto[v.RefTipo]
+		}
+	}
 	numDoc := fmt.Sprintf("%s-%d", v.Serie, v.Numero)
 	vence := time.Time{}
 	if v.FechaVencimiento != "" {
@@ -200,7 +211,7 @@ func (s *Service) provision(ctx context.Context, empresa, usuario int, id int64,
 			anticipo += amt(it.Subtotal)
 		case cfg.CtaAnticipos != "" && it.CuentaVentas == cfg.CtaAnticipos:
 			lines = append(lines, contab.LineInput{Cuenta: cfg.CtaAnticipos, AnexoCodigo: anexoAnticipo, DH: haber, Importe: amt(it.Subtotal),
-				TipoDoc: tipoDoc, NumDoc: numDoc, FechaDoc: fecha, FechaVen: fecha, Glosa: recortar("ANTICIPO "+v.ClienteNombre, 30)})
+				TipoDoc: anticipoTipo, NumDoc: anticipoNum, FechaDoc: fecha, FechaVen: fecha, Glosa: recortar("ANTICIPO "+v.ClienteNombre, 30)})
 		default:
 			ventas[cuentaCentro{or(it.CuentaVentas, cfg.CtaVentas), it.CentroCosto}] += amt(it.Subtotal)
 		}

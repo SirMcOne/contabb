@@ -61,11 +61,11 @@ func TestCheckOut(t *testing.T) {
 
 	// deposits need an open shift at the reception till
 	efectivo := func(c money.Amount) []pos.Pago { return []pos.Pago{{Medio: "efectivo", Importe: c}} }
-	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, 11800, nil); err == nil || !strings.Contains(err.Error(), "producto de anticipo") {
+	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 11800, nil); err == nil || !strings.Contains(err.Error(), "producto de anticipo") {
 		t.Errorf("a deposit without the advance product: %v", err)
 	}
 	must(s.GuardarConfig(ctx, emp, config))
-	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, 10000, nil); err == nil || !strings.Contains(err.Error(), "abra un turno") {
+	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 10000, nil); err == nil || !strings.Contains(err.Error(), "abra un turno") {
 		t.Errorf("a deposit with no shift: %v", err)
 	}
 	t1, err := ps.AbrirTurno(ctx, emp, 0, caja, 0)
@@ -73,14 +73,14 @@ func TestCheckOut(t *testing.T) {
 	// a factura needs the company's address: its customer record has it
 	_, err = s.pool.Exec(ctx, `INSERT INTO anexos (empresa_id, tipo, codigo, descripcion, direccion) VALUES ($1, '1', '20100070970', 'EMPRESA SAC', 'AV. LIMA 1')`, emp)
 	must(err)
-	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, 11800, []pos.Pago{{Medio: pos.MedioCredito, Importe: 11800}}); err == nil {
+	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 11800, []pos.Pago{{Medio: pos.MedioCredito, Importe: 11800}}); err == nil {
 		t.Error("a deposit on credit")
 	}
 	// with the IGV rounded to the cent, no voucher adds up to 100.00
-	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, 10000, nil); err == nil || !strings.Contains(err.Error(), "99.99 o 100.01") {
+	if _, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 10000, nil); err == nil || !strings.Contains(err.Error(), "99.99 o 100.01") {
 		t.Errorf("an amount no voucher reaches: %v", err)
 	}
-	dep, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, 11800, nil)
+	dep, err := s.CobrarAdelanto(ctx, emp, 0, r1, 0, "", 11800, nil)
 	must(err)
 	if a, _ := s.AdelantosReserva(ctx, emp, r1); len(a) != 1 || a[0].Importe != 11800 || a[0].Documento != "R-000001" || a[0].Medios != "Efectivo" ||
 		!strings.HasPrefix(a[0].Comprobante, "F001-") {
@@ -100,7 +100,7 @@ func TestCheckOut(t *testing.T) {
 	e2, err := s.CheckIn(ctx, emp, 0, Entrada{HabitacionID: habs[1].ID, SalidaPrevista: hoy.AddDate(0, 0, 1),
 		Huespedes: []Huesped{{TipoDoc: "1", NumeroDoc: "87654321", Nombres: "LUIS", Apellidos: "PAZ"}}}, false)
 	must(err)
-	_, err = s.CobrarAdelanto(ctx, emp, 0, 0, e2, 5900, efectivo(5900))
+	_, err = s.CobrarAdelanto(ctx, emp, 0, 0, e2, "", 5900, efectivo(5900))
 	must(err)
 	// a deposit taken before deposits had a voucher
 	viejo, err := ps.CobrarAdelanto(ctx, emp, 0, t1, pos.Adelanto{Documento: "E-000002", ClienteDoc: "87654321", ClienteNombre: "LUIS PAZ",

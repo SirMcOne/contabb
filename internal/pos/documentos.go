@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"contabb/internal/contab"
 	"contabb/internal/crm"
 	"contabb/internal/localization/pe/cpe"
@@ -329,7 +331,79 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 		}
 	}
 	n, err := s.aplicarAnticipos(ctx, empresa, usuario, turno, cfg)
-	return recibos + n, len(sinAsiento), err
+	if err != nil {
+		return recibos + n, len(sinAsiento), err
+	}
+	d, sinNota, err := s.devoluciones(ctx, empresa, usuario, turno, caja, cajaCodigo)
+	return recibos + n + d, len(sinAsiento) + sinNota, err
+}
+
+// devoluciones posts the withdrawals that gave back credit notes: the
+// note's receivable (debit, so its credit balance is settled) against the
+// till's cash in the note's currency. In dollars the note leaves at its own
+// soles and the cash at SUNAT's rate of the day: the rest is exchange
+// difference. A note whose entry is not posted yet waits.
+func (s *Service) devoluciones(ctx context.Context, empresa, usuario int, turno int64, caja Caja, cajaCodigo string) (int, int, error) {
+	rows, err := s.pool.Query(ctx, `SELECT m.id, m.importe, m.moneda, (m.creado AT TIME ZONE 'America/Lima')::date, m.motivo,
+			COALESCE(l.cuenta, ''), COALESCE(l.anexo_codigo, ''), COALESCE(l.tipo_doc, ''), COALESCE(l.num_doc, '')
+		FROM pos_movimientos m JOIN cpe c ON c.id = m.cpe_id
+		LEFT JOIN LATERAL (SELECT x.cuenta, x.anexo_codigo, x.tipo_doc, x.num_doc FROM comprobante_lineas x JOIN comprobantes k ON k.id = x.comprobante_id
+			WHERE x.comprobante_id = c.comprobante_id AND k.estado = 'V' ORDER BY x.secuencia LIMIT 1) l ON true
+		WHERE m.turno_id=$1 AND m.comprobante_id IS NULL ORDER BY m.id`, turno)
+	if err != nil {
+		return 0, 0, err
+	}
+	type devolucion struct {
+		id                                  int64
+		importe                             money.Amount
+		moneda                              string
+		fecha                               time.Time
+		motivo, cuenta, anexo, tipo, numDoc string
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (devolucion, error) {
+		var d devolucion
+		err := r.Scan(&d.id, &d.importe, &d.moneda, &d.fecha, &d.motivo, &d.cuenta, &d.anexo, &d.tipo, &d.numDoc)
+		return d, err
+	})
+	if err != nil || len(list) == 0 {
+		return 0, 0, err
+	}
+	ccfg, err := s.crm.Config(ctx, empresa)
+	if err != nil {
+		return 0, 0, err
+	}
+	var hechas, pendientes int
+	for _, d := range list {
+		if d.cuenta == "" {
+			pendientes++
+			continue
+		}
+		efectivo, anexo := caja.CtaEfectivo, caja.AnexoEfectivo
+		if d.moneda == "USD" {
+			efectivo, anexo = caja.CtaEfectivoME, caja.AnexoEfectivoME
+		}
+		if efectivo == "" {
+			return hechas, pendientes, contab.ValidationError{"indique la cuenta de efectivo en " + nombreMoneda[d.moneda] + " de la caja " + cajaCodigo}
+		}
+		glosa := recortar("DEVOLUCION "+d.numDoc+" CAJA "+cajaCodigo, 40)
+		in := contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: d.fecha, Moneda: monedaContable[d.moneda], Conversion: contab.ConvCompra,
+			Glosa: glosa, Lines: []contab.LineInput{
+				{Cuenta: d.cuenta, AnexoCodigo: d.anexo, DH: "D", Importe: d.importe, TipoDoc: d.tipo, NumDoc: d.numDoc, FechaVen: d.fecha,
+					Glosa: recortar(d.motivo, 60)},
+				{Cuenta: efectivo, AnexoCodigo: anexo, DH: "H", Importe: d.importe, Glosa: glosa}}}
+		if err := s.contab.CuadrarCambio(ctx, empresa, &in); err != nil {
+			return hechas, pendientes, err
+		}
+		id, err := s.contab.Save(ctx, empresa, usuario, in)
+		if err != nil {
+			return hechas, pendientes, err
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE pos_movimientos SET comprobante_id=$2 WHERE id=$1`, d.id, id); err != nil {
+			return hechas, pendientes, err
+		}
+		hechas++
+	}
+	return hechas, pendientes, nil
 }
 
 // monedaContable is the currency of the entries for a sale's.

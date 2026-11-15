@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"contabb/internal/contab"
+	"contabb/internal/facturacion"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/money"
 )
@@ -205,6 +206,12 @@ type Cobranza struct {
 	PuedeCredito bool
 	Anticipo     string // the voucher is a deposit's: what it is for (R-000001)
 	VueltoMoneda string
+	// deposits in another currency released with their credit notes (a
+	// check-out): their money, as cash in its currency, pays the voucher
+	// with the customer's payments. Liberar issues the notes and their
+	// refunds once the payment adds up, before the voucher is saved.
+	Liberado []Pago
+	Liberar  func(ctx context.Context) error
 }
 
 // Facturar charges a voucher draft at an open shift: it takes the till's
@@ -258,13 +265,22 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	if v.Moneda == "" {
 		v.Moneda = "PEN"
 	}
-	tc, err := s.tcPara(ctx, empresa, v.Moneda, k.Pagos)
+	tc, err := s.tcPara(ctx, empresa, v.Moneda, append(k.Liberado, k.Pagos...))
 	if err != nil {
 		return Resultado{}, err
 	}
-	cob, err := CobroEn(v.Moneda, resto, k.Pagos, tc, k.VueltoMoneda)
+	typed := k.Pagos
+	if len(k.Liberado) > 0 {
+		typed = conLiberado(v.Moneda, resto, k.Pagos, k.Liberado, tc, k.VueltoMoneda)
+	}
+	cob, err := CobroEn(v.Moneda, resto, typed, tc, k.VueltoMoneda)
 	if err != nil {
 		return Resultado{}, err
+	}
+	if k.Liberar != nil {
+		if err := k.Liberar(ctx); err != nil {
+			return Resultado{}, err
+		}
 	}
 	pagos := cob.Pagos
 	v.MedioPago = "CONTADO"
@@ -321,6 +337,80 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	}
 	s.emitir(ctx, empresa, usuario, c, &r, avisos)
 	return r, nil
+}
+
+// conLiberado adds the money released from deposits (cash in their
+// currency) to what the customer typed, means by means. With nothing typed,
+// the cash of the voucher's currency pays exactly what that money does not.
+func conLiberado(moneda string, total money.Amount, pagos, liberado []Pago, tc *facturacion.TipoCambio, vueltoMoneda string) []Pago {
+	var out []Pago
+	escrito := false
+	sumar := func(p Pago) {
+		for i := range out {
+			if out[i].Medio == p.Medio {
+				out[i].Importe += p.Importe
+				return
+			}
+		}
+		out = append(out, p)
+	}
+	for _, p := range pagos {
+		if p.Importe != 0 {
+			escrito = true
+		}
+		sumar(p)
+	}
+	for _, p := range liberado {
+		sumar(p)
+	}
+	if escrito {
+		return out
+	}
+	propio, otro := "efectivo", "efectivo_usd"
+	if moneda == "USD" {
+		propio, otro = otro, propio
+	}
+	var tiene, ajeno money.Amount // the money released in the voucher's currency and in the other
+	for _, p := range liberado {
+		if p.Medio == propio {
+			tiene += p.Importe
+		} else if p.Medio == otro {
+			ajeno += p.Importe
+		}
+	}
+	// what the other currency is worth in the voucher's: the dollars, the
+	// buying rate; the soles, the selling rate (a cent short may remain,
+	// rounding: the loop adds it)
+	var vale money.Amount
+	if ajeno > 0 && tc != nil {
+		if moneda == "USD" {
+			vale = ajeno.Div(tc.Venta)
+		} else {
+			vale = tc.ValorDolares(ajeno)
+		}
+	}
+	falta := total - tiene - vale
+	if falta <= 0 {
+		return out
+	}
+	for i := 0; i < 3; i++ {
+		prueba := append([]Pago(nil), out...)
+		agregado := false
+		for j := range prueba {
+			if prueba[j].Medio == propio {
+				prueba[j].Importe += falta
+				agregado = true
+			}
+		}
+		if !agregado {
+			prueba = append(prueba, Pago{Medio: propio, Importe: falta})
+		}
+		if _, err := CobroEn(moneda, total, prueba, tc, vueltoMoneda); err == nil {
+			return prueba
+		}
+		falta++
+	}
+	return out
 }
 
 // nombreMoneda names the currencies in messages.

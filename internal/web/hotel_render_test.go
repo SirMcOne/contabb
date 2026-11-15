@@ -8,7 +8,6 @@ import (
 	"contabb/internal/facturacion"
 	"contabb/internal/hotel"
 	"contabb/internal/localization/pe/cpe"
-	"contabb/internal/money"
 	"contabb/internal/pos"
 )
 
@@ -36,10 +35,10 @@ func TestHotelEstadiasRender(t *testing.T) {
 		"hot_checkin": {"E": hotel.Entrada{ReservaID: 9, Linea: 1, Huespedes: []hotel.Huesped{titular, {TipoDoc: "1"}}}, "R": res, "L": linea,
 			"Habitaciones": []hotel.Habitacion{{ID: 3, Numero: "101", Tipo: "MAT", EstadoLimpieza: "limpia"}, {ID: 4, Numero: "102", Tipo: "MAT",
 				EstadoLimpieza: "sucia"}}, "TiposDoc": hotel.TiposDoc, "NombreLimpieza": hotel.NombreLimpieza},
-		"hot_estadia": {"E": e, "NombreConcepto": hotel.NombreConcepto, "Anular": true, "PorAplicar": money.Amount(5000), "Medios": pos.Medios,
+		"hot_estadia": {"E": e, "NombreConcepto": hotel.NombreConcepto, "Anular": true, "PorAplicar": hotel.Saldos{"PEN": 5000}, "Medios": pos.Medios,
 			"NombreMedio": pos.NombreMedio, "Adelantos": []hotel.Adelanto{{ID: 1, VentaID: 7, Fecha: hoy, Importe: 5000, Documento: "R-000009",
 				Comprobante: "B001-44", Medios: "Efectivo"}, {ID: 2, Fecha: hoy, Importe: 1000, Documento: "E-000005", Medios: "Tarjeta", CpeID: 11, Aplicado: "F001-3"}}},
-		"hot_salida": {"E": e, "PorAplicar": money.Amount(5000), "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Credito": true,
+		"hot_salida": {"E": e, "PorAplicar": hotel.Saldos{"PEN": 5000}, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Credito": true,
 			"MedioCredito": pos.MedioCredito, "Adelantos": []hotel.Adelanto(nil), "Folios": []folioVista{
 				{F: hotel.Folio{Folio: "A", Cargos: e.Cargos[:1], Total: 35400}, In: hotel.FolioSalida{Folio: "A", ClienteDoc: "20100070970",
 					ClienteNombre: "EMPRESA SAC", Adelantos: true}, Noches: 1, ImporteNoches: 17700, Saldo: 30400, Montos: map[string]string{"credito": "304.00"}},

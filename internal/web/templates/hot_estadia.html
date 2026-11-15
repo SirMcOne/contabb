@@ -48,7 +48,7 @@
   {{else}}<tr><td colspan="8" class="empty">Aún no hay cargos: las noches se cargan al cerrar el día.</td></tr>{{end}}
   </tbody>
   <tfoot><tr><th colspan="6">Total</th><th class="num">{{amt0 $e.Total}}</th><th></th></tr>
-    {{if $d.PorAplicar}}<tr><th colspan="6">Adelantos por aplicar</th><th class="num">−{{amt0 $d.PorAplicar}}</th><th></th></tr>{{end}}</tfoot>
+    {{if $d.PorAplicar}}<tr><th colspan="6">Adelantos por aplicar</th><th class="num">{{$d.PorAplicar.Texto}}</th><th></th></tr>{{end}}</tfoot>
 </table>
 </div>
 {{if $abierta}}<details><summary>Agregar un cargo</summary>
@@ -66,5 +66,5 @@
 </form>
 </details>{{end}}
 {{template "hot_adelantos" (dict "ConTC" .Data.ConTC "TC" .Data.TC "Lista" $d.Adelantos "Accion" (printf "/hotel/estadias/%d/adelanto" $e.ID) "Abierta" $abierta
-  "Medios" $d.Medios "NombreMedio" $d.NombreMedio "CSRF" $csrf)}}
+  "Medios" $d.Medios "NombreMedio" $d.NombreMedio "CSRF" $csrf "Moneda" $e.Moneda)}}
 {{end}}

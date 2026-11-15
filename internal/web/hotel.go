@@ -102,7 +102,7 @@ func (s *Server) renderReserva(w http.ResponseWriter, r *http.Request, res hotel
 	}
 	titulo := "Nueva reserva"
 	var adelantos []hotel.Adelanto
-	var porAplicar money.Amount
+	var porAplicar hotel.Saldos
 	if res.ID != 0 {
 		titulo = "Reserva " + res.Codigo()
 		adelantos, _ = s.hot.AdelantosReserva(r.Context(), se.EmpresaID, res.ID)
@@ -110,18 +110,20 @@ func (s *Server) renderReserva(w http.ResponseWriter, r *http.Request, res hotel
 	}
 	planes, _ := s.hot.Planes(r.Context(), se.EmpresaID, true)
 	tc, errTC := s.fac.TipoCambioComercial(r.Context(), se.EmpresaID, hoy())
-	// the deposits are in soles: a penalty in dollars is proposed at the hotel's rate of today
-	penalidadSoles := res.Penalidad
-	if res.Moneda == "USD" && res.Penalidad > 0 {
+	// the penalty is kept from the deposits in the booking's currency; from
+	// deposits only in soles, a penalty in dollars at the hotel's rate of today
+	retener, monedaRetener := res.Penalidad, res.Moneda
+	if res.Moneda == "USD" && porAplicar["USD"] == 0 && porAplicar["PEN"] > 0 {
+		monedaRetener = "PEN"
 		if tc, err := s.hot.TipoCambioHotel(r.Context(), se.EmpresaID, hotel.Hoy()); err == nil {
-			penalidadSoles = tc.ASoles(res.Penalidad)
+			retener = tc.ASoles(res.Penalidad)
 		}
 	}
 	paquetes, _ := s.hot.Paquetes(r.Context(), se.EmpresaID, true)
 	s.render(w, r, "hot_reserva", page{Title: titulo, S: se, Active: "hot-reservas", Errors: errs, Data: map[string]any{
 		"R": res, "Filas": filas, "Tipos": tipos, "Habitaciones": habs, "Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal,
 		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "TC": tc, "ConTC": errTC == nil,
-		"PorAplicar": porAplicar, "Retener": min(penalidadSoles, porAplicar), "PenalidadSoles": penalidadSoles, "Planes": planes,
+		"PorAplicar": porAplicar, "Retener": min(retener, porAplicar[monedaRetener]), "MonedaRetener": monedaRetener, "Planes": planes,
 		"Paquetes": paquetes, "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda}})
 }
 
@@ -166,15 +168,21 @@ func (s *Server) hotReservaAccion(w http.ResponseWriter, r *http.Request) {
 	case "cancelar":
 		err, msg = s.hot.Cancelar(r.Context(), se.EmpresaID, id, r.FormValue("motivo")), "Reserva cancelada."
 	case "adelanto":
-		importe, pagos := s.pagoAdelanto(r)
+		moneda, importe, pagos := s.pagoAdelanto(r)
 		var res pos.Resultado
-		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, importe, pagos)
+		res, err = s.hot.CobrarAdelanto(r.Context(), se.EmpresaID, se.UsuarioID, id, 0, moneda, importe, pagos)
 		msg = s.mensajeAdelanto(r, res)
 	case "liquidar":
 		var l hotel.Liquidacion
 		l, err = s.hot.LiquidarAdelantos(r.Context(), se.EmpresaID, se.UsuarioID, id, parseMonto(r.FormValue("retener")), r.FormValue("medio"))
-		msg = strings.TrimSpace(fmt.Sprintf("Adelantos liquidados: S/ %s de penalidad y S/ %s devueltos con nota de crédito. %s",
-			l.Retenido.Display(), l.Devuelto.Display(), l.Aviso))
+		var partes []string
+		if l.Retenido > 0 {
+			partes = append(partes, fmt.Sprintf("%s %s de penalidad", hotel.SimboloMoneda[l.Moneda], l.Retenido.Display()))
+		}
+		if len(l.Devuelto) > 0 {
+			partes = append(partes, l.Devuelto.Texto()+" devueltos con nota de crédito")
+		}
+		msg = strings.TrimSpace("Adelantos liquidados: " + strings.Join(partes, " y ") + ". " + l.Aviso)
 	default:
 		http.NotFound(w, r)
 		return

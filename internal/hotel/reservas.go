@@ -575,20 +575,32 @@ func (s *Service) Confirmar(ctx context.Context, empresa int, id int64) error {
 		if err != nil {
 			return err
 		}
-		if r.Moneda == "USD" { // the deposits are taken in soles: at the hotel's rate of today
-			tc, err := s.TipoCambioHotel(ctx, empresa, Hoy())
-			if err != nil {
-				return err
-			}
-			pide = tc.ASoles(pide)
-		}
+		// the deposits in the booking's currency, and those in the other one
+		// at the hotel's rate of today: dollars at its buying rate, soles at
+		// its selling rate
 		var recibido money.Amount
+		var tc *TipoCambio
 		for _, a := range lista {
-			recibido += a.Importe
+			if a.Moneda == r.Moneda {
+				recibido += a.Importe
+				continue
+			}
+			if tc == nil {
+				x, err := s.TipoCambioHotel(ctx, empresa, Hoy())
+				if err != nil {
+					return err
+				}
+				tc = &x
+			}
+			if a.Moneda == "USD" {
+				recibido += tc.ValorDolares(a.Importe)
+			} else {
+				recibido += a.Importe.Div(tc.Venta)
+			}
 		}
 		if recibido < pide {
-			return contab.ValidationError{fmt.Sprintf("la política de la reserva pide un adelanto de S/ %s para confirmarla; recibido S/ %s",
-				pide.Display(), recibido.Display())}
+			return contab.ValidationError{fmt.Sprintf("la política de la reserva pide un adelanto de %s %s para confirmarla; recibido %s %s",
+				r.Simbolo(), pide.Display(), r.Simbolo(), recibido.Display())}
 		}
 	}
 	t, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='confirmada', modificado=now() WHERE id=$1 AND empresa_id=$2 AND estado='tentativa'`,

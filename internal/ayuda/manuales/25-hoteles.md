@@ -228,13 +228,12 @@ primera noche cargada. Cada componente es una **línea propia** del folio y del 
 su precio repartido y su centro de costo. Una noche con promoción lleva el descuento en su descripción.
 
 Una noche de una reserva en dólares se carga en **soles** a la venta del tipo de cambio del hotel de ese día. El cargo guarda el importe en
-dólares y el tipo de cambio, y su descripción los muestra (por ejemplo, «US$ 100.00 a 3.800»). Los adelantos de una reserva en dólares se
-cobran en soles: el adelanto que pide la política y la penalidad propuesta se convierten a la venta del tipo de cambio del hotel de hoy.
+dólares y el tipo de cambio, y su descripción los muestra (por ejemplo, «US$ 100.00 a 3.800»). Si el folio se factura en dólares, la noche
+vuelve a su precio en dólares (ver Check-out).
 
-Los adelantos y el check-out se pueden **pagar en dólares** (efectivo, tarjeta o transferencia en dólares) en la caja de la recepción, como
-en el punto de venta: los dólares valen la compra del tipo de cambio comercial y el vuelto sale en la moneda que elija el recepcionista. En
-un adelanto en dólares, el importe sigue en soles y se indican los dólares entregados (sin indicarlos, se cobran los que cubren el
-importe). El comprobante sale en soles.
+Los adelantos y el check-out se pueden **pagar en soles o en dólares** (efectivo, tarjeta o transferencia) en la caja de la recepción, como en
+el punto de venta: en un comprobante en soles los dólares valen la compra del tipo de cambio comercial; en uno en dólares, los soles valen la
+venta. El vuelto sale en la moneda que elija el recepcionista.
 ## Cargo a habitación
 
 Una caja del punto de venta (restaurante, bar, minibar) puede cargar sus ventas a la cuenta de una habitación en casa. Márquela en **Punto de
@@ -266,9 +265,15 @@ habitación en mantenimiento no se usa hasta que se marque limpia.
 
 ## Adelantos
 
-Una reserva o una estadía puede recibir **adelantos** (la garantía o el pago anticipado): en **Adelantos → Cobrar un adelanto**, el importe,
-el medio de pago y su referencia. Se cobran en el turno abierto de la caja de la recepción, a nombre del cliente de la reserva o de quien paga
-la estadía, y cuentan en el arqueo de ese turno.
+Una reserva o una estadía puede recibir **adelantos** (la garantía o el pago anticipado): en **Adelantos → Cobrar un adelanto**, la
+**moneda**, el importe, el medio de pago y su referencia. Se cobran en el turno abierto de la caja de la recepción, a nombre del cliente de la
+reserva o de quien paga la estadía, y cuentan en el arqueo de ese turno.
+
+El adelanto va por defecto en la **moneda de la reserva** (la de una estadía sin reserva, en soles) y su comprobante sale en esa moneda; se
+puede cobrar en la otra si el cliente lo pide. El importe va en la moneda del adelanto; con un medio en la otra moneda, indique lo
+**entregado** (sin indicarlo, se cobra lo que cubre el importe al tipo de cambio comercial). El adelanto que pide la política para confirmar
+la reserva se compara en la moneda de la reserva: los adelantos en la otra moneda cuentan al tipo de cambio del hotel de hoy (los dólares a
+la compra, los soles a la venta).
 
 En el hospedaje el IGV nace al cobrar, incluso si el pago es un depósito o una garantía. Por eso cada adelanto sale con su **comprobante de
 anticipo**: una **factura** si el cliente tiene RUC (con su dirección) o una **boleta** si no, del producto de anticipo, con la serie de la
@@ -279,9 +284,17 @@ Como el IGV se redondea al céntimo, algunos importes no salen exactos en un com
 propone los importes más cercanos (S/ 99.99 o S/ 100.01).
 
 En el check-out, el comprobante del folio que aplica los adelantos los **deduce** como anticipo, citando su serie y número: su total ya
-viene descontado y su asiento carga la cuenta de anticipos de cada uno, que queda en cero. Solo se deduce en un comprobante del **mismo tipo
-y cliente**: la factura de anticipo de una empresa, en la factura de esa empresa; la boleta de un huésped, en su boleta. Si no coinciden, el
-check-out se detiene antes de emitir nada.
+viene descontado y su asiento carga la cuenta de anticipos de cada uno, que queda en cero. Solo se deduce en un comprobante del **mismo tipo,
+cliente y moneda**: la factura de anticipo de una empresa, en la factura de esa empresa; la boleta de un huésped, en su boleta. Si el tipo o
+el cliente no coinciden, el check-out se detiene antes de emitir nada.
+
+Si el comprobante del folio sale en la **otra moneda** que el adelanto, el check-out lo **libera** solo: emite la **nota de crédito**
+(devolución total) de su comprobante de anticipo y ese dinero paga el comprobante del folio, como si el cliente lo entregara en la caja (los
+dólares a la compra del tipo de cambio comercial en un comprobante en soles; los soles a la venta en uno en dólares). En la caja queda la
+devolución como retiro y el pago como cobro, así que el dinero del cajón no se mueve; si el adelanto vale más que el comprobante, la
+diferencia se entrega como **vuelto**, en la moneda que elija el recepcionista. Al cerrar el turno, la devolución se contabiliza contra la
+nota de crédito y el cobro contra el comprobante, cada uno con su diferencia de cambio. La nota necesita la serie de nota de crédito del tipo
+del adelanto (BC…, FC…).
 
 Los adelantos cobrados antes de esta versión no tienen comprobante: siguen como antes (anticipo con el tipo de documento AN al cerrar el
 turno) y en el check-out se descuentan de lo que se cobra. Un adelanto con IGV no se deduce en un comprobante de exportación: aplíquelo en el
@@ -295,9 +308,14 @@ retiene** (con IGV, de 0 al total de los adelantos; se propone la de la polític
 - La penalidad se factura con el **producto de penalidad** en un comprobante del mismo tipo y cliente que los adelantos, que los **deduce**
   como anticipo: suma cero, porque ya se pagó con ellos. Su asiento pasa ese importe de la cuenta de anticipos al ingreso.
 - Lo que no se retiene se devuelve con una **nota de crédito** de cada comprobante de anticipo (devolución total o disminución del valor),
-  con la serie de nota de crédito de su tipo (BC…, FC…), que saca el importe de la cuenta de anticipos.
-- En **efectivo**, la devolución sale del turno abierto de la caja de la recepción como un retiro; por **transferencia**, contabb lo avisa para
-  registrar el pago en Tesorería.
+  con la serie de nota de crédito de su tipo (BC…, FC…), que saca el importe de la cuenta de anticipos. Una nota en dólares lleva el tipo de
+  cambio de su adelanto, así que lo revierte a sus mismos soles.
+- En **efectivo**, la devolución sale del turno abierto de la caja de la recepción como un retiro del cajón de la moneda de la nota (soles o
+  dólares), y al cerrar el turno se contabiliza: la cuenta por cobrar de la nota contra la cuenta de efectivo de esa moneda, con la
+  **diferencia de cambio** entre el tipo de cambio de la nota y el de SUNAT del día. Por **transferencia**, contabb lo avisa para registrar el
+  pago en Tesorería.
+- La penalidad se retiene de adelantos de **una sola moneda** y se factura en esa moneda. Si la reserva tiene adelantos en soles y en dólares,
+  se liquidan sin penalidad y la penalidad se cobra aparte.
 
 Los adelantos sin comprobante (de antes de esta versión) se liquidan a mano.
 
@@ -310,10 +328,16 @@ Con **Check-out** en la recepción o en la estadía:
 2. Cada **folio** con cargos sin facturar se factura aparte, en **un solo comprobante** con todas sus órdenes de venta. Indique el cliente: por
    defecto, el folio A va a quien paga la estadía y el folio B al titular. Con RUC sale **factura** (que necesita la dirección); si no,
    **boleta**. Al escribir un DNI o RUC se completan el nombre, la dirección y el correo.
-3. Elija el folio donde se **aplican los adelantos**; el saldo por cobrar ya los descuenta.
-4. Indique lo que se cobra por cada **medio de pago**; lo que no se indique se cobra en efectivo. Con el permiso **pos_credito** (Crédito en el
-   punto de venta) el saldo puede quedar al **crédito** del cliente: necesita su línea de crédito en Ventas y CRM → Clientes y crédito, y el
-   comprobante sale al crédito con su cuota según los días de la línea.
+3. Elija la **moneda del comprobante** de cada folio: por defecto, la de la reserva. En **dólares**, las noches de una reserva en dólares van a
+   su precio en dólares y el resto de cargos (consumos, servicios, noches en soles) pasa de soles a la **compra** del tipo de cambio
+   comercial, lo que el cliente pagaría en dólares; el comprobante lleva el tipo de cambio de SUNAT del día para su asiento, el registro de
+   ventas y el IGV. El formulario muestra el total y el saldo en dólares como referencia; el del comprobante es el que vale.
+4. Elija el folio donde se **aplican los adelantos**; el saldo por cobrar ya los descuenta (los de la otra moneda, al tipo de cambio
+   comercial).
+5. Indique lo que se cobra por cada **medio de pago**; lo que no se indique se cobra en efectivo en la moneda del comprobante. Con el permiso
+   **pos_credito** (Crédito en el punto de venta) el saldo de un comprobante en soles puede quedar al **crédito** del cliente: necesita su
+   línea de crédito en Ventas y CRM → Clientes y crédito, y el comprobante sale al crédito con su cuota según los días de la línea. Un
+   comprobante en dólares se cobra al contado.
 
 Los comprobantes salen con las series de la caja de la recepción y se envían a SUNAT (o solo se firman) como diga la caja. Si un comprobante no
 se puede enviar, queda firmado o en borrador para reenviarlo desde Facturación, como en el punto de venta. Luego la estadía se cierra, la

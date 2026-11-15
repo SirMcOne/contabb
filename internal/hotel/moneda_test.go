@@ -104,9 +104,9 @@ func TestPlanEnDolares(t *testing.T) {
 	if r.Moneda != "USD" || r.Simbolo() != "US$" || r.Total() != 20000 || r.Adelanto() != 10000 {
 		t.Errorf("booking %s %d %d", r.Moneda, r.Total(), r.Adelanto())
 	}
-	// the deposit asked, in soles at the hotel's selling rate of today: 100.00 × 3.80
-	if err := s.Confirmar(ctx, emp, id); err == nil || !strings.Contains(err.Error(), "380.00") {
-		t.Errorf("deposit in soles: %v", err)
+	// the deposit asked, in the booking's currency
+	if err := s.Confirmar(ctx, emp, id); err == nil || !strings.Contains(err.Error(), "US$ 100.00") {
+		t.Errorf("deposit asked: %v", err)
 	}
 	e, err := s.CheckIn(ctx, emp, 0, Entrada{ReservaID: id, Linea: 1, Huespedes: []Huesped{{TipoDoc: "7", NumeroDoc: "X123", Nombres: "JOHN", Nacionalidad: "ESTADOS UNIDOS",
 		Apellidos: "DOE"}}}, false)

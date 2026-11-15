@@ -6,13 +6,14 @@
 </div>
 <p class="muted">{{$e.Titular.Nombre}} · llegó el {{fecha $e.Llegada}} · salida prevista {{fecha $e.SalidaPrevista}} · {{if eq $e.Moneda "USD"}}US${{else}}S/{{end}} {{amt0 $e.Precio}} por noche ·
   paga {{$e.ClienteNombre}}</p>
-{{if $d.PorAplicar}}<p>Adelantos por aplicar: <strong>S/ {{amt0 $d.PorAplicar}}</strong>. Se descuentan del folio que elija.</p>{{end}}
+{{if $d.PorAplicar}}<p>Adelantos por aplicar: <strong>{{$d.PorAplicar.Texto}}</strong>. Se aplican en el folio que elija: los de la moneda de su
+  comprobante se descuentan; los de la otra se devuelven con nota de crédito y su dinero paga el comprobante (la caja no se mueve).</p>{{end}}
 
 <form method="post" action="/hotel/estadias/{{$e.ID}}/salida" class="stack" data-confirm="¿Facturar la cuenta y cerrar la estadía?">
   <input type="hidden" name="csrf" value="{{$csrf}}">
   {{range $d.Folios}}{{$f := .F.Folio}}{{$m := .Montos}}
   <fieldset>
-    <legend>Folio {{$f}} · S/ {{amt0 .F.Total}}</legend>
+    <legend>Folio {{$f}} · S/ {{amt0 .F.Total}}{{if $d.ConTC}} · US$ {{amt0 .TotalUSD}} aprox.{{end}}</legend>
     <input type="hidden" name="{{$f}}_folio" value="1">
     <div class="table-wrap">
     <table class="grid">
@@ -31,21 +32,27 @@
       <label class="wide">Nombre o razón social <input name="{{$f}}_nombre" value="{{.In.ClienteNombre}}"></label>
       <label class="wide">Dirección <input name="{{$f}}_direccion" value="{{.In.ClienteDireccion}}" placeholder="obligatoria en una factura"></label>
       <label>Correo <input type="email" name="{{$f}}_correo" value="{{.In.ClienteEmail}}"></label>
+      {{if $d.ConTC}}<label>Comprobante en <select name="{{$f}}_moneda"><option value="PEN" {{if ne .In.Moneda "USD"}}selected{{end}}>Soles</option>
+        <option value="USD" {{if eq .In.Moneda "USD"}}selected{{end}}>Dólares</option></select></label>
+      {{else}}<input type="hidden" name="{{$f}}_moneda" value="{{.In.Moneda}}">{{end}}
       {{if $d.PorAplicar}}<label class="check"><input type="radio" name="adelantos" value="{{$f}}" {{if .In.Adelantos}}checked{{end}}> Aplicar aquí los adelantos</label>{{end}}
       <label class="check wide"><input type="checkbox" name="{{$f}}_exportacion" {{if .In.Exportacion}}checked{{end}}> Exportación de servicios de hospedaje
         (huésped no domiciliado, sin IGV)</label>
       <p class="wide muted">La exportación va a nombre del huésped con pasaporte u otro documento extranjero, que reside fuera del Perú y lleva hasta
         60 días en el país (registre su nacionalidad, su país de residencia y su fecha de ingreso al país). El folio solo lleva noches: pase los
         consumos al otro folio. Sale en factura (SUNAT no la acepta en boleta), con la serie de facturas de la caja, por el envío directo a SUNAT.</p>
-      <p class="wide">Por cobrar: <strong>S/ {{amt0 .Saldo}}</strong>{{if and $d.PorAplicar (not .In.Adelantos)}} (sin los adelantos){{end}}</p>
+      <p class="wide">Por cobrar: <strong>S/ {{amt0 .Saldo}}</strong>{{if $d.ConTC}} o, en dólares, <strong>US$ {{amt0 .SaldoUSD}}</strong> aprox.{{end}}{{if and $d.PorAplicar (not .In.Adelantos)}} (sin los adelantos){{end}}</p>
+      {{if $d.ConTC}}<p class="wide muted">En dólares, las noches de una reserva en dólares van a su precio en dólares y el resto pasa de soles a la compra
+        del tipo de cambio comercial ({{$d.TC.Compra.Display}}); el comprobante lleva el tipo de cambio de SUNAT del día.</p>{{end}}
       {{range $d.Medios}}{{$usd := usdMedio .}}{{if or (not $usd) $d.ConTC}}<label>{{index $nm .}}{{if $usd}} (US$){{end}} <input name="{{$f}}_{{.}}" value="{{index $m .}}" inputmode="decimal" class="num"></label>{{end}}{{end}}
       {{if $d.ConTC}}<label>Vuelto en <select name="{{$f}}_vuelto_moneda"><option value="">Automático</option><option value="PEN">Soles</option>
         <option value="USD">Dólares</option></select></label>
-      <p class="wide muted">Tipo de cambio comercial: compra {{$d.TC.Compra.Display}}. Los dólares que entrega el cliente valen la compra; si paga solo con
-        dólares y sobra, el vuelto se sugiere en dólares.</p>{{end}}
+      <p class="wide muted">Tipo de cambio comercial: compra {{$d.TC.Compra.Display}}, venta {{$d.TC.Venta.Display}}. En un comprobante en soles, los
+        dólares que entrega el cliente valen la compra; en uno en dólares, los soles valen la venta. Si paga solo con dólares y sobra, el vuelto se
+        sugiere en dólares.</p>{{end}}
       {{if $d.Credito}}<label>Crédito <input name="{{$f}}_{{$d.MedioCredito}}" value="{{index $m $d.MedioCredito}}" inputmode="decimal" class="num"></label>{{end}}
-      <p class="wide muted">Con RUC sale factura; si no, boleta. Lo que no se indique en otro medio se cobra en efectivo{{if $d.Credito}}; el crédito usa la
-        línea de crédito del cliente{{end}}.</p>
+      <p class="wide muted">Con RUC sale factura; si no, boleta. Lo que no se indique en otro medio se cobra en efectivo en la moneda del
+        comprobante{{if $d.Credito}}; el crédito usa la línea de crédito del cliente (solo en soles){{end}}.</p>
     </div>
   </fieldset>
   {{else}}<p>No hay nada por facturar: el check-out solo cierra la estadía.</p>{{end}}

@@ -506,6 +506,7 @@ type Movimiento struct {
 	Motivo  string
 	Creado  time.Time
 	Moneda  string // PEN or USD
+	CpeID   int64  // a withdrawal that gives back this credit note: posted against it at the close
 }
 
 // Resumen is a shift with its sales, totals by means of payment and the
@@ -615,7 +616,8 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 	if err != nil {
 		return r, err
 	}
-	rows, err = s.pool.Query(ctx, `SELECT id, tipo, importe, motivo, creado, moneda FROM pos_movimientos WHERE turno_id=$1 ORDER BY id`, id)
+	rows, err = s.pool.Query(ctx, `SELECT id, tipo, importe, motivo, creado, moneda, COALESCE(cpe_id, 0) FROM pos_movimientos
+		WHERE turno_id=$1 ORDER BY id`, id)
 	if err != nil {
 		return r, err
 	}
@@ -671,11 +673,14 @@ func (s *Service) Mover(ctx context.Context, empresa, usuario int, turno int64, 
 	if m.Moneda != "PEN" && m.Moneda != "USD" {
 		errs = append(errs, "el movimiento es en soles o en dólares")
 	}
+	if m.CpeID != 0 && m.Tipo != "retiro" {
+		errs = append(errs, "una nota de crédito se devuelve con un retiro")
+	}
 	if len(errs) > 0 {
 		return errs
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO pos_movimientos (turno_id, tipo, importe, motivo, usuario_id, moneda) VALUES ($1,$2,$3,$4,$5,$6)`,
-		turno, m.Tipo, m.Importe, m.Motivo, nullUsuario(usuario), m.Moneda)
+	_, err := s.pool.Exec(ctx, `INSERT INTO pos_movimientos (turno_id, tipo, importe, motivo, usuario_id, moneda, cpe_id)
+		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7, 0))`, turno, m.Tipo, m.Importe, m.Motivo, nullUsuario(usuario), m.Moneda, m.CpeID)
 	return err
 }
 

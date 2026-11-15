@@ -31,21 +31,28 @@ func pagosForm(r *http.Request, prefijo string, credito bool) []pos.Pago {
 	return pagos
 }
 
-// pagoAdelanto is the deposit of a form: its amount in soles, paid by one
-// means. In dollars, the dollars handed (empty: those that cover it at the
-// commercial rate) and the currency of the change.
-func (s *Server) pagoAdelanto(r *http.Request) (money.Amount, []pos.Pago) {
+// pagoAdelanto is the deposit of a form: its currency ("": the booking's),
+// its amount in it, paid by one means, with what was handed in the means'
+// currency (empty: what covers it at the commercial rate, dollars at the
+// buying rate and soles at the selling one) and the currency of the change.
+func (s *Server) pagoAdelanto(r *http.Request) (string, money.Amount, []pos.Pago) {
+	moneda := r.FormValue("moneda")
 	importe := parseMonto(r.FormValue("importe"))
 	p := pos.Pago{Medio: r.FormValue("medio"), Importe: importe, Referencia: r.FormValue("referencia"), VueltoMoneda: r.FormValue("vuelto_moneda")}
-	if pos.MonedaMedio[p.Medio] == "USD" {
-		p.Importe = parseMonto(r.FormValue("dolares"))
-		if p.Importe == 0 {
-			if tc, err := s.fac.TipoCambioComercial(r.Context(), sess(r).EmpresaID, hoy()); err == nil {
-				p.Importe = (importe*1_000_000 + money.Amount(tc.Compra) - 1) / money.Amount(tc.Compra) // rounded up to the cent
+	medioUSD := pos.MonedaMedio[p.Medio] == "USD"
+	if entregado := parseMonto(r.FormValue("entregado")); entregado > 0 {
+		p.Importe = entregado
+	} else if medioUSD != (moneda == "USD") {
+		if tc, err := s.fac.TipoCambioComercial(r.Context(), sess(r).EmpresaID, hoy()); err == nil {
+			// rounded up to the cent
+			if medioUSD {
+				p.Importe = (importe*1_000_000 + money.Amount(tc.Compra) - 1) / money.Amount(tc.Compra)
+			} else {
+				p.Importe = (importe*money.Amount(tc.Venta) + 999_999) / 1_000_000
 			}
 		}
 	}
-	return importe, []pos.Pago{p}
+	return moneda, importe, []pos.Pago{p}
 }
 
 // folioVista is a folio on the check-out form: what it adds up, how it is
@@ -54,9 +61,12 @@ type folioVista struct {
 	F             hotel.Folio
 	In            hotel.FolioSalida
 	Noches        int          // nights still to charge, in folio A
-	ImporteNoches money.Amount // what they add up
+	ImporteNoches money.Amount // what they add up, in soles
 	Saldo         money.Amount // what is left after the deposits, if applied here
-	Montos        map[string]string
+	// in dollars, about (each charge is converted on the voucher): the
+	// total and what is left
+	TotalUSD, SaldoUSD money.Amount
+	Montos             map[string]string
 }
 
 // hotSalida is the check-out form of a stay: its folios to invoice, folio A
@@ -75,12 +85,12 @@ func (s *Server) hotSalida(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/hotel/estadias/%d", e.ID), http.StatusSeeOther)
 		return
 	}
-	cliente := hotel.FolioSalida{Folio: "A", ClienteDoc: e.ClienteDoc, ClienteNombre: e.ClienteNombre, Adelantos: true}
+	cliente := hotel.FolioSalida{Folio: "A", ClienteDoc: e.ClienteDoc, ClienteNombre: e.ClienteNombre, Adelantos: true, Moneda: e.Moneda}
 	if cliente.ClienteDoc == "-" {
 		cliente.ClienteDoc = ""
 	}
 	t := e.Titular()
-	huesped := hotel.FolioSalida{Folio: "B", ClienteDoc: t.NumeroDoc, ClienteNombre: t.Nombre(), ClienteEmail: t.Correo}
+	huesped := hotel.FolioSalida{Folio: "B", ClienteDoc: t.NumeroDoc, ClienteNombre: t.Nombre(), ClienteEmail: t.Correo, Moneda: e.Moneda}
 	s.renderSalida(w, r, e, []hotel.FolioSalida{cliente, huesped}, nil)
 }
 
@@ -97,19 +107,44 @@ func (s *Server) renderSalida(w http.ResponseWriter, r *http.Request, e hotel.Es
 	porAplicar, _ := hotel.PorAplicar(adelantos)
 	var vista []folioVista
 	for _, f := range folios {
-		v := folioVista{F: f, In: hotel.FolioSalida{Folio: f.Folio}, Montos: map[string]string{}}
+		v := folioVista{F: f, In: hotel.FolioSalida{Folio: f.Folio, Moneda: e.Moneda}, Montos: map[string]string{}}
 		for _, in := range entradas {
 			if in.Folio == f.Folio {
 				v.In = in
 			}
 		}
+		if errTC == nil {
+			for _, c := range f.Cargos {
+				if c.MonedaOrigen == "USD" && c.ImporteOrigen > 0 {
+					v.TotalUSD += c.ImporteOrigen
+				} else {
+					v.TotalUSD += tc.ADolares(c.Importe)
+				}
+			}
+		}
 		if f.Folio == "A" {
-			v.Noches, v.ImporteNoches = len(noches), e.Precio*money.Amount(len(noches))
+			// the nights at the stay's price, in its booking's currency
+			precio := e.Precio * money.Amount(len(noches))
+			v.Noches, v.ImporteNoches = len(noches), precio
+			if e.Moneda == "USD" {
+				v.TotalUSD += precio
+				if errTC == nil {
+					v.ImporteNoches = tc.ASoles(precio)
+				}
+			} else if errTC == nil {
+				v.TotalUSD += tc.ADolares(precio)
+			}
 			v.F.Total += v.ImporteNoches
 		}
-		v.Saldo = v.F.Total
+		v.Saldo, v.SaldoUSD = v.F.Total, v.TotalUSD
 		if v.In.Adelantos {
-			v.Saldo = max(v.F.Total-porAplicar, 0)
+			// the deposits in the other currency pay at the commercial rate
+			v.Saldo = max(v.F.Total-porAplicar["PEN"], 0)
+			v.SaldoUSD = max(v.TotalUSD-porAplicar["USD"], 0)
+			if errTC == nil {
+				v.Saldo = max(v.Saldo-tc.ValorDolares(porAplicar["USD"]), 0)
+				v.SaldoUSD = max(v.SaldoUSD-porAplicar["PEN"].Div(tc.Venta), 0)
+			}
 		}
 		for _, p := range v.In.Pagos {
 			if p.Importe != 0 {
@@ -142,7 +177,7 @@ func (s *Server) hotSalidaGuardar(w http.ResponseWriter, r *http.Request) {
 		}
 		k.Folios = append(k.Folios, hotel.FolioSalida{Folio: f, ClienteDoc: r.FormValue(f + "_doc"), ClienteNombre: r.FormValue(f + "_nombre"),
 			ClienteDireccion: r.FormValue(f + "_direccion"), ClienteEmail: r.FormValue(f + "_correo"), Adelantos: r.FormValue("adelantos") == f,
-			Exportacion: r.FormValue(f+"_exportacion") == "on", Pagos: pagosForm(r, f+"_", k.PuedeCredito)})
+			Exportacion: r.FormValue(f+"_exportacion") == "on", Moneda: r.FormValue(f + "_moneda"), Pagos: pagosForm(r, f+"_", k.PuedeCredito)})
 	}
 	out, err := s.hot.CheckOut(ctx, se.EmpresaID, se.UsuarioID, e.ID, k)
 	if err != nil {
