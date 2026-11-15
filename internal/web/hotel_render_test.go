@@ -83,6 +83,58 @@ func TestHotelEstadiasRender(t *testing.T) {
 	}
 }
 
+// TestHotelWebRender renders the public booking page (the search, the
+// options for each room, the guest's data) and a booking's private page,
+// without a session.
+func TestHotelWebRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hoy := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	web := hotel.Web{Activo: true, Codigo: "abcdefgh12", Retencion: 30, LibroURL: "https://libro.example.pe", Pago: "BCP 191-1234567-0-12",
+		Terminos: "No se admiten mascotas."}
+	b := hotel.Busqueda{Llegada: hoy, Salida: hoy.AddDate(0, 0, 2), Moneda: "USD", Habitaciones: []hotel.HabitacionBuscada{{Adultos: 2, Edades: "7"}}}
+	op := hotel.OpcionWeb{Clave: "1:4:0", Tipo: hotel.Tipo{ID: 1, Codigo: "MAT", Descripcion: "Matrimonial", Camas: "1 queen"},
+		Plan:       hotel.Plan{ID: 4, Nombre: "Tarifa en dólares", Incluye: "Desayuno", Politica: hotel.Politica{PenalidadTipo: "noches", Penalidad: 100}},
+		Cotizacion: hotel.Cotizacion{Total: 20000, Moneda: "USD", Noches: []hotel.Noche{{Fecha: hoy, Precio: 10000}, {Fecha: hoy.AddDate(0, 0, 1), Precio: 10000}}},
+		Quedan:     1, Soles: 77000}
+	filas := []hotel.HabitacionBuscada{{Adultos: 2, Edades: "7"}, {Adultos: 2}, {Adultos: 2}, {Adultos: 2}, {Adultos: 2}}
+	res := hotel.Reserva{ID: 9, Numero: 9, ClienteNombre: "ANA RUIZ", ClienteDoc: "12345678", Llegada: hoy, Salida: hoy.AddDate(0, 0, 2), Estado: hotel.Tentativa,
+		Moneda: "PEN", Lineas: []hotel.LineaReserva{{Tipo: "MAT", Adultos: 2, Precio: 15000, Plan: "Rack",
+			Politica: hotel.Politica{PenalidadTipo: "noches", Penalidad: 100, AdelantoPorcentaje: 5000}}}}
+	hasta := hoy.Add(10 * time.Hour)
+	paginas := map[string]map[string]any{
+		"hot_web": {"C": facturacion.Config{NombreComercial: "HOTEL SOL", Direccion: "AV. SOL 1"}, "W": web, "B": b, "Buscar": true,
+			"Opciones": [][]hotel.OpcionWeb{{op}}, "RW": hotel.ReservaWeb{Correo: "ana@example.pe"}, "Elegidas": map[int]string{}, "Cfg": hotel.Config{EdadNinoDesde: 3, EdadAdultoDesde: 12},
+			"Simbolo": hotel.SimboloMoneda, "Hoy": hoy, "Max": hotel.MaxHabitacionesWeb, "Filas": filas, "N": 1, "Completa": true},
+		"hot_web_reserva": {"C": facturacion.Config{NombreComercial: "HOTEL SOL"}, "W": web, "R": res, "Hasta": &hasta,
+			"Constancias": []hotel.Constancia{{ID: 1, Fecha: hoy, Importe: 15000, Moneda: "PEN", Medio: "Yape", Estado: "rechazado", Nota: "monto distinto", Creado: hoy}},
+			"P":           hotel.Constancia{Fecha: hoy, Medio: "Transferencia", Moneda: "PEN", Importe: 15000}, "Medios": facturacion.MediosPago,
+			"NombreEstado": hotel.NombreEstado, "MaxMB": 5, "Simbolo": hotel.SimboloMoneda},
+	}
+	want := map[string][]string{
+		"hot_web": {"HOTEL SOL", `name="llegada" value="2026-12-03"`, `<option value="USD" selected>`, `data-hot-web-fila="2" hidden`,
+			`name="opcion1" value="1:4:0"`, "Matrimonial", "queda 1", "Tarifa en dólares", "Incluye: Desayuno", "US$ 200.00", "S/ 770.00",
+			`name="sitio"`, `name="acepto"`, "Ley 29733", "No se admiten mascotas.", `href="https://libro.example.pe"`, "Libro de Reclamaciones",
+			`value="ana@example.pe"`},
+		"hot_web_reserva": {"Reserva R-000009 · pendiente de confirmación", "ANA RUIZ", "S/ 300.00", "Adelanto para confirmar la reserva", "S/ 150.00",
+			"BCP 191-1234567-0-12", `enctype="multipart/form-data"`, `name="archivo"`, "Rechazada: monto distinto", "Envíe la constancia del adelanto hasta el",
+			`href="https://libro.example.pe"`},
+	}
+	for nombre, data := range paginas {
+		var buf strings.Builder
+		if err := s.pages[nombre].Execute(&buf, page{Data: data}); err != nil {
+			t.Fatalf("%s: %v", nombre, err)
+		}
+		for _, w := range want[nombre] {
+			if !strings.Contains(buf.String(), w) {
+				t.Errorf("%s: missing %q", nombre, w)
+			}
+		}
+	}
+}
+
 func TestHotelReportesRender(t *testing.T) {
 	s, err := New(nil)
 	if err != nil {

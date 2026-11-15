@@ -3,7 +3,8 @@
 El menú **Hotel** lleva la operación de un establecimiento de hospedaje: hotel, hostal, apart-hotel o albergue:
 
 - los **tipos de habitación**, las **habitaciones** y las **tarifas por temporada**;
-- las **reservas**, con el **calendario** de habitaciones y la disponibilidad por tipo;
+- las **reservas**, con el **calendario** de habitaciones y la disponibilidad por tipo, y las **reservas por internet** desde la página
+  pública del hotel;
 - la **recepción**: check-in con el **registro de huéspedes**, las habitaciones en casa, la **cuenta de la habitación** y el **cierre del
   día**, que carga cada noche;
 - los **adelantos** de las reservas y estadías, y el **check-out**: la boleta o factura de cada folio, cobrada en la caja de la recepción o
@@ -374,6 +375,42 @@ permanencia no pasa de **60 días**. Marque en el folio **Exportación de servic
 Se emite por el **envío directo a SUNAT** (con certificado); con NUBEFACT todavía no está disponible. La alimentación incluida también
 puede calificar como exportación; contabb la deja con IGV, del lado seguro. Revise con su contador los requisitos vigentes y cómo se acredita
 la condición de no domiciliado.
+
+## Reservas por internet
+
+El hotel puede recibir reservas en su **página pública**, sin que el huésped tenga usuario. Se configura en **Configuración del hotel →
+Reservas por internet**:
+
+- **Recibir reservas por internet** activa la página. Al guardar por primera vez, contabb le da una dirección propia, que se muestra arriba
+  del formulario para enlazarla desde la web del hotel o las redes sociales.
+- **Vender el rack en la web**, y en cada plan tarifario y paquete la casilla **Se vende en la web**: solo esas tarifas aparecen en la página.
+  Los planes de agencias u OTA quedan fuera si no se marcan. Un plan en dólares se ve al buscar en dólares; el rack y los planes en soles, al
+  buscar en soles.
+- **Retención sin constancia**: los minutos (30 por defecto) que una reserva que pide adelanto retiene sus habitaciones mientras llega la
+  constancia de pago.
+- **Libro de reclamaciones virtual**: la dirección del libro del hotel (propio o de un proveedor). Es obligatorio para vender por internet:
+  sin él la página no se activa. La página lo muestra al pie.
+- **Cómo se paga el adelanto** (cuentas, CCI, Yape o Plin) y los **términos de la reserva**, que el huésped ve y acepta.
+
+En la página, el huésped indica las fechas, la moneda, un código promocional si lo tiene y, por habitación (hasta 5), los adultos y la edad
+de cada menor, que se clasifica como en recepción. Ve, para cada habitación, los tipos libres todas esas noches donde caben esas personas
+y sin restricción de venta esos días, en cada tarifa que se vende en la web, con su **precio total con IGV**, el detalle por noche, lo que
+incluye el plan o el paquete, la promoción que se aplica y la política de cancelación. Un precio en dólares muestra también su equivalente
+en soles al tipo de cambio del hotel de hoy. El servidor calcula todos los precios: el navegador nunca los envía.
+
+Elige una opción por habitación, escribe sus datos (documento, nombre, correo y teléfono) y acepta los términos y el tratamiento de sus
+datos personales (Ley 29733). La reserva queda **tentativa**, en el canal **Web**, con las habitaciones por tipo (se asignan después en
+recepción) y un **enlace privado** que contabb envía a su correo con la cuenta de correo de la empresa. Una conexión hace hasta 5 reservas
+por hora, y un campo oculto detiene a los robots.
+
+Si la reserva pide **adelanto** (según la política de sus tarifas), retiene sus habitaciones los minutos de la configuración. En su enlace
+el huésped ve la reserva, el adelanto, cómo pagarlo y sube la **constancia** (imagen o PDF); con ella la reserva deja de estar retenida por
+minutos y queda tentativa como cualquier otra (los días de la configuración). Si no llega a tiempo, la reserva se cancela sola («Venció sin
+constancia de pago») y las habitaciones se liberan. Una reserva que no pide adelanto queda tentativa sin esa retención.
+
+En la reserva, la recepción ve el enlace del huésped y las **constancias de pago**: abre el archivo y la **acepta** o la **rechaza** con un
+motivo, que el huésped ve en su enlace. Al aceptarla, cobre el adelanto en **Adelantos → Cobrar un adelanto** (medio transferencia, con el
+número de operación), que emite su comprobante de anticipo como siempre, y confirme la reserva.
 
 ## Reportes
 

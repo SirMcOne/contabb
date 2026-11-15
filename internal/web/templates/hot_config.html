@@ -27,6 +27,26 @@
   <div class="actions wide"><button class="primary">Guardar</button></div>
 </form>
 
+<h2>Reservas por internet</h2>
+{{$w := $d.Web}}
+{{if $d.EnlaceWeb}}<p>Página pública: {{if $w.Activo}}<a href="{{$d.EnlaceWeb}}" target="_blank" rel="noopener" class="code">{{$d.EnlaceWeb}}</a>{{else}}<span class="code">{{$d.EnlaceWeb}}</span> (desactivada){{end}}</p>{{end}}
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="web">
+  <label class="check"><input type="checkbox" name="web_activo" {{if $w.Activo}}checked{{end}}> Recibir reservas por internet</label>
+  <label class="check"><input type="checkbox" name="web_rack" {{if $w.Rack}}checked{{end}}> Vender el rack en la web</label>
+  <label>Retención sin constancia (minutos) <input name="web_retencion" value="{{$w.Retencion}}" inputmode="numeric" class="num"></label>
+  <label class="wide">Libro de reclamaciones virtual <input name="web_libro_url" value="{{$w.LibroURL}}" placeholder="https://"></label>
+  <label class="wide">Cómo se paga el adelanto <textarea name="web_pago" rows="3" placeholder="Cuenta corriente BCP en soles 000-0000000-0-00, CCI ...; Yape al 999 999 999">{{$w.Pago}}</textarea></label>
+  <label class="wide">Términos de la reserva <textarea name="web_terminos" rows="4" placeholder="Horarios, documentos, mascotas, política de menores...">{{$w.Terminos}}</textarea></label>
+  <p class="wide muted">La página muestra, para las fechas y las personas que busque el huésped, los tipos de habitación libres donde caben, con
+    el rack (si lo marca) y los planes y paquetes marcados «Se vende en la web», al precio total con IGV y su política de cancelación. La
+    reserva queda tentativa en el canal Web, con un enlace privado que se envía al correo del huésped. Si pide adelanto, las habitaciones se
+    retienen esos minutos hasta que el huésped suba la constancia de pago en su enlace; si no llega, la reserva se cancela sola. La
+    recepción revisa la constancia en la reserva, cobra el adelanto con su comprobante y la confirma. El libro de reclamaciones virtual es
+    obligatorio para vender por internet.</p>
+  <div class="actions wide"><button>Guardar reservas por internet</button></div>
+</form>
+
 <h2>Tipos de habitación</h2>
 {{if $d.Tipos}}<div class="table-wrap">
 <table class="grid">
@@ -89,10 +109,10 @@
 <h2>Planes tarifarios</h2>
 {{if $d.Planes}}<div class="table-wrap">
 <table class="grid">
-  <thead><tr><th>Código</th><th>Plan</th><th>Moneda</th><th>Sobre el rack</th><th>Incluye</th><th>Política</th><th>Estado</th></tr></thead>
+  <thead><tr><th>Código</th><th>Plan</th><th>Moneda</th><th>Sobre el rack</th><th>Incluye</th><th>Política</th><th>Web</th><th>Estado</th></tr></thead>
   <tbody>{{range $d.Planes}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td>{{index $d.Simbolo .Moneda}}</td>
     <td>{{if eq .Moneda "USD"}}temporadas propias{{else}}{{.Derivacion}}{{end}}</td>
-    <td>{{.Incluye}}</td><td>{{.Texto}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
+    <td>{{.Incluye}}</td><td>{{.Texto}}</td><td>{{if .Web}}Sí{{else}}—{{end}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
 </table>
 </div>{{end}}
 <details><summary>Crear o cambiar un plan</summary>
@@ -110,6 +130,7 @@
     <select name="penalidad_tipo"><option value="noches">noches</option><option value="porcentaje">% de la estadía</option></select></span></label>
   <label>Adelanto para confirmar (% de la estadía) <input name="adelanto_porcentaje" value="0" inputmode="decimal" class="num"></label>
   <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
+  <label class="check"><input type="checkbox" name="web"> Se vende en la web</label>
   <p class="wide muted">Cada noche del plan es la del rack (temporada o tarifa base, más los adicionales) con el ajuste, redondeado al céntimo;
     si el plan tiene temporadas propias, esas noches toman su precio sin ajuste. Un plan deriva siempre del rack, nunca de otro plan. La
     penalidad se aplica al cancelar después del plazo gratuito, o siempre si no es reembolsable, y al no presentarse; se propone al liquidar
@@ -122,9 +143,9 @@
 <h2>Paquetes</h2>
 {{if $d.Paquetes}}<div class="table-wrap">
 <table class="grid">
-  <thead><tr><th>Código</th><th>Paquete</th><th>Plan</th><th class="num">Precio por noche</th><th>Incluye</th><th>Estado</th></tr></thead>
+  <thead><tr><th>Código</th><th>Paquete</th><th>Plan</th><th class="num">Precio por noche</th><th>Incluye</th><th>Web</th><th>Estado</th></tr></thead>
   <tbody>{{range $d.Paquetes}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Codigo}}</td><td>{{.Nombre}}</td><td class="code">{{or .Plan "—"}}</td>
-    <td class="num">{{with .PrecioNoche}}{{amt0 .}}{{else}}suma de sus partes{{end}}</td><td>{{.Texto}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
+    <td class="num">{{with .PrecioNoche}}{{amt0 .}}{{else}}suma de sus partes{{end}}</td><td>{{.Texto}}</td><td>{{if .Web}}Sí{{else}}—{{end}}</td><td>{{if .Activo}}Activo{{else}}Inactivo{{end}}</td></tr>{{end}}</tbody>
 </table>
 </div>{{end}}
 <details><summary>Crear o cambiar un paquete</summary>
@@ -136,6 +157,7 @@
   <label>Plan <select name="plan"><option value="0">El de la reserva</option>{{range $d.Planes}}<option value="{{.ID}}">{{.Codigo}} · {{.Nombre}}</option>{{end}}</select></label>
   <label>Precio por noche (con IGV) <input name="precio_noche" inputmode="decimal" class="num" placeholder="suma de sus partes"></label>
   <label class="check"><input type="checkbox" name="activo" checked> Activo</label>
+  <label class="check"><input type="checkbox" name="web"> Se vende en la web</label>
   </div>
   <div class="table-wrap">
   <table class="grid">

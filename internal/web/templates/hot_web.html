@@ -1,0 +1,79 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$w := $d.W}}{{$b := $d.B}}{{$rw := $d.RW}}
+<div class="publica hot-web">
+<header class="hot-web-cab">
+  <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+  <p class="muted">{{$c.Direccion}}{{if $c.Distrito}} · {{$c.Distrito}}, {{$c.Provincia}}{{end}} · RUC {{$c.RUC}}</p>
+</header>
+
+<form method="get" class="form-grid" data-hot-web-busqueda>
+  <label>Llegada <input type="date" name="llegada" value="{{$b.Llegada.Format "2006-01-02"}}" min="{{$d.Hoy.Format "2006-01-02"}}" required></label>
+  <label>Salida <input type="date" name="salida" value="{{$b.Salida.Format "2006-01-02"}}" required></label>
+  <label>Precios en <select name="moneda"><option value="PEN">Soles (S/)</option><option value="USD" {{if eq $b.Moneda "USD"}}selected{{end}}>Dólares (US$)</option></select></label>
+  <label>Código promocional <input name="codigo" value="{{$b.Codigo}}" autocomplete="off"></label>
+  <label>Habitaciones <select name="habitaciones" data-hot-web-habitaciones>{{range $i := seq $d.Max}}<option value="{{add $i 1}}" {{if eq (add $i 1) $d.N}}selected{{end}}>{{add $i 1}}</option>{{end}}</select></label>
+  {{range $i, $h := $d.Filas}}
+  <fieldset class="wide hot-web-hab" data-hot-web-fila="{{add $i 1}}" {{if ge $i $d.N}}hidden{{end}}>
+    <legend>Habitación {{add $i 1}}</legend>
+    <label>Adultos <input name="a{{add $i 1}}" value="{{$h.Adultos}}" inputmode="numeric" class="num" size="3"></label>
+    <label>Edades de los menores <input name="e{{add $i 1}}" value="{{$h.Edades}}" placeholder="por ejemplo 8, 2" size="12"></label>
+  </fieldset>{{end}}
+  <p class="wide muted">Indique la edad de cada menor (desde {{$d.Cfg.EdadAdultoDesde}} años cuenta como adulto; menores de {{$d.Cfg.EdadNinoDesde}}, infante).</p>
+  <div class="actions wide"><button class="primary">Buscar disponibilidad</button></div>
+</form>
+
+{{if $d.Buscar}}{{if $d.Opciones}}
+<form method="post" class="stack">
+  <input type="hidden" name="llegada" value="{{$b.Llegada.Format "2006-01-02"}}"><input type="hidden" name="salida" value="{{$b.Salida.Format "2006-01-02"}}">
+  <input type="hidden" name="moneda" value="{{$b.Moneda}}"><input type="hidden" name="codigo" value="{{$b.Codigo}}">
+  <input type="hidden" name="habitaciones" value="{{len $b.Habitaciones}}">
+  {{range $i, $h := $b.Habitaciones}}<input type="hidden" name="a{{add $i 1}}" value="{{$h.Adultos}}"><input type="hidden" name="e{{add $i 1}}" value="{{$h.Edades}}">{{end}}
+  <p>{{$b.Noches}} {{if eq $b.Noches 1}}noche{{else}}noches{{end}}, del {{fecha $b.Llegada}} al {{fecha $b.Salida}}. Precios totales de la estadía, con impuestos incluidos.</p>
+  {{range $i, $ops := $d.Opciones}}{{$h := index $b.Habitaciones $i}}{{$el := index $d.Elegidas $i}}
+  <fieldset>
+    <legend>Habitación {{add $i 1}} · {{$h.Adultos}} {{if eq $h.Adultos 1}}adulto{{else}}adultos{{end}}{{with $h.Edades}} y menores de {{.}} años{{end}}</legend>
+    {{if $ops}}<div class="table-wrap">
+    <table class="grid">
+      <thead><tr><th></th><th>Habitación</th><th>Tarifa</th><th>Política</th><th class="num">Total</th></tr></thead>
+      <tbody>{{range $j, $o := $ops}}{{$q := $o.Cotizacion}}<tr>
+        <td><input type="radio" name="opcion{{add $i 1}}" value="{{$o.Clave}}" aria-label="Elegir" required {{if or (eq $el $o.Clave) (and (eq $el "") (eq $j 0))}}checked{{end}}></td>
+        <td><strong>{{$o.Tipo.Descripcion}}</strong>{{with $o.Tipo.Camas}}<br><small class="muted">{{.}}</small>{{end}}{{if le $o.Quedan 3}}<br><small class="vencido">{{if eq $o.Quedan 1}}queda 1{{else}}quedan {{$o.Quedan}}{{end}}</small>{{end}}</td>
+        <td>{{$o.Nombre}}{{with $o.Plan.Incluye}}<br><small>Incluye: {{.}}</small>{{end}}{{with $o.Paquete}}<br><small>{{.Texto}}</small>{{end}}
+          {{range $q.Promociones}}<br><small class="ok">{{.Nombre}}</small>{{end}}</td>
+        <td><small>{{$o.Plan.Politica.Texto}}</small></td>
+        <td class="num"><strong>{{index $d.Simbolo $q.Moneda}} {{amt0 $q.Total}}</strong>{{if $o.Soles}}<br><small>S/ {{amt0 $o.Soles}}</small>{{end}}
+          <details><summary><small>por noche</small></summary><small>{{range $q.Noches}}{{fecha .Fecha}}: {{amt0 .Precio}}{{if .Adicional}} (adicionales {{amt0 .Adicional}}){{end}}{{if .Descuento}} (descuento −{{amt0 .Descuento}}){{end}}<br>{{end}}</small></details></td>
+      </tr>{{end}}</tbody>
+    </table>
+    </div>{{else}}<p>No hay habitaciones libres para esta ocupación en esas fechas.</p>{{end}}
+  </fieldset>{{end}}
+  {{if eq $b.Moneda "USD"}}<p class="muted">El equivalente en soles es al tipo de cambio del hotel de hoy.</p>{{end}}
+  {{if $d.Completa}}
+
+  <fieldset>
+    <legend>Sus datos</legend>
+    <div class="form-grid">
+      <label>DNI, RUC, pasaporte o carné de extranjería <input name="doc" value="{{$rw.ClienteDoc}}" required autocomplete="off"></label>
+      <label class="wide">Nombre o razón social <input name="nombre" value="{{$rw.ClienteNombre}}" required autocomplete="name"></label>
+      <label>Correo <input type="email" name="correo" value="{{$rw.Correo}}" required autocomplete="email"></label>
+      <label>Teléfono <input name="telefono" value="{{$rw.Telefono}}" required inputmode="tel" autocomplete="tel"></label>
+      <label class="wide">Observaciones <input name="observaciones" value="{{$rw.Observaciones}}" placeholder="hora de llegada, pedidos especiales"></label>
+      <label class="hp" aria-hidden="true">No llenar <input name="sitio" tabindex="-1" autocomplete="off"></label>
+      {{with $w.Terminos}}<div class="wide"><strong>Términos de la reserva</strong><p class="muted pre">{{.}}</p></div>{{end}}
+      <label class="check wide"><input type="checkbox" name="acepto" {{if $rw.Consentimiento}}checked{{end}} required> Acepto los términos de la reserva y
+        autorizo a {{or $c.NombreComercial $c.RazonSocial}} a tratar mis datos personales para gestionar la reserva y mi estadía (Ley 29733).</label>
+    </div>
+  </fieldset>
+  <p class="muted">La reserva queda pendiente hasta que el hotel la confirme. Si pide adelanto, verá en su enlace cómo pagarlo y dónde enviar la
+    constancia{{if $w.Retencion}}; las habitaciones se retienen {{$w.Retencion}} minutos mientras tanto{{end}}.</p>
+  <div class="actions"><button class="primary">Reservar</button></div>
+  {{else}}<p>Alguna habitación no tiene disponibilidad: cambie las fechas o las personas, o comuníquese con el hotel.</p>{{end}}
+</form>
+{{else}}<p>No hay habitaciones disponibles para esas fechas y personas. Pruebe con otras fechas o comuníquese con el hotel.</p>{{end}}{{end}}
+
+<footer class="hot-web-pie">
+  <a class="libro" href="{{$w.LibroURL}}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M4 4.5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 4.5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg> Libro de Reclamaciones</a>
+  <p class="muted">{{or $c.RazonSocial $c.NombreComercial}} · RUC {{$c.RUC}}</p>
+</footer>
+</div>
+{{end}}

@@ -1089,3 +1089,18 @@
     if (i >= 0 && els[i + 1]) els[i + 1].focus();
   });
 })();
+
+// the hotel's public booking page: the rows of the rooms searched follow
+// how many rooms are chosen
+(function () {
+  var sel = document.querySelector("[data-hot-web-habitaciones]");
+  if (!sel) return;
+  function mostrar() {
+    var n = parseInt(sel.value, 10) || 1;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hot-web-fila]"), function (f) {
+      f.hidden = parseInt(f.getAttribute("data-hot-web-fila"), 10) > n;
+    });
+  }
+  sel.addEventListener("change", mostrar);
+  mostrar();
+})();

@@ -61,6 +61,22 @@
 {{if and $r.ID $r.Editable}}<form method="post" action="/hotel/reservas/{{$r.ID}}/cancelar" class="inline" data-confirm="¿Cancelar la reserva {{$r.Codigo}}?">
   <input type="hidden" name="csrf" value="{{$csrf}}"><input name="motivo" placeholder="Motivo de la cancelación" required aria-label="Motivo">
   <button class="danger">Cancelar reserva</button></form>{{end}}
+{{if $d.EnlaceReserva}}<p class="muted">Reserva hecha en la página web. Enlace del huésped: <a href="{{$d.EnlaceReserva}}" target="_blank" rel="noopener" class="code">{{$d.EnlaceReserva}}</a></p>{{end}}
+{{if $d.Constancias}}<h2 id="constancias">Constancias de pago</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Enviada</th><th>Fecha del pago</th><th>Medio</th><th>Operación</th><th class="num">Importe</th><th>Archivo</th><th>Estado</th><th></th></tr></thead>
+  <tbody>{{range $d.Constancias}}<tr><td>{{fechahora .Creado}}</td><td>{{fecha .Fecha}}</td><td>{{.Medio}}</td><td class="code">{{.Operacion}}</td>
+    <td class="num">{{index $d.Simbolo .Moneda}} {{amt0 .Importe}}</td>
+    <td><a href="/hotel/reservas/{{$r.ID}}/constancias/{{.ID}}" target="_blank" rel="noopener">{{.ArchivoNombre}}</a>{{with .Comentario}}<br><small class="muted">{{.}}</small>{{end}}</td>
+    <td>{{if eq .Estado "pendiente"}}<span class="badge">por revisar</span>{{else}}{{if eq .Estado "aceptado"}}Aceptada{{else}}Rechazada{{end}}{{with .Revisor}} por {{.}}{{end}}{{with .Nota}}: {{.}}{{end}}{{end}}</td>
+    <td>{{if eq .Estado "pendiente"}}<form method="post" action="/hotel/reservas/{{$r.ID}}/constancias/{{.ID}}" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input name="nota" placeholder="Motivo, si la rechaza" aria-label="Nota" size="16">
+      <button name="decision" value="aceptar">Aceptar</button> <button name="decision" value="rechazar" class="danger">Rechazar</button></form>{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+<p class="muted">Al aceptar una constancia, cobre el adelanto en Adelantos (medio transferencia, con el número de operación): sale su comprobante de
+  anticipo. Luego confirme la reserva.</p>{{end}}
 {{if $r.ID}}{{template "hot_adelantos" (dict "ConTC" .Data.ConTC "TC" .Data.TC "Lista" .Data.Adelantos "Accion" (printf "/hotel/reservas/%d/adelanto" $r.ID)
   "Abierta" (or $r.Editable (eq $r.Estado "en_casa")) "Medios" .Data.Medios "NombreMedio" .Data.NombreMedio "CSRF" $csrf "Moneda" $r.Moneda)}}{{end}}
 {{if and $r.ID .Data.PorAplicar (or (eq $r.Estado "cancelada") (eq $r.Estado "no_show"))}}

@@ -120,11 +120,19 @@ func (s *Server) renderReserva(w http.ResponseWriter, r *http.Request, res hotel
 		}
 	}
 	paquetes, _ := s.hot.Paquetes(r.Context(), se.EmpresaID, true)
+	var constancias []hotel.Constancia
+	enlaceReserva := ""
+	if res.ID != 0 {
+		constancias, _ = s.hot.Constancias(r.Context(), se.EmpresaID, res.ID)
+		if t := s.hot.EnlaceReserva(r.Context(), se.EmpresaID, res.ID); t != "" {
+			enlaceReserva = enlacePublico(r, se.LicenciaID, "hr", t)
+		}
+	}
 	s.render(w, r, "hot_reserva", page{Title: titulo, S: se, Active: "hot-reservas", Errors: errs, Data: map[string]any{
 		"R": res, "Filas": filas, "Tipos": tipos, "Habitaciones": habs, "Canales": hotel.Canales, "NombreCanal": hotel.NombreCanal,
 		"NombreEstado": hotel.NombreEstado, "Adelantos": adelantos, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "TC": tc, "ConTC": errTC == nil,
 		"PorAplicar": porAplicar, "Retener": min(retener, porAplicar[monedaRetener]), "MonedaRetener": monedaRetener, "Planes": planes,
-		"Paquetes": paquetes, "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda}})
+		"Paquetes": paquetes, "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda, "Constancias": constancias, "EnlaceReserva": enlaceReserva}})
 }
 
 // hotReservaGuardar saves a booking from its form.
@@ -290,7 +298,8 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 		case "plan":
 			err = s.hot.GuardarPlan(ctx, se.EmpresaID, hotel.Plan{Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"),
 				AjustePorcentaje: parseMonto(r.FormValue("ajuste_porcentaje")), AjusteImporte: parseMonto(r.FormValue("ajuste_importe")),
-				Incluye: r.FormValue("incluye"), Politica: politicaDe(r), Activo: r.FormValue("activo") == "on", Moneda: r.FormValue("moneda")})
+				Incluye: r.FormValue("incluye"), Politica: politicaDe(r), Activo: r.FormValue("activo") == "on", Moneda: r.FormValue("moneda"),
+				Web: r.FormValue("web") == "on"})
 			msg = "Plan tarifario guardado."
 		case "restriccion":
 			err = s.hot.GuardarRestriccion(ctx, se.EmpresaID, hotel.Restriccion{TipoID: atoi(r.FormValue("tipo"), 0), Desde: fechaDe(r, "desde"),
@@ -300,7 +309,7 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 			msg = "Restricción guardada."
 		case "paquete":
 			p := hotel.Paquete{Codigo: r.FormValue("codigo"), Nombre: r.FormValue("nombre"), PlanID: atoi(r.FormValue("plan"), 0),
-				PrecioNoche: montoOpcional(r.FormValue("precio_noche")), Activo: r.FormValue("activo") == "on"}
+				PrecioNoche: montoOpcional(r.FormValue("precio_noche")), Activo: r.FormValue("activo") == "on", Web: r.FormValue("web") == "on"}
 			for i := range r.Form["producto"] {
 				p.Componentes = append(p.Componentes, hotel.Componente{Producto: formCol(r, "producto", i), Cantidad: formCol(r, "cantidad", i),
 					Frecuencia: formCol(r, "frecuencia", i), Por: formCol(r, "por", i), Alimentacion: formCol(r, "alimentacion", i) == "on",
@@ -318,6 +327,11 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 			msg = "Promoción guardada."
 		case "tipo_cambio", "tipo_cambio_eliminar", "tc_margenes":
 			msg, err = s.guardarTipoCambio(r)
+		case "web":
+			err = s.hot.GuardarWeb(ctx, se.EmpresaID, hotel.Web{Activo: r.FormValue("web_activo") == "on", Rack: r.FormValue("web_rack") == "on",
+				Retencion: atoi(r.FormValue("web_retencion"), 30), LibroURL: r.FormValue("web_libro_url"), Terminos: r.FormValue("web_terminos"),
+				Pago: r.FormValue("web_pago")})
+			msg = "Reservas por internet guardadas."
 		case "restriccion_eliminar":
 			err = s.hot.EliminarRestriccion(ctx, se.EmpresaID, atoi(r.FormValue("id"), 0))
 			msg = "Restricción eliminada."
@@ -351,8 +365,13 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 	paquetes, _ := s.hot.Paquetes(ctx, se.EmpresaID, false)
 	promociones, _ := s.hot.Promociones(ctx, se.EmpresaID)
 	cajas, _ := s.pos.Cajas(ctx, se.EmpresaID, true)
+	web, _ := s.hot.ConfigWeb(ctx, se.EmpresaID)
+	enlaceWeb := ""
+	if web.Codigo != "" {
+		enlaceWeb = enlacePublico(r, se.LicenciaID, "hotel", web.Codigo)
+	}
 	s.render(w, r, "hot_config", page{Title: "Configuración del hotel", S: se, Active: "hot-config", Data: map[string]any{
-		"Cfg": cfg, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Planes": planes, "Restricciones": restricciones, "Paquetes": paquetes,
+		"Cfg": cfg, "Web": web, "EnlaceWeb": enlaceWeb, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Planes": planes, "Restricciones": restricciones, "Paquetes": paquetes,
 		"Promociones": promociones, "TC": s.tipoCambioVista(r), "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda,
 		"TiposPromocion": hotel.NombreTipoPromocion, "Frecuencias": hotel.NombreFrecuencia, "Pors": hotel.NombrePor, "Categorias": hotel.Categorias, "NombreCategoria": hotel.NombreCategoria,
 		"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"2", "Ma"}, {"3", "Mi"}, {"4", "Ju"}, {"5", "Vi"}, {"6", "Sá"}, {"7", "Do"}}}})

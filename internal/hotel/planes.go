@@ -125,6 +125,7 @@ type Plan struct {
 	Incluye          string
 	Politica
 	Activo bool
+	Web    bool // sold on the public booking page
 }
 
 // Ajuste is what the plan adds to (or takes from) a night of the rack at
@@ -150,13 +151,13 @@ func (p Plan) Derivacion() string {
 }
 
 const planSelect = `SELECT id, codigo, nombre, moneda, ajuste_porcentaje, ajuste_importe, incluye, dias_cancelacion, no_reembolsable, penalidad_tipo, penalidad,
-		adelanto_porcentaje, activo
+		adelanto_porcentaje, activo, web
 	FROM hot_planes`
 
 func scanPlan(row pgx.CollectableRow) (Plan, error) {
 	var p Plan
 	return p, row.Scan(&p.ID, &p.Codigo, &p.Nombre, &p.Moneda, &p.AjustePorcentaje, &p.AjusteImporte, &p.Incluye, &p.DiasCancelacion, &p.NoReembolsable,
-		&p.PenalidadTipo, &p.Penalidad, &p.AdelantoPorcentaje, &p.Activo)
+		&p.PenalidadTipo, &p.Penalidad, &p.AdelantoPorcentaje, &p.Activo, &p.Web)
 }
 
 func (s *Service) Planes(ctx context.Context, empresa int, soloActivos bool) ([]Plan, error) {
@@ -216,14 +217,14 @@ func (s *Service) GuardarPlan(ctx context.Context, empresa int, p Plan) error {
 		return errs
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO hot_planes (empresa_id, codigo, nombre, ajuste_porcentaje, ajuste_importe, incluye, dias_cancelacion,
-			no_reembolsable, penalidad_tipo, penalidad, adelanto_porcentaje, activo, moneda)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			no_reembolsable, penalidad_tipo, penalidad, adelanto_porcentaje, activo, moneda, web)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		ON CONFLICT (empresa_id, codigo) DO UPDATE SET nombre=EXCLUDED.nombre, moneda=EXCLUDED.moneda, ajuste_porcentaje=EXCLUDED.ajuste_porcentaje,
 			ajuste_importe=EXCLUDED.ajuste_importe, incluye=EXCLUDED.incluye, dias_cancelacion=EXCLUDED.dias_cancelacion,
 			no_reembolsable=EXCLUDED.no_reembolsable, penalidad_tipo=EXCLUDED.penalidad_tipo, penalidad=EXCLUDED.penalidad,
-			adelanto_porcentaje=EXCLUDED.adelanto_porcentaje, activo=EXCLUDED.activo`,
+			adelanto_porcentaje=EXCLUDED.adelanto_porcentaje, activo=EXCLUDED.activo, web=EXCLUDED.web`,
 		empresa, p.Codigo, p.Nombre, p.AjustePorcentaje, p.AjusteImporte, p.Incluye, p.DiasCancelacion, p.NoReembolsable, p.PenalidadTipo,
-		p.Penalidad, p.AdelantoPorcentaje, p.Activo, p.Moneda)
+		p.Penalidad, p.AdelantoPorcentaje, p.Activo, p.Moneda, p.Web)
 	return err
 }
 

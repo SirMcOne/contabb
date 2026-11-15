@@ -95,6 +95,9 @@ func (r Reserva) Total() money.Amount {
 	return t
 }
 
+// TotalLinea is what a room of the booking costs for all its nights.
+func (r Reserva) TotalLinea(l LineaReserva) money.Amount { return l.Precio * money.Amount(r.Noches()) }
+
 // Adelanto is the deposit the policies of its rooms ask to confirm it.
 func (r Reserva) Adelanto() money.Amount {
 	var t money.Amount
@@ -223,8 +226,14 @@ func (s *Service) Reservas(ctx context.Context, empresa int, f FiltroReservas) (
 }
 
 // vencerTentativas cancels the tentative bookings not confirmed in the days
-// the setup gives.
+// the setup gives, and those of the booking page whose hold ended with no
+// payment evidence.
 func (s *Service) vencerTentativas(ctx context.Context, empresa int) error {
+	if _, err := s.pool.Exec(ctx, `UPDATE hot_reservas SET estado='cancelada', motivo='Venció sin constancia de pago', modificado=now(),
+			retenida_hasta=NULL
+		WHERE empresa_id=$1 AND estado='tentativa' AND retenida_hasta < now()`, empresa); err != nil {
+		return err
+	}
 	cfg, err := s.Config(ctx, empresa)
 	if err != nil || cfg.DiasTentativa == 0 {
 		return err
@@ -457,6 +466,9 @@ func (s *Service) GuardarReserva(ctx context.Context, empresa, usuario int, r Re
 	}
 	if len(errs) > 0 {
 		return 0, errs
+	}
+	if err := s.vencerTentativas(ctx, empresa); err != nil {
+		return 0, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

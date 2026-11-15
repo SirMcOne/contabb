@@ -773,6 +773,13 @@ func (s *Server) routes() {
 	s.handle("GET /hotel/reservas/{id}", s.hotReserva, "hotel")
 	s.handle("POST /hotel/reservas", s.hotReservaGuardar, "hotel")
 	s.handle("POST /hotel/reservas/{id}/{accion}", s.hotReservaAccion, "hotel")
+	s.handle("GET /hotel/reservas/{id}/constancias/{cid}", s.hotConstanciaArchivo, "hotel")
+	s.handle("POST /hotel/reservas/{id}/constancias/{cid}", s.hotConstanciaRevisar, "hotel")
+	// the public booking page and a booking's private page, without a session
+	s.mux.HandleFunc("GET /p/hotel/{lic}/{codigo}", s.hotWeb)
+	s.mux.HandleFunc("POST /p/hotel/{lic}/{codigo}", s.hotWeb)
+	s.mux.HandleFunc("GET /p/hr/{lic}/{token}", s.hotWebReserva)
+	s.mux.HandleFunc("POST /p/hr/{lic}/{token}", s.hotWebReserva)
 	s.handle("GET /api/hotel/cotizar", s.apiHotCotizar, "hotel")
 	s.handle("GET /api/hotel/cliente", s.apiHotCliente, "hotel")
 	s.handle("GET /hotel/config", s.hotConfig, "hotel_config")

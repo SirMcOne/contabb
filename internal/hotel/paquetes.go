@@ -41,6 +41,7 @@ type Paquete struct {
 	Plan           string // its code
 	PrecioNoche    *money.Amount
 	Activo         bool
+	Web            bool // sold on the public booking page
 	Componentes    []Componente
 }
 
@@ -58,7 +59,7 @@ func (p Paquete) Texto() string {
 }
 
 func (s *Service) Paquetes(ctx context.Context, empresa int, soloActivos bool) ([]Paquete, error) {
-	rows, err := s.pool.Query(ctx, `SELECT q.id, q.codigo, q.nombre, COALESCE(q.plan_id, 0), COALESCE(p.codigo, ''), q.precio_noche, q.activo
+	rows, err := s.pool.Query(ctx, `SELECT q.id, q.codigo, q.nombre, COALESCE(q.plan_id, 0), COALESCE(p.codigo, ''), q.precio_noche, q.activo, q.web
 		FROM hot_paquetes q LEFT JOIN hot_planes p ON p.id = q.plan_id WHERE q.empresa_id=$1 AND (q.activo OR NOT $2) ORDER BY q.codigo`,
 		empresa, soloActivos)
 	if err != nil {
@@ -66,7 +67,7 @@ func (s *Service) Paquetes(ctx context.Context, empresa int, soloActivos bool) (
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Paquete, error) {
 		var p Paquete
-		return p, row.Scan(&p.ID, &p.Codigo, &p.Nombre, &p.PlanID, &p.Plan, &p.PrecioNoche, &p.Activo)
+		return p, row.Scan(&p.ID, &p.Codigo, &p.Nombre, &p.PlanID, &p.Plan, &p.PrecioNoche, &p.Activo, &p.Web)
 	})
 	if err != nil {
 		return nil, err
@@ -162,10 +163,11 @@ func (s *Service) GuardarPaquete(ctx context.Context, empresa int, p Paquete) er
 	}
 	defer tx.Rollback(ctx)
 	var id int
-	if err := tx.QueryRow(ctx, `INSERT INTO hot_paquetes (empresa_id, codigo, nombre, plan_id, precio_noche, activo) VALUES ($1,$2,$3,NULLIF($4, 0),$5,$6)
+	if err := tx.QueryRow(ctx, `INSERT INTO hot_paquetes (empresa_id, codigo, nombre, plan_id, precio_noche, activo, web)
+		VALUES ($1,$2,$3,NULLIF($4, 0),$5,$6,$7)
 		ON CONFLICT (empresa_id, codigo) DO UPDATE SET nombre=EXCLUDED.nombre, plan_id=EXCLUDED.plan_id, precio_noche=EXCLUDED.precio_noche,
-			activo=EXCLUDED.activo
-		RETURNING id`, empresa, p.Codigo, p.Nombre, p.PlanID, p.PrecioNoche, p.Activo).Scan(&id); err != nil {
+			activo=EXCLUDED.activo, web=EXCLUDED.web
+		RETURNING id`, empresa, p.Codigo, p.Nombre, p.PlanID, p.PrecioNoche, p.Activo, p.Web).Scan(&id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM hot_paquete_componentes WHERE paquete_id=$1`, id); err != nil {

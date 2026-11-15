@@ -205,6 +205,14 @@ legend { color: var(--muted); font-size: .88rem; padding: 0 .3rem; }
 .estado-pago-rechazado { color: var(--danger); }
 .estado-pago-pendiente { color: var(--warn); }
 .publica { max-width: 60rem; margin: 0 auto; }
+/* the hotel's public booking page */
+.hot-web-cab { border-bottom: 1px solid var(--line, #d0d7de); margin-bottom: 1rem; }
+.hot-web-cab h1 { margin-bottom: .25rem; }
+.hot-web-hab { display: flex; flex-wrap: wrap; gap: .75rem; }
+.hot-web-pie { margin-top: 2rem; border-top: 1px solid var(--line, #d0d7de); padding-top: 1rem; }
+.hot-web .libro { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+.hot-web .pre { white-space: pre-line; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .estado-oc-registrada { color: var(--ok, #1a7f37); }
 .estado-oc-anulada { color: var(--danger); }
 .estado-oc-emitida { color: var(--muted, #6b7280); }

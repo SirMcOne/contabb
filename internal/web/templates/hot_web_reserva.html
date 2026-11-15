@@ -1,0 +1,59 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$w := $d.W}}{{$r := $d.R}}{{$p := $d.P}}
+<div class="publica hot-web">
+<header class="hot-web-cab">
+  <h1>{{or $c.NombreComercial $c.RazonSocial}}</h1>
+  <p class="muted">{{$c.Direccion}}{{if $c.Distrito}} · {{$c.Distrito}}, {{$c.Provincia}}{{end}} · RUC {{$c.RUC}}</p>
+</header>
+<h2>Reserva {{$r.Codigo}} · {{if eq $r.Estado "tentativa"}}pendiente de confirmación{{else}}{{index $d.NombreEstado $r.Estado}}{{end}}</h2>
+{{if eq $r.Estado "cancelada"}}<p class="vencido">La reserva está cancelada{{with $r.Motivo}}: {{.}}{{end}}. Si ya pagó, comuníquese con el hotel.</p>{{end}}
+{{with $d.Hasta}}<p><strong>Envíe la constancia del adelanto hasta el {{fechahora .}}</strong>; si no, la reserva se cancela y las habitaciones se liberan.</p>{{end}}
+<dl class="facts">
+  <div><dt>Titular</dt><dd>{{$r.ClienteNombre}} · {{$r.ClienteDoc}}</dd></div>
+  <div><dt>Llegada</dt><dd>{{fecha $r.Llegada}}</dd></div>
+  <div><dt>Salida</dt><dd>{{fecha $r.Salida}}</dd></div>
+  <div><dt>Noches</dt><dd>{{$r.Noches}}</dd></div>
+</dl>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Habitación</th><th>Personas</th><th>Tarifa</th><th>Política de cancelación</th><th class="num">Total</th></tr></thead>
+  <tbody>{{range $r.Lineas}}<tr><td>{{.Tipo}}</td><td>{{.Adultos}} {{if eq .Adultos 1}}adulto{{else}}adultos{{end}}{{with .Edades}}, menores de {{.}} años{{end}}</td>
+    <td>{{or .Paquete .Plan "Tarifa del hotel"}}</td><td><small>{{.Politica.Texto}}</small></td>
+    <td class="num">{{$r.Simbolo}} {{amt0 ($r.TotalLinea .)}}</td></tr>{{end}}</tbody>
+  <tfoot><tr><th colspan="4">Total de la estadía (impuestos incluidos)</th><th class="num">{{$r.Simbolo}} {{amt0 $r.Total}}</th></tr>
+    {{if $r.Adelanto}}<tr><th colspan="4">Adelanto para confirmar la reserva</th><th class="num">{{$r.Simbolo}} {{amt0 $r.Adelanto}}</th></tr>{{end}}</tfoot>
+</table>
+</div>
+
+{{if and $r.Adelanto (or (eq $r.Estado "tentativa") (eq $r.Estado "confirmada"))}}
+<h2>Cómo pagar el adelanto</h2>
+<p class="pre">{{$w.Pago}}</p>
+<h3>Enviar la constancia de pago</h3>
+<form method="post" enctype="multipart/form-data" class="form-grid">
+  <label>Fecha del pago <input type="date" name="fecha" value="{{$p.Fecha.Format "2006-01-02"}}" required></label>
+  <label>Importe <input name="importe" value="{{$p.Importe.String}}" inputmode="decimal" class="num" required></label>
+  <label>Moneda <select name="moneda"><option value="PEN">Soles</option><option value="USD" {{if eq $p.Moneda "USD"}}selected{{end}}>Dólares</option></select></label>
+  <label>Medio <select name="medio">{{range $d.Medios}}<option {{if eq . $p.Medio}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Número de operación <input name="operacion" value="{{$p.Operacion}}"></label>
+  <label class="wide">Comentario <input name="comentario" value="{{$p.Comentario}}"></label>
+  <label class="wide">Constancia (imagen o PDF, hasta {{$d.MaxMB}} MB) <input type="file" name="archivo" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
+  <div class="actions wide"><button class="primary">Enviar constancia</button></div>
+</form>{{end}}
+
+{{if $d.Constancias}}<h3>Constancias enviadas</h3>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Enviada</th><th>Medio</th><th class="num">Importe</th><th>Estado</th></tr></thead>
+  <tbody>{{range $d.Constancias}}<tr><td>{{fechahora .Creado}}</td><td>{{.Medio}}{{with .Operacion}} · {{.}}{{end}}</td>
+    <td class="num">{{index $d.Simbolo .Moneda}} {{amt0 .Importe}}</td>
+    <td class="estado-pago-{{.Estado}}">{{if eq .Estado "pendiente"}}En revisión{{else if eq .Estado "aceptado"}}Aceptada{{else}}Rechazada{{with .Nota}}: {{.}}{{end}}{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+
+{{with $w.Terminos}}<h3>Términos de la reserva</h3><p class="muted pre">{{.}}</p>{{end}}
+<footer class="hot-web-pie">
+  <a class="libro" href="{{$w.LibroURL}}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M4 4.5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 4.5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg> Libro de Reclamaciones</a>
+  <p class="muted">{{or $c.RazonSocial $c.NombreComercial}} · RUC {{$c.RUC}}</p>
+</footer>
+</div>
+{{end}}
