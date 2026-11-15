@@ -209,7 +209,8 @@ type FolioSalida struct {
 	Adelantos                                                 bool
 	Exportacion                                               bool // lodging exported to the non-domiciled guest it is invoiced to
 
-	hospedaje *cpe.Hospedaje // the guest's data, once checked
+	hospedaje    *cpe.Hospedaje // the guest's data, once checked
+	serieFactura string         // the till's, for an exported lodging
 }
 
 // Checkout is a check-out: one FolioSalida per folio to invoice.
@@ -281,6 +282,12 @@ func (s *Service) CheckOut(ctx context.Context, empresa, usuario int, estadia in
 			h, err := exportacion(e, f, fs, Hoy())
 			if err != nil {
 				return out, err
+			}
+			// SUNAT takes an exported lodging only in a factura
+			if k, err := s.pos.Caja(ctx, empresa, cfg.CajaID); err != nil || k.SerieFactura == "" {
+				return out, contab.ValidationError{"la exportación de hospedaje se emite en factura: indique la serie de facturas de la caja de la recepción"}
+			} else {
+				fs.serieFactura = k.SerieFactura
 			}
 			fs.hospedaje = h
 			porFolio[f.Folio] = fs
@@ -417,7 +424,7 @@ func (s *Service) facturarFolio(ctx context.Context, empresa, usuario int, e Est
 		return pos.Resultado{}, err
 	}
 	if fs.hospedaje != nil {
-		if err := s.exportar(ctx, empresa, usuario, cid, fs.hospedaje); err != nil {
+		if err := s.exportar(ctx, empresa, usuario, cid, fs.hospedaje, fs.serieFactura); err != nil {
 			s.fac.Eliminar(ctx, empresa, cid)
 			return pos.Resultado{}, err
 		}
@@ -458,6 +465,10 @@ func exportacion(e Estadia, f Folio, fs FolioSalida, hoy time.Time) (*cpe.Hosped
 	if h == nil || doc == "" {
 		return nil, contab.ValidationError{"la exportación de hospedaje se factura al huésped no domiciliado: indique el documento de un huésped de la estadía"}
 	}
+	emisor := CodigoPais(h.Nacionalidad)
+	if emisor == "" {
+		return nil, contab.ValidationError{"registre la nacionalidad del huésped " + h.Nombre() + " como el país que emitió su pasaporte (por ejemplo, ESTADOS UNIDOS)"}
+	}
 	if h.TipoDoc != "7" && h.TipoDoc != "0" {
 		return nil, contab.ValidationError{"la exportación de hospedaje es para un huésped con pasaporte u otro documento extranjero, no con " + nombreDoc[h.TipoDoc]}
 	}
@@ -480,20 +491,20 @@ func exportacion(e Estadia, f Folio, fs FolioSalida, hoy time.Time) (*cpe.Hosped
 		return nil, contab.ValidationError{fmt.Sprintf("el huésped lleva más de %d días en el país: el hospedaje ya no es una exportación", DiasExportacion)}
 	}
 	return &cpe.Hospedaje{DocTipo: h.TipoDoc, DocNumero: h.NumeroDoc, Nombre: strings.ToUpper(h.Apellidos + ", " + h.Nombres),
-		PaisResidencia: pais, IngresoPais: h.IngresoPais.Format("2006-01-02"), Ingreso: e.Llegada.Format("2006-01-02"),
+		PaisResidencia: pais, PaisPasaporte: emisor, IngresoPais: h.IngresoPais.Format("2006-01-02"), Ingreso: e.Llegada.Format("2006-01-02"),
 		Salida: hoy.Format("2006-01-02"), Dias: dias}, nil
 }
 
 // exportar turns the draft of a folio into lodging exported to a
-// non-domiciled guest: operation 0202, every line without IGV (export) and
-// the guest's data.
-func (s *Service) exportar(ctx context.Context, empresa, usuario int, cid int64, h *cpe.Hospedaje) error {
+// non-domiciled guest: a factura of the till's series, operation 0202,
+// every line without IGV (export) and the guest's data.
+func (s *Service) exportar(ctx context.Context, empresa, usuario int, cid int64, h *cpe.Hospedaje, serie string) error {
 	d, err := s.fac.Documento(ctx, empresa, cid)
 	if err != nil {
 		return err
 	}
 	v := d.Datos
-	v.Operacion, v.Hospedaje, v.ClienteTipoDoc = cpe.OperacionHospedaje, h, h.DocTipo
+	v.Operacion, v.Hospedaje, v.ClienteTipoDoc, v.Tipo, v.Serie = cpe.OperacionHospedaje, h, h.DocTipo, cpe.Factura, serie
 	for i := range v.Items {
 		v.Items[i].TipoIGV = cpe.IGVExportacion
 	}

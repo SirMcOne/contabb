@@ -65,7 +65,7 @@ func TestExportacion(t *testing.T) {
 	d, err := s.fac.Documento(ctx, emp, out.Comprobantes[0].CpeID)
 	must(err)
 	v := d.Datos
-	if v.Operacion != cpe.OperacionHospedaje || v.Tipo != cpe.Boleta || v.ClienteTipoDoc != "7" || v.Totales.IGV != "0.00" || v.Totales.Total != "127.12" ||
+	if v.Operacion != cpe.OperacionHospedaje || v.Tipo != cpe.Factura || v.Serie != "F001" || v.Hospedaje.PaisPasaporte != "US" || v.ClienteTipoDoc != "7" || v.Totales.IGV != "0.00" || v.Totales.Total != "127.12" ||
 		v.Items[0].TipoIGV != cpe.IGVExportacion || v.Hospedaje == nil || v.Hospedaje.PaisResidencia != "US" || v.Hospedaje.Dias != 1 ||
 		v.Hospedaje.Nombre != "SMITH, JOHN" || v.Hospedaje.IngresoPais != hoy.AddDate(0, 0, -3).Format("2006-01-02") {
 		t.Errorf("exported voucher %d %s %s %+v %+v", v.Operacion, v.Tipo, v.ClienteTipoDoc, v.Totales, v.Hospedaje)
@@ -84,7 +84,8 @@ func TestExportacion(t *testing.T) {
 // TestCodigoPais checks the countries guests write.
 func TestCodigoPais(t *testing.T) {
 	for nombre, codigo := range map[string]string{"Estados Unidos": "US", "ESTADOS UNIDOS": "US", "usa": "US", "España": "ES", "ESPANA": "ES",
-		"Perú": "PE", "de": "DE", "Reino  Unido": "GB", "Holanda": "NL", "Narnia": ""} {
+		"Perú": "PE", "de": "DE", "Reino  Unido": "GB", "Holanda": "NL", "Narnia": "", "ESTADOUNIDENSE": "US", "Española": "ES",
+		"BRASILEÑA": "BR"} {
 		if got := CodigoPais(nombre); got != codigo {
 			t.Errorf("%s: %q, want %q", nombre, got, codigo)
 		}

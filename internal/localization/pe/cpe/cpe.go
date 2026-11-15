@@ -513,8 +513,13 @@ func validarHospedaje(c *Comprobante) Errores {
 	if len(h.PaisResidencia) != 2 || strings.EqualFold(h.PaisResidencia, "PE") {
 		errs = append(errs, "exportación de hospedaje: el país de residencia del huésped debe ser otro país (código de dos letras)")
 	}
-	if h.PaisPasaporte != "" && len(h.PaisPasaporte) != 2 {
-		errs = append(errs, "exportación de hospedaje: el país de emisión del pasaporte va con su código de dos letras")
+	// SUNAT (catalogue 51 and rule 3138): only a factura, with the country
+	// that issued the guest's document
+	if c.Tipo != Factura {
+		errs = append(errs, "la exportación de hospedaje se emite en factura")
+	}
+	if len(h.PaisPasaporte) != 2 {
+		errs = append(errs, "exportación de hospedaje: indique el país de emisión del pasaporte (código de dos letras)")
 	}
 	pais, ingreso, salida := fecha("fecha de ingreso al país", h.IngresoPais), fecha("fecha de ingreso al establecimiento", h.Ingreso),
 		fecha("fecha de salida del establecimiento", h.Salida)

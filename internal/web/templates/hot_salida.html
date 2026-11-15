@@ -35,8 +35,8 @@
       <label class="check wide"><input type="checkbox" name="{{$f}}_exportacion" {{if .In.Exportacion}}checked{{end}}> Exportación de servicios de hospedaje
         (huésped no domiciliado, sin IGV)</label>
       <p class="wide muted">La exportación va a nombre del huésped con pasaporte u otro documento extranjero, que reside fuera del Perú y lleva hasta
-        60 días en el país (registre su país de residencia y su fecha de ingreso al país). El folio solo lleva noches: pase los consumos al otro
-        folio. Se emite por el envío directo a SUNAT.</p>
+        60 días en el país (registre su nacionalidad, su país de residencia y su fecha de ingreso al país). El folio solo lleva noches: pase los
+        consumos al otro folio. Sale en factura (SUNAT no la acepta en boleta), con la serie de facturas de la caja, por el envío directo a SUNAT.</p>
       <p class="wide">Por cobrar: <strong>S/ {{amt0 .Saldo}}</strong>{{if and $d.PorAplicar (not .In.Adelantos)}} (sin los adelantos){{end}}</p>
       {{range $d.Medios}}{{$usd := usdMedio .}}{{if or (not $usd) $d.ConTC}}<label>{{index $nm .}}{{if $usd}} (US$){{end}} <input name="{{$f}}_{{.}}" value="{{index $m .}}" inputmode="decimal" class="num"></label>{{end}}{{end}}
       {{if $d.ConTC}}<label>Vuelto en <select name="{{$f}}_vuelto_moneda"><option value="">Automático</option><option value="PEN">Soles</option>

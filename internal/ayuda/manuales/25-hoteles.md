@@ -339,11 +339,13 @@ El hospedaje a un extranjero no domiciliado es una **exportación de servicios**
 permanencia no pasa de **60 días**. Marque en el folio **Exportación de servicios de hospedaje**:
 
 - el comprobante va a nombre del **huésped**, con **pasaporte** u otro documento extranjero (no DNI ni carné de extranjería);
-- el huésped debe tener registrado su **país de residencia** (fuera del Perú) y su **fecha de ingreso al país**, y no llevar más de 60 días;
+- el huésped debe tener registrada su **nacionalidad** (el país que emitió su pasaporte: «Estados Unidos» o «estadounidense»), su **país
+  de residencia** (fuera del Perú) y su **fecha de ingreso al país**, y no llevar más de 60 días;
 - el folio solo puede llevar **noches**: pase los consumos y servicios al otro folio, que se factura con IGV;
-- sale una boleta (o factura) con el tipo de operación **0202** y todas sus líneas como exportación, con los datos del huésped que pide SUNAT
-  en cada línea (documento, nombre, país de residencia, ingreso al país, ingreso y salida del establecimiento, días de permanencia). El
-  precio es el valor sin IGV de la tarifa.
+- sale siempre una **factura** (SUNAT no acepta la exportación de hospedaje en boleta), con la serie de facturas de la caja de la
+  recepción, el tipo de operación **0202** y todas sus líneas como exportación, con los datos del huésped que pide SUNAT en cada línea
+  (documento, país que lo emitió, nombre, país de residencia, ingreso al país, ingreso y salida del establecimiento, días de permanencia).
+  El precio es el valor sin IGV de la tarifa. Se puede emitir en soles o en dólares (comprobado en el ambiente beta de SUNAT).
 
 Se emite por el **envío directo a SUNAT** (con certificado); con NUBEFACT todavía no está disponible. La alimentación incluida también
 puede calificar como exportación; contabb la deja con IGV, del lado seguro. Revise con su contador los requisitos vigentes y cómo se acredita

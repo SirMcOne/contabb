@@ -11,9 +11,9 @@ import (
 // non-domiciled guest: its validation and the 0202 XML with the guest's
 // data on each line (catalogue 55).
 func TestHospedajeNoDomiciliado(t *testing.T) {
-	h := &cpe.Hospedaje{DocTipo: "7", DocNumero: "X1234567", Nombre: "SMITH, JOHN", PaisResidencia: "US", IngresoPais: "2026-11-01",
+	h := &cpe.Hospedaje{DocTipo: "7", DocNumero: "X1234567", Nombre: "SMITH, JOHN", PaisResidencia: "US", PaisPasaporte: "US", IngresoPais: "2026-11-01",
 		Ingreso: "2026-11-02", Salida: "2026-11-05", Dias: 3}
-	v := &cpe.Comprobante{Tipo: cpe.Boleta, Serie: "B001", Numero: 9, FechaEmision: "2026-11-05", Moneda: "PEN", Operacion: cpe.OperacionHospedaje,
+	v := &cpe.Comprobante{Tipo: cpe.Factura, Serie: "F001", Numero: 9, FechaEmision: "2026-11-05", Moneda: "PEN", Operacion: cpe.OperacionHospedaje,
 		ClienteTipoDoc: "7", ClienteDoc: "X1234567", ClienteNombre: "JOHN SMITH", Hospedaje: h,
 		Items: []cpe.Item{{Unidad: "ZZ", Descripcion: "ALOJAMIENTO", Cantidad: "3", ValorUnitario: "127.1186440678", TipoIGV: cpe.IGVExportacion}}}
 	if err := cpe.Calcular(v); err != nil {
@@ -27,6 +27,8 @@ func TestHospedajeNoDomiciliado(t *testing.T) {
 	}
 	for _, mal := range []func(c *cpe.Comprobante){
 		func(c *cpe.Comprobante) { c.Hospedaje = nil },
+		func(c *cpe.Comprobante) { c.Tipo = cpe.Boleta },
+		func(c *cpe.Comprobante) { x := *h; x.PaisPasaporte = ""; c.Hospedaje = &x },
 		func(c *cpe.Comprobante) { x := *h; x.PaisResidencia = "PE"; c.Hospedaje = &x },
 		func(c *cpe.Comprobante) { x := *h; x.Dias = 61; c.Hospedaje = &x },
 		func(c *cpe.Comprobante) { x := *h; x.DocTipo = "1"; c.Hospedaje = &x },
@@ -55,7 +57,7 @@ func TestHospedajeNoDomiciliado(t *testing.T) {
 			t.Errorf("XML missing %s", w)
 		}
 	}
-	if strings.Count(xml, "AdditionalItemProperty>") != 2*9 {
+	if strings.Count(xml, "AdditionalItemProperty>") != 2*10 || !strings.Contains(xml, ">4000</cbc:NameCode>") {
 		t.Errorf("properties %d", strings.Count(xml, "AdditionalItemProperty>")/2)
 	}
 }
