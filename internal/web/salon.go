@@ -114,7 +114,7 @@ func (s *Server) poPedido(w http.ResponseWriter, r *http.Request) {
 	}
 	se := sess(r)
 	ctx := r.Context()
-	ps, _, err := s.productosCaja(ctx, se.EmpresaID, primeroNoVacio(p.Lista, caja.Lista))
+	ps, _, err := s.productosCaja(ctx, se.EmpresaID, primeroNoVacio(p.Lista, caja.Lista), false)
 	if err != nil {
 		s.serverError(w, err)
 		return

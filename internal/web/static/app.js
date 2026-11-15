@@ -140,42 +140,77 @@
   });
   if (document.querySelector("[data-autoimprimir]")) setTimeout(function () { window.print(); }, 300);
   document.querySelectorAll("form[data-pos]").forEach(function (f) {
-    var precios = {};
-    document.querySelectorAll("#po-productos option").forEach(function (o) { precios[o.value.toUpperCase()] = parseFloat(o.dataset.precio); });
+    var precios = {}, monedas = {};
+    document.querySelectorAll("#po-productos option").forEach(function (o) {
+      precios[o.value.toUpperCase()] = parseFloat(o.dataset.precio);
+      monedas[o.value.toUpperCase()] = o.dataset.moneda || "PEN";
+    });
     var num = function (v) { var n = parseFloat(String(v || "").replace(/,/g, "")); return isNaN(n) ? 0 : n; };
     var fmt = function (n) { return n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var r2 = function (n) { return Math.round(n * 100) / 100; };
     var calcular = function () {
+      // dollars are worth the commercial buying rate; in a voucher in dollars the soles, the selling rate
+      var tcEl = f.querySelector("[data-pos-tc]"), tc = tcEl ? num(tcEl.dataset.posTc) : 0, tv = tcEl ? num(tcEl.dataset.posTcVenta) : 0;
+      var monEl = f.querySelector("[name=moneda]:checked"), enUSD = !!monEl && monEl.value === "USD" && tc > 0 && tv > 0;
       var total = 0;
       f.querySelectorAll("[data-pos-fila]").forEach(function (tr) {
         var cod = tr.querySelector("[name=producto]").value.trim().toUpperCase();
         var p = precios[cod];
+        // a price in soles goes to dollars at the buying rate; one in dollars is sold only in dollars
+        if (p >= 0 && enUSD && monedas[cod] !== "USD") { p = p / tc; }
+        if (p >= 0 && !enUSD && monedas[cod] === "USD") { p = -1; }
         var cant = tr.querySelector("[name=cantidad]").value.trim() === "" ? 1 : num(tr.querySelector("[name=cantidad]").value);
-        var imp = cod && p >= 0 ? Math.round(p * cant * 100) / 100 : 0;
+        var imp = cod && p >= 0 ? r2(p * cant) : 0;
         tr.querySelector("[data-pos-precio]").textContent = cod && p >= 0 ? fmt(p) : "";
         tr.querySelector("[data-pos-importe]").textContent = imp ? fmt(imp) : "";
         total += imp;
       });
-      // dollars are worth the commercial buying rate
-      var tcEl = f.querySelector("[data-pos-tc]"), tc = tcEl ? num(tcEl.dataset.posTc) : 0;
+      total = r2(total);
+      var simbolo = f.querySelector("[data-pos-simbolo]");
+      if (simbolo) simbolo.textContent = enUSD ? "US$" : "S/";
       var otros = 0, efectivo = 0, dolares = 0;
       f.querySelectorAll("[data-pos-medio]").forEach(function (i) {
-        var v = num(i.value);
+        var v = num(i.value), usd = i.hasAttribute("data-pos-usd");
         if (i.dataset.posMedio === "efectivo") { efectivo = v; }
         else if (i.dataset.posMedio === "efectivo_usd") { dolares = v; }
-        else if (i.hasAttribute("data-pos-usd")) { otros += Math.round(v * tc * 100) / 100; }
-        else { otros += v; }
+        else if (enUSD) { otros += usd ? v : r2(v / tv); }
+        else { otros += usd ? r2(v * tc) : v; }
       });
       f.querySelector("[data-pos-total]").textContent = total ? fmt(total) : "—";
-      var debe = total - otros, valorUSD = Math.round(dolares * tc * 100) / 100;
-      var vuelto = (efectivo > 0 || dolares > 0) && debe > 0 ? efectivo + valorUSD - debe : 0;
-      var texto = vuelto < 0 ? "faltan S/ " + fmt(-vuelto) : "S/ " + fmt(vuelto);
-      var elegido = f.querySelector("[name=vuelto_moneda]:checked"), en = elegido ? elegido.value : "";
-      // change in dollars: suggested when only dollars were handed, always with its value in soles
-      if (vuelto > 0 && dolares > 0 && tc > 0 && (en === "USD" || en === "" && efectivo === 0) && efectivo <= debe) {
-        texto = "US$ " + fmt(Math.round(vuelto / tc * 100) / 100) + " (S/ " + fmt(vuelto) + ")";
+      var debe = r2(total - otros), elegido = f.querySelector("[name=vuelto_moneda]:checked"), en = elegido ? elegido.value : "";
+      var texto = "—";
+      if (enUSD) {
+        texto = "US$ 0.00";
+        if (debe > 0 && (efectivo > 0 || dolares > 0)) {
+          // the dollars handed leave so much to pay, in soles at the selling rate
+          var faltaUSD = Math.max(r2(debe - dolares), 0), faltaPEN = r2(faltaUSD * tv);
+          var vm = en || (efectivo === 0 && dolares > 0 ? "USD" : "PEN");
+          if (efectivo < faltaPEN) {
+            texto = efectivo === 0 ? "faltan US$ " + fmt(faltaUSD) : "faltan S/ " + fmt(r2(faltaPEN - efectivo));
+          } else if (vm === "USD") {
+            if (dolares === 0 || efectivo > r2(debe * tv)) {
+              texto = "el vuelto en dólares sale de los dólares: elija soles";
+            } else {
+              var v = r2(dolares - (debe - Math.min(r2(efectivo / tv), debe)));
+              texto = "US$ " + fmt(v) + " (S/ " + fmt(r2(v * tc)) + ")";
+            }
+          } else {
+            // the dollars pay first; the dollars left over go back in soles at the buying rate
+            texto = "S/ " + fmt(dolares >= debe ? r2(r2((dolares - debe) * tc) + efectivo) : r2(efectivo - faltaPEN));
+          }
+        }
+      } else {
+        var valorUSD = r2(dolares * tc);
+        var vuelto = (efectivo > 0 || dolares > 0) && debe > 0 ? r2(efectivo + valorUSD - debe) : 0;
+        texto = vuelto < 0 ? "faltan S/ " + fmt(-vuelto) : "S/ " + fmt(vuelto);
+        // change in dollars: suggested when only dollars were handed, always with its value in soles
+        if (vuelto > 0 && dolares > 0 && tc > 0 && (en === "USD" || en === "" && efectivo === 0) && efectivo <= debe) {
+          texto = "US$ " + fmt(r2(vuelto / tc)) + " (S/ " + fmt(vuelto) + ")";
+        }
       }
       f.querySelector("[data-pos-vuelto]").textContent = texto;
     };
+    f.querySelectorAll("[name=moneda]").forEach(function (r) { r.addEventListener("change", calcular); });
     f.querySelectorAll("[name=vuelto_moneda]").forEach(function (r) { r.addEventListener("change", calcular); });
     f.addEventListener("input", calcular);
     // a barcode reader ends with Enter: go to the next row, do not submit

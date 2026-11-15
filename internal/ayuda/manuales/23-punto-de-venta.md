@@ -118,8 +118,27 @@ Atajos de teclado: **F2** cobra, **F4** pone la venta en espera y **Esc** borra 
 Con el permiso **pos_precios**, el cajero puede elegir otra **lista de precios** para esa venta, por ejemplo la de mayoristas. El comprobante
 sale con los precios de esa lista.
 
-No se venden en el punto de venta los productos con precio en dólares ni los que se controlan por número de serie: véndalos desde
-Facturación. El comprobante sale en soles aunque se pague en dólares.
+No se venden en el punto de venta los productos que se controlan por número de serie: véndalos desde Facturación.
+
+### Boleta o factura en dólares
+
+Si la empresa tiene tipo de cambio comercial para el día, la pantalla ofrece la **Moneda** del comprobante: **Soles** (la de siempre) o
+**Dólares**. En dólares:
+
+- Los **precios en soles** pasan a dólares a la **compra** del tipo de cambio comercial: es lo mismo que el cliente pagaría en dólares por la
+  boleta en soles. Los productos con **precio en dólares** se venden a su precio, y solo en un comprobante en dólares.
+- El comprobante lleva el **tipo de cambio de SUNAT** (venta) del día: con él se hacen su asiento, el registro de ventas y el IGV en soles.
+- Se cobra **al contado**: el crédito, las notas de venta y el cargo a habitación siguen en soles.
+- El cliente puede pagar en dólares o en **soles**: los soles (efectivo, tarjeta, Yape / Plin, transferencia) valen la **venta** del tipo de
+  cambio comercial (el cliente compra los dólares). Por ejemplo, US$ 10 se pagan con S/ 10 × venta.
+- El **vuelto**: en dólares, de los dólares entregados (los soles pagan primero). En **soles**, aunque el cliente haya pagado solo con
+  dólares: los dólares pagan primero, los soles entregados se devuelven y los dólares que sobran se devuelven en soles a la **compra**,
+  del cajón de soles. Por ejemplo, con US$ 20 por un consumo de US$ 3.84 y compra a 3.38, el vuelto es S/ 54.62. La pantalla muestra
+  el vuelto en la moneda elegida en **Vuelto en**; el turno registra cada salida en su moneda, para que el arqueo cuadre.
+
+El turno muestra el total vendido en soles y en dólares, y el desglose por documento, almacén y área separa las ventas en dólares. El
+arqueo cuenta el dinero por su moneda, sea cual sea la del comprobante: los soles entregados por una boleta en dólares van al efectivo en
+soles.
 
 Si la caja envía al cobrar y el comprobante no se puede enviar (por ejemplo, sin conexión con SUNAT):
 
@@ -258,6 +277,15 @@ Al cerrar, los pagos se registran como **recibos de cobranza**: uno por medio de
 Un recibo de un medio en dólares lleva la cuenta en moneda extranjera con los **dólares recibidos** al tipo de cambio de SUNAT del día, el
 vuelto en soles que salió del cajón y los comprobantes por lo que pagaron en soles. La diferencia entre el tipo de cambio comercial y el de
 SUNAT va sola a la cuenta de **ganancia** o **pérdida por diferencia de cambio** de la empresa.
+
+Los comprobantes en dólares tienen sus propios recibos, en dólares: cada comprobante se salda a los soles con que se registró. Con dinero en
+dólares, entran los dólares recibidos al tipo de cambio de SUNAT y, si hubo vuelto en soles, su salida del cajón; con dinero en soles,
+entran los soles recibidos. La diferencia va igual a la cuenta de diferencia de cambio.
+
+Un **adelanto** se cobra en soles o en dólares, y solo se aplica a un comprobante de su misma moneda (SUNAT no lo controla, contabb sí): si
+el cliente quiere el comprobante en otra moneda, anule el adelanto con su nota de crédito o devuélvalo. El adelanto en dólares sin
+comprobante se registra en la cuenta de anticipos en dólares; al aplicarlo, el anticipo y el comprobante salen cada uno a sus propios
+soles y la diferencia va a diferencia de cambio.
 
 Las ventas cuyo comprobante aún no tiene asiento (no aceptado) quedan con el **cobro por registrar**. Cuando el comprobante sea aceptado, use **Registrar cobros pendientes** en el turno.
 

@@ -154,7 +154,8 @@ Al guardar, contabb genera el asiento en el subdiario de cobranzas:
 En una cobranza **en dólares**, cada documento sale con sus propios soles (los del tipo de cambio de su emisión) y el dinero entra al tipo
 de cambio compra del día del cobro: la diferencia va sola a la cuenta de ganancia o de pérdida por diferencia de cambio de la empresa (ver
 **Diferencia de cambio realizada** en el manual de comprobantes contables). Los cobros en dólares de documentos en soles (en la caja del
-punto de venta) entran a la cuenta en dólares al tipo de cambio de SUNAT y la diferencia va igual a esas cuentas.
+punto de venta) entran a la cuenta en dólares al tipo de cambio de SUNAT y la diferencia va igual a esas cuentas. Los cobros en soles de
+documentos en dólares (también en la caja) llevan los soles recibidos, y cada documento sale a sus propios soles.
 
 Los recibos se numeran RC-000001, RC-000002… Para revertir un cobro, anule su asiento: el recibo queda anulado y los documentos vuelven a tener saldo.
 

@@ -289,6 +289,7 @@ type Desglose struct {
 	Clave, Nombre string
 	Ventas        int // vouchers; for warehouses and areas, the lines
 	Total         money.Amount
+	Moneda        string // of the total: the sales in each currency go apart
 }
 
 var nombreDocumento = map[string]string{cpe.Factura: "Facturas", cpe.Boleta: "Boletas", cpe.NotaCredito: "Notas de crédito",
@@ -299,15 +300,15 @@ var nombreDocumento = map[string]string{cpe.Factura: "Facturas", cpe.Boleta: "Bo
 func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error {
 	rows, err := s.pool.Query(ctx, `SELECT CASE WHEN v.anticipo_doc <> '' THEN 'AN'
 			WHEN EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND p.medio = '`+MedioHabitacion+`') THEN 'HA'
-			ELSE COALESCE(c.tipo, 'OV') END, count(*)::int, sum(v.total)
+			ELSE COALESCE(c.tipo, 'OV') END, count(*)::int, sum(v.total), v.moneda
 		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id
-		WHERE v.turno_id=$1 GROUP BY 1 ORDER BY 1`, r.ID)
+		WHERE v.turno_id=$1 GROUP BY 1, 4 ORDER BY 4 DESC, 1`, r.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var d Desglose
-		if err := rows.Scan(&d.Clave, &d.Ventas, &d.Total); err != nil {
+		if err := rows.Scan(&d.Clave, &d.Ventas, &d.Total, &d.Moneda); err != nil {
 			rows.Close()
 			return err
 		}
@@ -319,7 +320,7 @@ func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error 
 	// from and the area
 	lineas := `SELECT CASE WHEN p.inventariable THEN COALESCE(NULLIF(it.x->>'almacen', ''),
 				(SELECT almacen FROM inventario_config WHERE empresa_id=$2), '') ELSE '' END AS almacen,
-			COALESCE(it.x->>'area', '') AS area, (it.x->>'total')::numeric AS total
+			COALESCE(it.x->>'area', '') AS area, (it.x->>'total')::numeric AS total, v.moneda
 		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 			CROSS JOIN LATERAL jsonb_array_elements(COALESCE(c.datos, o.datos)->'items') it(x)
 			LEFT JOIN productos p ON p.empresa_id = $2 AND p.codigo = upper(it.x->>'producto')
@@ -330,16 +331,16 @@ func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error 
 	}{{"almacen", "almacenes", "Sin almacén (servicios y no inventariables)", &r.PorAlmacen},
 		{"area", "pos_areas", "Sin área", &r.PorArea}} {
 		rows, err := s.pool.Query(ctx, `WITH l AS (`+lineas+`)
-			SELECT l.`+g.col+`, COALESCE(x.descripcion, ''), count(*)::int, round(sum(l.total), 2)::text
+			SELECT l.`+g.col+`, COALESCE(x.descripcion, ''), count(*)::int, round(sum(l.total), 2)::text, l.moneda
 			FROM l LEFT JOIN `+g.tabla+` x ON x.empresa_id = $2 AND x.codigo = l.`+g.col+`
-			GROUP BY 1, 2`, r.ID, empresa)
+			GROUP BY 1, 2, 5`, r.ID, empresa)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
 			var d Desglose
 			var total string
-			if err := rows.Scan(&d.Clave, &d.Nombre, &d.Ventas, &total); err != nil {
+			if err := rows.Scan(&d.Clave, &d.Nombre, &d.Ventas, &total, &d.Moneda); err != nil {
 				rows.Close()
 				return err
 			}
@@ -353,7 +354,13 @@ func (s *Service) desglosar(ctx context.Context, empresa int, r *Resumen) error 
 			*g.dest = append(*g.dest, d)
 		}
 		rows.Close()
-		sort.Slice(*g.dest, func(i, j int) bool { return (*g.dest)[i].Total > (*g.dest)[j].Total })
+		sort.Slice(*g.dest, func(i, j int) bool {
+			a, b := (*g.dest)[i], (*g.dest)[j]
+			if a.Moneda != b.Moneda {
+				return a.Moneda == "PEN"
+			}
+			return a.Total > b.Total
+		})
 	}
 	return nil
 }
@@ -367,10 +374,12 @@ type VentaArea struct {
 
 // VentasPorArea sums the lines of the till vouchers accepted and the
 // sales orders issued at the tills between two dates (their own vouchers
-// are left out) by area and cost centre; credit notes subtract.
+// are left out) by area and cost centre, in soles (a voucher in dollars at
+// its own rate, SUNAT's); credit notes subtract.
 func (s *Service) VentasPorArea(ctx context.Context, empresa int, desde, hasta time.Time) ([]VentaArea, error) {
 	rows, err := s.pool.Query(ctx, `WITH l AS (
-			SELECT CASE WHEN c.tipo = '07' THEN -1 ELSE 1 END AS signo, it.x
+			SELECT CASE WHEN c.tipo = '07' THEN -1 ELSE 1 END * CASE WHEN c.datos->>'moneda' = 'USD' THEN (c.datos->>'tipo_cambio')::numeric
+				ELSE 1 END AS signo, it.x
 			FROM pos_ventas v JOIN cpe c ON c.id = v.cpe_id CROSS JOIN LATERAL jsonb_array_elements(c.datos->'items') it(x)
 			WHERE v.empresa_id=$1 AND c.estado IN ('aceptado', 'baja_pendiente') AND c.fecha_emision BETWEEN $2 AND $3
 			UNION ALL

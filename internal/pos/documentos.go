@@ -192,9 +192,10 @@ type pagoPendiente struct {
 	cuenta, anexo, tipoDoc, numDoc string
 	orden                          int64
 	ordenCodigo, cliente, nombre   string
-	// a payment in dollars: the dollars that came in and the soles given back out of it
+	// the money's currency, what came in in it and the soles given back out of it
 	moneda                string
 	importeMoneda, vuelto money.Amount
+	ventaMoneda           string // the sale's, of importe: PEN or USD
 }
 
 // cpeDeVenta is the voucher of a till sale: its own, the accepted one that
@@ -233,7 +234,7 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 			-- a deposit with its own voucher is collected against it, as a sale
 			COALESCE('OV-' || lpad(o.numero::text, 6, '0'), CASE WHEN v.cpe_id IS NULL THEN NULLIF(v.anticipo_doc, '') END, ''),
 			COALESCE(o.cliente_doc, v.cliente_doc), COALESCE(o.cliente_nombre, v.cliente_nombre),
-			p.moneda, COALESCE(p.importe_moneda, p.importe), p.vuelto
+			p.moneda, p.importe_moneda, p.vuelto, v.moneda
 		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		`+cpeDeVenta+`
 		WHERE v.turno_id=$1 AND `+pagoPorRegistrar+` ORDER BY v.id`, turno)
@@ -244,18 +245,19 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 	for rows.Next() {
 		var p pagoPendiente
 		if err := rows.Scan(&p.venta, &p.medio, &p.importe, &p.fecha, &p.cuenta, &p.anexo, &p.tipoDoc, &p.numDoc, &p.orden, &p.ordenCodigo,
-			&p.cliente, &p.nombre, &p.moneda, &p.importeMoneda, &p.vuelto); err != nil {
+			&p.cliente, &p.nombre, &p.moneda, &p.importeMoneda, &p.vuelto, &p.ventaMoneda); err != nil {
 			rows.Close()
 			return 0, 0, err
 		}
 		pend = append(pend, p)
 	}
 	rows.Close()
-	// a receipt (or an advance) per means of payment and day
+	// a receipt (or an advance) per means of payment, day and currency of the sales
 	type clave struct {
 		medio    string
 		fecha    time.Time
 		anticipo bool
+		moneda   string
 	}
 	grupos := map[clave][]pagoPendiente{}
 	var orden []clave
@@ -265,7 +267,7 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 			sinAsiento[p.venta] = true
 			continue
 		}
-		k := clave{p.medio, p.fecha, p.cuenta == ""}
+		k := clave{p.medio, p.fecha, p.cuenta == "", p.ventaMoneda}
 		if _, ok := grupos[k]; !ok {
 			orden = append(orden, k)
 		}
@@ -292,10 +294,12 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 			id, err = s.anticipo(ctx, empresa, usuario, cfg, caja, k.fecha, cuenta, anexo, ref, grupos[k])
 			columna = "anticipo_id"
 		} else {
-			c := crm.Cobranza{Fecha: k.fecha, Moneda: "MN", CuentaCaja: cuenta, AnexoCaja: anexo, Referencia: ref}
-			if MonedaMedio[k.medio] == "USD" {
-				// the dollars at SUNAT's rate, the soles given back out of the till's cash
-				c.MonedaCaja, c.CuentaVuelto, c.AnexoVuelto = "US", caja.CtaEfectivo, caja.AnexoEfectivo
+			c := crm.Cobranza{Fecha: k.fecha, Moneda: monedaContable[k.moneda], CuentaCaja: cuenta, AnexoCaja: anexo, Referencia: ref}
+			if MonedaMedio[k.medio] != k.moneda || k.moneda == "USD" {
+				// money in the other currency (dollars at SUNAT's rate, soles for
+				// what they paid) or dollars that paid change in soles out of the
+				// till's cash: the rest is exchange difference
+				c.MonedaCaja, c.CuentaVuelto, c.AnexoVuelto = monedaContable[MonedaMedio[k.medio]], caja.CtaEfectivo, caja.AnexoEfectivo
 				for _, p := range grupos[k] {
 					c.ImporteCaja += p.importeMoneda
 					c.Vuelto += p.vuelto
@@ -327,6 +331,9 @@ func (s *Service) Contabilizar(ctx context.Context, empresa, usuario int, turno 
 	n, err := s.aplicarAnticipos(ctx, empresa, usuario, turno, cfg)
 	return recibos + n, len(sinAsiento), err
 }
+
+// monedaContable is the currency of the entries for a sale's.
+var monedaContable = map[string]string{"PEN": "MN", "USD": "US"}
 
 // anexoCliente is the customer of a sales order as an annex of an account
 // that asks for one, registered if new; "" when the account takes none.
@@ -370,7 +377,9 @@ func (s *Service) asegurarTipoDocOrden(ctx context.Context, empresa int) error {
 
 // anticipo posts the payments of sales orders not exchanged yet and of
 // deposits not applied: the cash or bank account against the customers'
-// advances, by order or deposit.
+// advances, by order or deposit, in the currency of the sales (all of
+// the group's). Money in the other currency, or dollars that paid change in
+// soles, leave an exchange difference.
 func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config, caja Caja, fecha time.Time, cuenta, anexo, ref string,
 	pagos []pagoPendiente) (int64, error) {
 	if cfg.CtaAnticipos == "" {
@@ -396,12 +405,33 @@ func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config
 	}
 	glosa := recortar("ANTICIPOS "+ref, 40)
 	dinero := contab.LineInput{Cuenta: cuenta, AnexoCodigo: anexo, DH: "D", Importe: total, Glosa: glosa}
-	var dolares, vuelto money.Amount
+	var dolares, soles, vuelto money.Amount
 	for _, p := range pagos {
 		if p.moneda == "USD" {
 			dolares += p.importeMoneda
 			vuelto += p.vuelto
+		} else {
+			soles += p.importeMoneda
 		}
+	}
+	if pagos[0].ventaMoneda == "USD" {
+		// advances in dollars: the dollars kept (those beyond the advances
+		// paid change in soles), or the soles that paid them
+		if dolares > 0 {
+			dinero.Importe = dolares
+			if vuelto > 0 {
+				lines = append(lines, contab.LineInput{Cuenta: caja.CtaEfectivo, AnexoCodigo: caja.AnexoEfectivo, DH: "H", Importe: dolares - total,
+					MN: vuelto, Glosa: glosa})
+			}
+		} else {
+			dinero.MN = soles
+		}
+		in := contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: fecha, Moneda: "US", Conversion: contab.ConvCompra, Glosa: glosa,
+			Lines: append([]contab.LineInput{dinero}, lines...)}
+		if err := s.contab.CuadrarCambio(ctx, empresa, &in); err != nil {
+			return 0, err
+		}
+		return s.contab.Save(ctx, empresa, usuario, in)
 	}
 	if dolares > 0 {
 		// dollars at SUNAT's rate; the soles given back out of the till's cash; the rest is exchange difference
@@ -429,7 +459,7 @@ func (s *Service) anticipo(ctx context.Context, empresa, usuario int, cfg Config
 func (s *Service) aplicarAnticipos(ctx context.Context, empresa, usuario int, turno int64, cfg Config) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT v.id, p.medio, p.importe, c.id, c.fecha_emision, l.cuenta, l.anexo_codigo, l.tipo_doc, l.num_doc,
 			COALESCE(v.orden_id, 0), COALESCE('OV-' || lpad(o.numero::text, 6, '0'), v.anticipo_doc), COALESCE(o.cliente_doc, v.cliente_doc),
-			COALESCE(o.cliente_nombre, v.cliente_nombre)
+			COALESCE(o.cliente_nombre, v.cliente_nombre), v.moneda
 		FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		`+cpeDeVenta+`
 		WHERE (v.turno_id=$1 OR v.aplica_cpe_id IN (SELECT x.cpe_id FROM pos_ventas x WHERE x.turno_id=$1 AND x.cpe_id IS NOT NULL))
@@ -445,7 +475,7 @@ func (s *Service) aplicarAnticipos(ctx context.Context, empresa, usuario int, tu
 	for rows.Next() {
 		var a aplicar
 		if err := rows.Scan(&a.venta, &a.medio, &a.importe, &a.cpe, &a.fecha, &a.cuenta, &a.anexo, &a.tipoDoc, &a.numDoc, &a.orden,
-			&a.ordenCodigo, &a.cliente, &a.nombre); err != nil {
+			&a.ordenCodigo, &a.cliente, &a.nombre, &a.ventaMoneda); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -481,8 +511,14 @@ func (s *Service) aplicarAnticipos(ctx context.Context, empresa, usuario int, tu
 		glosa := recortar("APLICA ANTICIPO "+a.tipoDoc+" "+a.numDoc, 40)
 		lines = append(lines, contab.LineInput{Cuenta: a.cuenta, AnexoCodigo: a.anexo, DH: "H", Importe: total, TipoDoc: a.tipoDoc, NumDoc: a.numDoc,
 			FechaDoc: a.fecha, FechaVen: a.fecha, Glosa: glosa})
-		id, err := s.contab.Save(ctx, empresa, usuario, contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: a.fecha, Moneda: "MN",
-			Conversion: contab.ConvVenta, Glosa: glosa, Lines: lines})
+		in := contab.VoucherInput{Subdiario: ccfg.SubdiarioCobros, Fecha: a.fecha, Moneda: monedaContable[a.ventaMoneda],
+			Conversion: contab.ConvVenta, Glosa: glosa, Lines: lines}
+		// in dollars, the advance and the receivable leave at their own soles
+		err := s.contab.CuadrarCambio(ctx, empresa, &in)
+		var id int64
+		if err == nil {
+			id, err = s.contab.Save(ctx, empresa, usuario, in)
+		}
 		if err != nil {
 			return hechos, err
 		}

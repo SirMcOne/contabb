@@ -298,7 +298,7 @@ func (s *Service) CheckOut(ctx context.Context, empresa, usuario int, estadia in
 			if tipoDocCliente(doc) == "6" {
 				tipo = cpe.Factura
 			}
-			if err := s.pos.ValidarAdelantos(ctx, empresa, tipo, primero(doc, "-"), fs.Exportacion, ventas); err != nil {
+			if err := s.pos.ValidarAdelantos(ctx, empresa, tipo, primero(doc, "-"), "PEN", fs.Exportacion, ventas); err != nil {
 				return out, err
 			}
 		}

@@ -878,7 +878,7 @@ func TestPOSRender(t *testing.T) {
 	v := pos.Venta{Tipo: "03", Items: []pos.ItemVenta{{Producto: "CAFE", Cantidad: "2"}, {}}, PedidoID: 5, Referencia: "ANA", Lista: "MAY"}
 	cajaGrilla := caja
 	cajaGrilla.Vista = pos.VistaCuadricula
-	cafe := productoPOS{"CAFE", "CAFE AMERICANO", "11.80", "7751234567890", "11.80"}
+	cafe := productoPOS{"CAFE", "CAFE AMERICANO", "11.80", "7751234567890", "11.80", "PEN"}
 	pedidos := []pos.Pedido{{ID: 5, Numero: 5, Referencia: "ANA", Creado: f, Lineas: []pos.LineaPedido{{Linea: 1, Producto: "CAFE", Cantidad: "2"}}}}
 	paginas := map[string]map[string]any{
 		"po_inicio": {"Cajas": []pos.Caja{caja, {ID: 2, Codigo: "C2", Nombre: "Caja 2", SerieBoleta: "B002", Turno: 4}}},
@@ -886,7 +886,8 @@ func TestPOSRender(t *testing.T) {
 			"Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Pagos": map[string]string{"efectivo": "50.00"}, "Ultima": "9", "Venta": "3",
 			"Almacenes": []inventario.Almacen{{Codigo: "TDA", Descripcion: "TIENDA", Activo: true}}, "Pedidos": pedidos,
 			"Listas": []facturacion.ListaPrecios{{Codigo: "MAY", Descripcion: "MAYORISTAS", Activo: true}}, "NotasVenta": true, "Credito": true, "Partes": 3,
-			"Habitaciones": []pos.Habitacion{{EstadiaID: 5, Estadia: "E-000005", Habitacion: "101", Huesped: "JOHN SMITH"}}},
+			"Habitaciones": []pos.Habitacion{{EstadiaID: 5, Estadia: "E-000005", Habitacion: "101", Huesped: "JOHN SMITH"}},
+			"ConTC":        true, "TC": facturacion.TipoCambio{Compra: 3_600_000, Venta: 3_850_000}},
 		"po_turno":  {"T": res, "Medios": pos.Medios, "NombreMedio": pos.NombreMedio, "Pedidos": pedidos},
 		"po_turnos": {"Lista": []pos.Turno{tr}},
 		"po_config": {"Cfg": pos.Config{CtaTarjeta: "104101", CtaFaltante: "659901", Stock: pos.StockAvisar, Descargo: pos.DescargoCierre}, "Cajas": []pos.Caja{caja},
@@ -899,7 +900,7 @@ func TestPOSRender(t *testing.T) {
 	want := map[string][]string{
 		"po_inicio": {"/pos/cajas/1/abrir", "/pos/turnos/4/vender", `name="fondo"`},
 		"po_vender": {`data-precio="11.80"`, `name="producto" value="CAFE"`, `value="01"`, `name="efectivo" value="50.00"`, `href="/cpe/9"`, "Yape / Plin",
-			`<option value="7751234567890" data-precio="11.80">`, `list="po-almacenes"`, `colspan="4"`, `data-pos-agregar="CAFE"`, "BEBIDAS",
+			`<option value="7751234567890" data-precio="11.80" data-moneda="PEN">`, `name="moneda" value="USD"`, `data-pos-tc-venta="3.85`, `list="po-almacenes"`, `colspan="4"`, `data-pos-agregar="CAFE"`, "BEBIDAS",
 			`href="/pos/ventas/3/ticket"`, `vender?pedido=5`, "P-000005 · ANA", `name="pedido" value="5"`, `value="MAY" selected`, `name="accion" value="espera"`,
 			"Guardar y seguir en espera", `name="tipo" value="nota"`, `name="credito"`, `name="partes" value="3"`, `name="linea"`, "Ver el pedido", "data-pos-cliente",
 			`name="tipo" value="habitacion"`, `<option value="5" >101 · JOHN SMITH</option>`, `name="folio"`},
@@ -1020,7 +1021,7 @@ func TestSalonRender(t *testing.T) {
 	comanda := pos.Comanda{ID: 3, Pedido: p, Area: "COCINA", AreaDesc: "Cocina", Ronda: 1, Creado: f, Lineas: p.Lineas[:1]}
 	paginas := map[string]map[string]any{
 		"po_salon": {"T": tr, "Caja": caja, "Mesas": mesas, "Otros": []pos.Pedido{llevar}, "NombreModalidad": pos.NombreModalidad},
-		"po_pedido": {"P": p, "Caja": caja, "Productos": []productoPOS{{"LOMO", "LOMO SALTADO", "29.50", "", "29.50"}}, "Filas": make([]struct{}, 2),
+		"po_pedido": {"P": p, "Caja": caja, "Productos": []productoPOS{{"LOMO", "LOMO SALTADO", "29.50", "", "29.50", "PEN"}}, "Filas": make([]struct{}, 2),
 			"Mesas": mesas, "Otros": []pos.Pedido{llevar}, "Nuevas": true, "NombreModalidad": pos.NombreModalidad, "Cobrar": true, "Anular": true},
 		"po_precuenta": {"P": p, "V": pre, "C": facturacion.Config{NombreComercial: "RESTAURANTE SAC"}, "Ancho": 80, "Partes": []int{2, 3}, "Turno": int64(4)},
 		"po_comandas":  {"P": p, "Lista": []pos.Comanda{comanda}, "Ancho": 58, "Imprimir": true, "NombreModalidad": pos.NombreModalidad},

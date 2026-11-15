@@ -39,6 +39,7 @@ type Adelanto struct {
 	Pagos                     []Pago
 	Producto                  string // the service its voucher is issued with; empty: no voucher
 	VueltoMoneda              string
+	Moneda                    string // of the deposit and its voucher: PEN (also "") or USD
 }
 
 // CobrarAdelanto records a deposit at an open shift. With a product it is
@@ -59,6 +60,13 @@ func (s *Service) CobrarAdelanto(ctx context.Context, empresa, usuario int, turn
 
 func (s *Service) adelantoSinComprobante(ctx context.Context, empresa int, turno int64, a Adelanto) (int64, error) {
 	var errs contab.ValidationError
+	switch a.Moneda {
+	case "":
+		a.Moneda = "PEN"
+	case "PEN", "USD":
+	default:
+		errs = append(errs, "el adelanto es en soles o en dólares")
+	}
 	if a.Importe <= 0 {
 		errs = append(errs, "el adelanto debe ser mayor que cero")
 	}
@@ -73,11 +81,11 @@ func (s *Service) adelantoSinComprobante(ctx context.Context, empresa int, turno
 	if len(errs) > 0 {
 		return 0, errs
 	}
-	tc, err := s.tcPara(ctx, empresa, a.Pagos)
+	tc, err := s.tcPara(ctx, empresa, a.Moneda, a.Pagos)
 	if err != nil {
 		return 0, err
 	}
-	cob, err := CobroMonedas(a.Importe, a.Pagos, tc, a.VueltoMoneda)
+	cob, err := CobroEn(a.Moneda, a.Importe, a.Pagos, tc, a.VueltoMoneda)
 	if err != nil {
 		return 0, err
 	}
@@ -87,9 +95,10 @@ func (s *Service) adelantoSinComprobante(ctx context.Context, empresa int, turno
 	}
 	defer tx.Rollback(ctx)
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre, recibido_usd)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, empresa, turno, a.Importe, cob.Recibido, strings.TrimSpace(a.Documento),
-		strings.TrimSpace(a.ClienteDoc), strings.ToUpper(strings.TrimSpace(a.ClienteNombre)), cob.RecibidoUSD).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre, recibido_usd,
+			moneda)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, empresa, turno, a.Importe, cob.Recibido, strings.TrimSpace(a.Documento),
+		strings.TrimSpace(a.ClienteDoc), strings.ToUpper(strings.TrimSpace(a.ClienteNombre)), cob.RecibidoUSD, a.Moneda).Scan(&id); err != nil {
 		return 0, err
 	}
 	if err := insertarPagos(ctx, tx, id, cob.Pagos); err != nil {
@@ -124,7 +133,7 @@ func (s *Service) adelantoConComprobante(ctx context.Context, empresa, usuario i
 		tipo = cpe.Factura
 	}
 	comp, err := s.Preparar(ctx, empresa, c, Venta{Tipo: tipo, ClienteDoc: a.ClienteDoc, ClienteNombre: a.ClienteNombre,
-		Items: []ItemVenta{{Producto: a.Producto, Cantidad: "1"}}})
+		Items: []ItemVenta{{Producto: a.Producto, Cantidad: "1"}}, Moneda: a.Moneda})
 	if err != nil {
 		return Resultado{}, err
 	}
@@ -246,11 +255,14 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 		return Resultado{}, contab.ValidationError{fmt.Sprintf("los adelantos (%s) superan el comprobante (%s)", adelantos.Display(), total.Display())}
 	}
 	resto := total - adelantos
-	tc, err := s.tcPara(ctx, empresa, k.Pagos)
+	if v.Moneda == "" {
+		v.Moneda = "PEN"
+	}
+	tc, err := s.tcPara(ctx, empresa, v.Moneda, k.Pagos)
 	if err != nil {
 		return Resultado{}, err
 	}
-	cob, err := CobroMonedas(resto, k.Pagos, tc, k.VueltoMoneda)
+	cob, err := CobroEn(v.Moneda, resto, k.Pagos, tc, k.VueltoMoneda)
 	if err != nil {
 		return Resultado{}, err
 	}
@@ -283,16 +295,17 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	if _, err := s.fac.Guardar(ctx, empresa, usuario, k.CpeID, v); err != nil {
 		return Resultado{}, err
 	}
-	r := Resultado{CpeID: k.CpeID, Total: resto, Vuelto: cob.Vuelto, VueltoMoneda: cob.VueltoMoneda, VueltoSoles: cob.VueltoSoles}
+	r := Resultado{CpeID: k.CpeID, Total: resto, Vuelto: cob.Vuelto, VueltoMoneda: cob.VueltoMoneda, VueltoSoles: cob.VueltoSoles, Moneda: v.Moneda}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return r, err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre, recibido_usd)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, total, recibido, anticipo_doc, cliente_doc, cliente_nombre, recibido_usd,
+			moneda)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
 		empresa, turno, k.CpeID, resto, cob.Recibido, k.Anticipo, map[bool]string{true: v.ClienteDoc}[k.Anticipo != ""],
-		map[bool]string{true: v.ClienteNombre}[k.Anticipo != ""], cob.RecibidoUSD).Scan(&r.VentaID); err != nil {
+		map[bool]string{true: v.ClienteNombre}[k.Anticipo != ""], cob.RecibidoUSD, v.Moneda).Scan(&r.VentaID); err != nil {
 		return r, err
 	}
 	if err := insertarPagos(ctx, tx, r.VentaID, pagos); err != nil {
@@ -310,10 +323,13 @@ func (s *Service) Facturar(ctx context.Context, empresa, usuario int, turno int6
 	return r, nil
 }
 
-// ValidarAdelantos checks, before invoicing, that a voucher of a type and
-// customer (an export, or not) can apply some deposits.
-func (s *Service) ValidarAdelantos(ctx context.Context, empresa int, tipo, clienteDoc string, exportacion bool, ventas []int64) error {
-	v := cpe.Comprobante{Tipo: tipo, ClienteDoc: clienteDoc}
+// nombreMoneda names the currencies in messages.
+var nombreMoneda = map[string]string{"PEN": "soles", "USD": "dólares"}
+
+// ValidarAdelantos checks, before invoicing, that a voucher of a type,
+// customer and currency (an export, or not) can apply some deposits.
+func (s *Service) ValidarAdelantos(ctx context.Context, empresa int, tipo, clienteDoc, moneda string, exportacion bool, ventas []int64) error {
+	v := cpe.Comprobante{Tipo: tipo, ClienteDoc: clienteDoc, Moneda: moneda}
 	if exportacion {
 		v.Operacion = cpe.OperacionHospedaje
 	}
@@ -323,12 +339,13 @@ func (s *Service) ValidarAdelantos(ctx context.Context, empresa int, tipo, clien
 
 // deducirAdelantos checks the deposits a voucher applies and adds, for each
 // one issued with its own voucher, the line that deducts it (its value
-// before IGV, citing its series and number). That voucher must be issued,
+// before IGV, citing its series and number). Every deposit must be in the
+// voucher's currency (SUNAT does not check it); one with a voucher, issued,
 // of the same type and customer. It returns how many it deducted and the
 // sum of the deposits without a voucher.
 func (s *Service) deducirAdelantos(ctx context.Context, empresa int, v *cpe.Comprobante, ventas []int64) (int, money.Amount, error) {
 	rows, err := s.pool.Query(ctx, `SELECT v.id, v.total, v.anticipo_doc, COALESCE(c.tipo, ''), COALESCE(c.serie, ''), COALESCE(c.numero, 0),
-			COALESCE(c.cliente_doc, ''), COALESCE(c.estado, ''), COALESCE(c.datos->'totales'->>'gravada', ''), v.cpe_id IS NOT NULL
+			COALESCE(c.cliente_doc, ''), COALESCE(c.estado, ''), COALESCE(c.datos->'totales'->>'gravada', ''), v.cpe_id IS NOT NULL, v.moneda
 		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id
 		WHERE v.empresa_id=$1 AND v.id = ANY($2) AND v.anticipo_doc <> '' AND v.aplica_cpe_id IS NULL ORDER BY v.id`, empresa, ventas)
 	if err != nil {
@@ -341,10 +358,11 @@ func (s *Service) deducirAdelantos(ctx context.Context, empresa int, v *cpe.Comp
 		numero                   int
 		cliente, estado, gravada string
 		conComprobante           bool
+		moneda                   string
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (adelanto, error) {
 		var a adelanto
-		err := r.Scan(&a.id, &a.total, &a.doc, &a.tipo, &a.serie, &a.numero, &a.cliente, &a.estado, &a.gravada, &a.conComprobante)
+		err := r.Scan(&a.id, &a.total, &a.doc, &a.tipo, &a.serie, &a.numero, &a.cliente, &a.estado, &a.gravada, &a.conComprobante, &a.moneda)
 		return a, err
 	})
 	if err != nil {
@@ -353,9 +371,18 @@ func (s *Service) deducirAdelantos(ctx context.Context, empresa int, v *cpe.Comp
 	if len(list) != len(ventas) {
 		return 0, 0, contab.ValidationError{"alguno de los adelantos no existe o ya está aplicado"}
 	}
+	moneda := v.Moneda
+	if moneda == "" {
+		moneda = "PEN"
+	}
 	var n int
 	var sin money.Amount
 	for _, a := range list {
+		if a.moneda != moneda {
+			return 0, 0, contab.ValidationError{fmt.Sprintf("el adelanto %s es en %s y el comprobante en %s: se aplica a un comprobante en su "+
+				"moneda; si el cliente paga en otra, anule el adelanto con su nota de crédito o devuélvalo", a.doc, nombreMoneda[a.moneda],
+				nombreMoneda[moneda])}
+		}
 		if !a.conComprobante {
 			sin += a.total
 			continue

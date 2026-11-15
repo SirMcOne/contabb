@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -452,20 +453,22 @@ type Turno struct {
 	FondoUSD             money.Amount
 	ContadoUSD           *money.Amount
 	AsientoDiferenciaUSD *int64
+	TotalUSD             money.Amount // of the sales in dollars; Total, of those in soles
 }
 
 func (t Turno) Abierta() bool { return t.Cerrado == nil }
 
 var turnoSelect = `SELECT t.id, t.caja_id, c.nombre, c.codigo, COALESCE(u.alias, ''), t.abierto, t.fondo, t.cerrado, t.contado, t.observaciones,
 		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id)::int,
-		COALESCE((SELECT sum(v.total) FROM pos_ventas v WHERE v.turno_id = t.id), 0),
+		COALESCE((SELECT sum(v.total) FROM pos_ventas v WHERE v.turno_id = t.id AND v.moneda = 'PEN'), 0),
 		(SELECT count(*) FROM pos_ventas v WHERE v.turno_id = t.id AND EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND ` + pagoPorRegistrar + `))::int,
 		(SELECT count(*) FROM pos_ventas v JOIN pos_pagos p ON p.venta_id = v.id WHERE v.turno_id = t.id AND p.anticipo_id IS NOT NULL
 			AND p.aplicacion_id IS NULL)::int,
 		(SELECT count(*) FROM cpe c WHERE c.estado = 'firmado' AND c.id IN (` + cpesDelTurno + `))::int,
 		t.diferencia_comprobante_id,
 		(SELECT count(*) FROM pos_descargos d JOIN inventario_movimientos m ON m.id = d.movimiento_id WHERE d.turno_id = t.id AND NOT m.anulado)::int,
-		t.fondo_usd, t.contado_usd, t.diferencia_usd_comprobante_id
+		t.fondo_usd, t.contado_usd, t.diferencia_usd_comprobante_id,
+		COALESCE((SELECT sum(v.total) FROM pos_ventas v WHERE v.turno_id = t.id AND v.moneda = 'USD'), 0)
 	FROM pos_turnos t JOIN pos_cajas c ON c.id = t.caja_id LEFT JOIN usuarios u ON u.id = t.usuario_id`
 
 func (s *Service) Turnos(ctx context.Context, empresa, limite int) ([]Turno, error) {
@@ -492,6 +495,7 @@ type VentaFila struct {
 	Creado    time.Time
 	Pagos     string // the means, for the list
 	Cobrado   bool
+	Moneda    string // of the total
 }
 
 // Movimiento is cash put in or taken out of the till, in soles or dollars.
@@ -508,7 +512,7 @@ type Movimiento struct {
 // cash expected in the drawer, in soles and in dollars.
 type Resumen struct {
 	Turno
-	PorMedio          map[string]money.Amount // what each means paid of the sales, in soles
+	PorMedio          map[string]money.Amount // what came in by each means in soles, in soles
 	PorMedioMoneda    map[string]money.Amount // what came in by each means in dollars, in dollars
 	Ventas            []VentaFila
 	Movimientos       []Movimiento
@@ -569,7 +573,8 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 		return Resumen{}, err
 	}
 	r := Resumen{Turno: t, PorMedio: map[string]money.Amount{}, PorMedioMoneda: map[string]money.Amount{}}
-	rows, err = s.pool.Query(ctx, `SELECT p.medio, sum(p.importe), COALESCE(sum(p.importe_moneda) FILTER (WHERE p.moneda = 'USD'), 0),
+	// what came in, in each means' own currency, whatever the sale's
+	rows, err = s.pool.Query(ctx, `SELECT p.medio, sum(p.importe_moneda),
 			COALESCE(sum(p.vuelto) FILTER (WHERE p.vuelto_moneda = 'PEN'), 0), COALESCE(sum(p.vuelto) FILTER (WHERE p.vuelto_moneda = 'USD'), 0)
 		FROM pos_pagos p JOIN pos_ventas v ON v.id = p.venta_id
 		WHERE v.turno_id=$1 GROUP BY 1`, id)
@@ -578,11 +583,12 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 	}
 	for rows.Next() {
 		var m string
-		var a, usd, vs, vd money.Amount
-		rows.Scan(&m, &a, &usd, &vs, &vd)
-		r.PorMedio[m] = a
-		if usd != 0 {
-			r.PorMedioMoneda[m] = usd
+		var a, vs, vd money.Amount
+		rows.Scan(&m, &a, &vs, &vd)
+		if MonedaMedio[m] == "USD" {
+			r.PorMedioMoneda[m] = a
+		} else {
+			r.PorMedio[m] = a
 		}
 		r.VueltoSoles += vs
 		r.VueltoDolares += vd
@@ -599,7 +605,7 @@ func (s *Service) Turno(ctx context.Context, empresa int, id int64) (Resumen, er
 				ELSE 'nota de venta' END,
 			v.total, v.recibido, v.creado,
 			(SELECT string_agg(p.medio, ', ' ORDER BY p.medio) FROM pos_pagos p WHERE p.venta_id = v.id),
-			NOT EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND `+pagoPorRegistrar+`)
+			NOT EXISTS (SELECT 1 FROM pos_pagos p WHERE p.venta_id = v.id AND `+pagoPorRegistrar+`), v.moneda
 		FROM pos_ventas v LEFT JOIN cpe c ON c.id = v.cpe_id LEFT JOIN ordenes_venta o ON o.id = v.orden_id
 		WHERE v.turno_id=$1 ORDER BY v.id DESC`, id)
 	if err != nil {
@@ -684,10 +690,11 @@ type ItemVenta struct {
 }
 
 // Pago is what the customer pays by one means. Typed, Importe is in the
-// means' currency; applied (Cobrar), Importe is what it pays of the sale (in
-// soles), ImporteMoneda what came in its own currency (dollar cash net of
-// the change in dollars) at the commercial rate TC, and Vuelto the change
-// handed out of it in VueltoMoneda (the soles given back for dollars).
+// means' currency; applied (CobroEn), Importe is what it pays of the sale
+// (in the sale's currency), ImporteMoneda what came in its own currency
+// (cash net of the change in that currency) at the commercial rate TC, and
+// Vuelto the change handed out of it in VueltoMoneda (the soles given back
+// for dollars).
 type Pago struct {
 	Medio         string
 	Importe       money.Amount
@@ -713,7 +720,8 @@ type Venta struct {
 	PuedeCredito                   bool   // the cashier may sell on credit or leave a sales order unpaid
 	EstadiaID                      int64  // the hotel stay a DocHabitacion charges
 	Folio                          string // and the folio of the stay, A or B
-	VueltoMoneda                   string // the currency the change is handed in; "": as CobroMonedas says
+	VueltoMoneda                   string // the currency the change is handed in; "": as CobroEn says
+	Moneda                         string // of the voucher: PEN (also "") or USD, sold in cash only
 }
 
 // What a sale issues.
@@ -752,12 +760,30 @@ const (
 )
 
 // Preparar builds the voucher of a sale with the till's series and price
-// list, computed.
+// list, computed. A voucher in dollars converts the prices in soles at the
+// commercial buying rate (what the customer pays in dollars for them) and
+// carries SUNAT's selling rate, the one its entry and register use.
 func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (cpe.Comprobante, error) {
 	var errs contab.ValidationError
 	comp := cpe.Comprobante{Tipo: v.Tipo, FechaEmision: hoy().Format("2006-01-02"), Moneda: "PEN", Operacion: 1, PorcentajeIGV: s.fac.TasaIGV(ctx, empresa, hoy()),
 		FormatoPDF: "TICKET", ClienteNombre: strings.TrimSpace(v.ClienteNombre), ClienteDireccion: strings.TrimSpace(v.ClienteDireccion),
 		ClienteEmail: strings.TrimSpace(v.ClienteEmail), MedioPago: "CONTADO"}
+	var tc facturacion.TipoCambio
+	switch v.Moneda {
+	case "", "PEN":
+	case "USD":
+		var err error
+		if tc, err = s.fac.TipoCambioComercial(ctx, empresa, hoy()); err != nil {
+			return comp, err
+		}
+		_, venta, err := s.fac.TipoCambioSUNAT(ctx, hoy())
+		if err != nil {
+			return comp, contab.ValidationError{"no hay tipo de cambio de SUNAT para el comprobante en dólares: " + err.Error()}
+		}
+		comp.Moneda, comp.TipoCambio = "USD", venta.Display()
+	default:
+		return comp, contab.ValidationError{"el comprobante es en soles o en dólares"}
+	}
 	doc := strings.TrimSpace(v.ClienteDoc)
 	switch v.Tipo {
 	case cpe.Boleta:
@@ -838,7 +864,10 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 		case p == nil:
 			errs = append(errs, n+"el producto "+codigo+" no existe o no está activo")
 			continue
-		case p.Moneda != "PEN" && p.Moneda != "":
+		case p.Moneda == "USD" && comp.Moneda != "USD":
+			errs = append(errs, n+p.Codigo+" tiene precio en dólares: véndalo en un comprobante en dólares")
+			continue
+		case p.Moneda != "PEN" && p.Moneda != "" && p.Moneda != "USD":
 			errs = append(errs, n+p.Codigo+" tiene precio en otra moneda: véndalo desde facturación")
 			continue
 		case p.Series:
@@ -849,8 +878,12 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 		if cant == "" {
 			cant = "1"
 		}
+		valor := p.ValorUnitario
+		if comp.Moneda == "USD" && p.Moneda != "USD" {
+			valor = EnDolares(valor, tc.Compra)
+		}
 		item := cpe.Item{Producto: p.Codigo, Unidad: p.Unidad, CodigoSunat: p.CodigoSunat, Descripcion: p.Descripcion,
-			Cantidad: cant, ValorUnitario: p.ValorUnitario, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas}
+			Cantidad: cant, ValorUnitario: valor, TipoIGV: p.TipoIGV, CuentaVentas: p.CuentaVentas}
 		a := areas[p.Area]
 		item.Area, item.CentroCosto = a.Codigo, a.CentroCosto
 		if p.Inventariable {
@@ -881,6 +914,17 @@ func (s *Service) Preparar(ctx context.Context, empresa int, c Caja, v Venta) (c
 	return comp, cpe.Validar(&comp)
 }
 
+// EnDolares converts a value in soles, with its decimals, to dollars at a
+// rate, to ten decimals.
+func EnDolares(valor string, tc money.Rate) string {
+	r, ok := new(big.Rat).SetString(valor)
+	if !ok || tc <= 0 {
+		return valor
+	}
+	r.Quo(r, big.NewRat(int64(tc), 1_000_000))
+	return strings.TrimRight(strings.TrimRight(r.FloatString(10), "0"), ".")
+}
+
 // Cobro splits what the customer paid in soles: the amount applied by each
 // means (the cash one net of change), the cash handed over and the change.
 func Cobro(total money.Amount, pagos []Pago) (aplicado []Pago, recibido, vuelto money.Amount, err error) {
@@ -897,6 +941,7 @@ type Resultado struct {
 	VueltoMoneda   string       // the change's currency: PEN or USD
 	VueltoSoles    money.Amount // the change's value in soles
 	Aviso          string
+	Moneda         string // of the total: PEN or USD
 }
 
 // Vender issues a sale of an open shift: a voucher stored and sent right
@@ -943,6 +988,9 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 		// the folio's customer, until the check-out invoices it
 		v.Tipo, v.ClienteDoc, v.ClienteNombre, v.ClienteDireccion, v.ClienteEmail = cpe.Boleta, hab.ClienteDoc, hab.ClienteNombre, "", ""
 	}
+	if v.Moneda == "USD" && (nota || cargo) {
+		return Resultado{}, contab.ValidationError{"las notas de venta y los cargos a habitación son en soles: en dólares se emite la boleta o la factura"}
+	}
 	comp, err := s.Preparar(ctx, empresa, c, v)
 	if err != nil {
 		return Resultado{}, err
@@ -959,11 +1007,11 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 		pagos = []Pago{{Medio: MedioHabitacion, Importe: total}}
 		comp.Observaciones = fmt.Sprintf("Cargo a la habitación %s · estadía %s · folio %s", hab.Habitacion, hab.Estadia, hab.Folio)
 	} else {
-		tc, err := s.tcPara(ctx, empresa, v.Pagos)
+		tc, err := s.tcPara(ctx, empresa, comp.Moneda, v.Pagos)
 		if err != nil {
 			return Resultado{}, err
 		}
-		if cob, err = CobroMonedas(total, v.Pagos, tc, v.VueltoMoneda); err != nil {
+		if cob, err = CobroEn(comp.Moneda, total, v.Pagos, tc, v.VueltoMoneda); err != nil {
 			return Resultado{}, err
 		}
 		pagos = cob.Pagos
@@ -994,7 +1042,7 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 			}
 		}
 	}
-	r := Resultado{Total: total, Vuelto: cob.Vuelto, VueltoMoneda: cob.VueltoMoneda, VueltoSoles: cob.VueltoSoles}
+	r := Resultado{Total: total, Vuelto: cob.Vuelto, VueltoMoneda: cob.VueltoMoneda, VueltoSoles: cob.VueltoSoles, Moneda: comp.Moneda}
 	if nota || cargo {
 		r.OrdenID, err = s.fac.GuardarOrden(ctx, empresa, usuario, 0, comp, primero(v.Lista, c.Lista))
 	} else {
@@ -1018,8 +1066,9 @@ func (s *Service) Vender(ctx context.Context, empresa, usuario int, turno int64,
 	if r.OrdenID != 0 {
 		ordenID = &r.OrdenID
 	}
-	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, orden_id, total, recibido, pedido_id, lista, recibido_usd)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, empresa, turno, cpeID, ordenID, total, cob.Recibido, pedido, v.Lista, cob.RecibidoUSD).
+	if err := tx.QueryRow(ctx, `INSERT INTO pos_ventas (empresa_id, turno_id, cpe_id, orden_id, total, recibido, pedido_id, lista, recibido_usd, moneda)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, empresa, turno, cpeID, ordenID, total, cob.Recibido, pedido, v.Lista, cob.RecibidoUSD,
+		comp.Moneda).
 		Scan(&r.VentaID); err != nil {
 		return r, err
 	}

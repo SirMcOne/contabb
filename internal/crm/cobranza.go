@@ -301,10 +301,11 @@ type Cobranza struct {
 	Anulada                            bool // its entry was voided
 	Total, Retencion, Detraccion, Neto money.Amount
 	Lineas                             []CobroLinea
-	// the money came in another currency than the documents (US for a
-	// receipt in MN: dollars at the till for vouchers in soles): so much of
-	// it, and the change handed in the receipt's currency out of another
-	// account. The rest is exchange difference.
+	// the money came in another currency than the documents (dollars at
+	// the till for vouchers in soles, soles for vouchers in dollars): so
+	// much of it. Money in dollars may have paid change in soles out of
+	// another account (Vuelto, in soles): then MonedaCaja is US even for
+	// documents in dollars. The rest is exchange difference.
 	MonedaCaja                string
 	ImporteCaja, Vuelto       money.Amount
 	CuentaVuelto, AnexoVuelto string
@@ -391,18 +392,20 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 	} else if m := s.cuentaImputable(ctx, empresa, c.CuentaCaja); m != "" {
 		errs = append(errs, m)
 	}
-	if c.MonedaCaja == c.Moneda {
-		c.MonedaCaja = ""
+	if c.MonedaCaja == c.Moneda && c.Vuelto == 0 {
+		c.MonedaCaja, c.ImporteCaja = "", 0
 	}
 	switch {
 	case c.MonedaCaja == "" && (c.ImporteCaja != 0 || c.Vuelto != 0):
 		errs = append(errs, "el importe en otra moneda y el vuelto son para el dinero en otra moneda que los documentos")
-	case c.MonedaCaja != "" && (c.MonedaCaja != "US" || c.Moneda != "MN"):
-		errs = append(errs, "el cobro en otra moneda es de dólares para documentos en soles")
+	case c.MonedaCaja != "" && c.MonedaCaja != "US" && c.MonedaCaja != "MN":
+		errs = append(errs, "el dinero del cobro es en soles o en dólares")
 	case c.MonedaCaja != "" && c.ImporteCaja <= 0:
-		errs = append(errs, "indique los dólares recibidos")
+		errs = append(errs, "indique el importe recibido en la moneda del dinero")
 	case c.Vuelto < 0:
 		errs = append(errs, "el vuelto no puede ser negativo")
+	case c.Vuelto > 0 && c.MonedaCaja != "US":
+		errs = append(errs, "el vuelto en soles es para el dinero en dólares")
 	case c.Vuelto > 0 && !strings.HasPrefix(strings.TrimSpace(c.CuentaVuelto), "10"):
 		errs = append(errs, "el vuelto sale de una cuenta de caja (10)")
 	}
@@ -463,6 +466,9 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 		c.Detraccion += l.Detraccion
 	}
 	c.Neto = c.Total - c.Retencion - c.Detraccion
+	if c.Moneda == "US" && c.MonedaCaja == "US" && c.ImporteCaja <= c.Neto {
+		return 0, "", contab.ValidationError{"el vuelto en soles sale de los dólares recibidos de más: deben superar lo cobrado"}
+	}
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -497,19 +503,30 @@ func (s *Service) Cobrar(ctx context.Context, empresa, usuario int, c Cobranza) 
 	var lines []contab.LineInput
 	caja := contab.LineInput{Cuenta: c.CuentaCaja, AnexoCodigo: c.AnexoCaja, DH: "D", Importe: c.Neto,
 		Glosa: recortar(strings.TrimSpace("COBRANZA "+c.Codigo()+" "+c.Referencia), 60)}
-	if c.MonedaCaja != "" {
+	switch {
+	case c.MonedaCaja == "US" && c.Moneda == "MN":
 		// the dollars at SUNAT's rate of the day; the change in soles out of its account
 		if caja, err = s.contab.LineaME(ctx, c.Fecha, caja, c.ImporteCaja); err != nil {
 			s.pool.Exec(ctx, `DELETE FROM cobranzas WHERE id=$1 AND empresa_id=$2`, c.ID, empresa)
 			return 0, "", err
 		}
+	case c.MonedaCaja == "US":
+		// documents in dollars: the dollars beyond those collected paid the change in soles
+		caja.Importe = c.ImporteCaja
+	case c.MonedaCaja == "MN":
+		// soles for documents in dollars: so many soles, for the dollars collected
+		caja.MN = c.ImporteCaja
 	}
 	if caja.Importe > 0 {
 		lines = append(lines, caja)
 	}
 	if c.Vuelto > 0 {
-		lines = append(lines, contab.LineInput{Cuenta: strings.TrimSpace(c.CuentaVuelto), AnexoCodigo: strings.ToUpper(strings.TrimSpace(c.AnexoVuelto)),
-			DH: "H", Importe: c.Vuelto, Glosa: recortar("VUELTO "+c.Codigo(), 60)})
+		v := contab.LineInput{Cuenta: strings.TrimSpace(c.CuentaVuelto), AnexoCodigo: strings.ToUpper(strings.TrimSpace(c.AnexoVuelto)),
+			DH: "H", Importe: c.Vuelto, Glosa: recortar("VUELTO "+c.Codigo(), 60)}
+		if c.Moneda == "US" {
+			v.Importe, v.MN = c.ImporteCaja-c.Neto, c.Vuelto
+		}
+		lines = append(lines, v)
 	}
 	if c.Retencion > 0 {
 		lines = append(lines, contab.LineInput{Cuenta: cfg.CtaRetenciones, DH: "D", Importe: c.Retencion, Glosa: "RETENCIÓN DEL IGV DE CLIENTES"})

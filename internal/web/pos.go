@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"contabb/internal/facturacion"
+	"contabb/internal/hotel"
 	"contabb/internal/localization/pe/cpe"
 	"contabb/internal/pos"
 )
@@ -25,6 +26,7 @@ type productoPOS struct {
 	Precio              string // per unit with taxes, with its decimals: the screen multiplies it
 	Barras              string // its barcode, when it has one
 	Muestra             string // what one unit costs, in cents, as the voucher rounds it
+	Moneda              string // of the price: PEN, or USD (sold only in vouchers in dollars)
 }
 
 func (s *Server) poInicio(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +94,7 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		v = pos.Venta{Tipo: r.FormValue("tipo"), ClienteDoc: r.FormValue("cliente_doc"), ClienteNombre: r.FormValue("cliente_nombre"),
 			ClienteDireccion: r.FormValue("cliente_direccion"), ClienteEmail: r.FormValue("cliente_email"), Referencia: r.FormValue("referencia"),
-			PuedeCredito: se.Puede("pos_credito"), VueltoMoneda: r.FormValue("vuelto_moneda")}
+			PuedeCredito: se.Puede("pos_credito"), VueltoMoneda: r.FormValue("vuelto_moneda"), Moneda: r.FormValue("moneda")}
 		switch v.Tipo {
 		case pos.DocNota:
 			v.Tipo, v.Documento = cpe.Boleta, pos.DocNota
@@ -134,7 +136,7 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 		} else {
 			res, err := s.pos.Vender(ctx, se.EmpresaID, se.UsuarioID, t.ID, v)
 			if err == nil {
-				msg := fmt.Sprintf("Venta registrada: total S/ %s", res.Total.Display())
+				msg := fmt.Sprintf("Venta registrada: total %s %s", hotel.SimboloMoneda[res.Moneda], res.Total.Display())
 				if res.Vuelto > 0 {
 					msg += ", vuelto " + vueltoTexto(res)
 				}
@@ -171,7 +173,7 @@ func (s *Server) poVender(w http.ResponseWriter, r *http.Request) {
 	if v.Lista != "" {
 		lista = v.Lista
 	}
-	productos, grupos, err := s.productosCaja(ctx, se.EmpresaID, lista)
+	productos, grupos, err := s.productosCaja(ctx, se.EmpresaID, lista, true)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -228,8 +230,9 @@ type grupoPOS struct {
 }
 
 // productosCaja lists what the till sells with its price with taxes, and
-// the same products by category for the grid.
-func (s *Server) productosCaja(ctx context.Context, empresa int, lista string) ([]productoPOS, []grupoPOS, error) {
+// the same products by category for the grid; those priced in dollars only
+// conDolares (the sale screen: they go in vouchers in dollars).
+func (s *Server) productosCaja(ctx context.Context, empresa int, lista string, conDolares bool) ([]productoPOS, []grupoPOS, error) {
 	ps, err := s.fac.ProductosParaVender(ctx, empresa, "", lista)
 	if err != nil {
 		return nil, nil, err
@@ -244,7 +247,10 @@ func (s *Server) productosCaja(ctx context.Context, empresa int, lista string) (
 	pos := map[string]int{}
 	tasa := s.fac.TasaHoy(ctx, empresa)
 	for _, p := range ps {
-		if p.Series || (p.Moneda != "PEN" && p.Moneda != "") {
+		if p.Moneda == "" {
+			p.Moneda = "PEN"
+		}
+		if p.Series || p.Moneda != "PEN" && !(conDolares && p.Moneda == "USD") {
 			continue
 		}
 		// the price with taxes, as the voucher computes it
@@ -257,7 +263,7 @@ func (s *Server) productosCaja(ctx context.Context, empresa int, lista string) (
 		if cpe.Calcular(&c) != nil {
 			continue
 		}
-		x := productoPOS{p.Codigo, p.Descripcion, c.Items[0].PrecioUnitario, p.CodigoBarras, c.Items[0].Total}
+		x := productoPOS{p.Codigo, p.Descripcion, c.Items[0].PrecioUnitario, p.CodigoBarras, c.Items[0].Total, p.Moneda}
 		productos = append(productos, x)
 		i, ok := pos[p.Categoria]
 		if !ok {

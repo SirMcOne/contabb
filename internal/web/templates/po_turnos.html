@@ -9,7 +9,7 @@
   <tbody>
   {{range .Data.Lista}}<tr><td><a href="/pos/turnos/{{.ID}}">{{.ID}}</a></td><td>{{.CajaCodigo}} · {{.Caja}}</td><td>{{.Usuario}}</td>
     <td>{{fechahora .Abierto}}</td><td>{{with .Cerrado}}{{fechahora .}}{{else}}<span class="badge">abierto</span>{{end}}</td>
-    <td class="num">{{.Ventas}}</td><td class="num">{{amt0 .Total}}</td>
+    <td class="num">{{.Ventas}}</td><td class="num">{{amt0 .Total}}{{with .TotalUSD}}<br>US$ {{amt0 .}}{{end}}</td>
     <td>{{if .PorContabilizar}}<span class="badge void">{{.PorContabilizar}} sin cobro</span>{{end}}</td></tr>
   {{else}}<tr><td colspan="8" class="empty">Aún no hay turnos.</td></tr>{{end}}
   </tbody>
