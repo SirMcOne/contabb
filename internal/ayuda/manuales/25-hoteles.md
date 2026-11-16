@@ -3,8 +3,8 @@
 El menú **Hotel** lleva la operación de un establecimiento de hospedaje: hotel, hostal, apart-hotel o albergue:
 
 - los **tipos de habitación**, las **habitaciones** y las **tarifas por temporada**;
-- las **reservas**, con el **calendario** de habitaciones y la disponibilidad por tipo, y las **reservas por internet** desde la página
-  pública del hotel;
+- las **reservas**, con el **calendario** de habitaciones y la disponibilidad por tipo, las **reservas por internet** desde la página
+  pública del hotel y los **calendarios iCal** de Airbnb, Booking.com y otras OTA;
 - la **recepción**: check-in con el **registro de huéspedes**, las habitaciones en casa, la **cuenta de la habitación** y el **cierre del
   día**, que carga cada noche;
 - los **adelantos** de las reservas y estadías, y el **check-out**: la boleta o factura de cada folio, cobrada en la caja de la recepción o
@@ -112,7 +112,7 @@ En **Hotel → Reservas** (o **Nueva reserva** en el calendario):
 - **Cliente**: al escribir un DNI o RUC se completan el nombre y el correo, del cliente registrado o de RENIEC o SUNAT. Para un extranjero,
   escriba el pasaporte y el nombre.
 - **Llegada** y **salida**: la reserva toma las noches entre ambas (la de salida no se cuenta).
-- **Canal**: directo, teléfono, correo, web, agencia u otro.
+- **Canal**: directo, teléfono, correo, web, agencia, OTA u otro.
 - **Moneda**: soles o dólares. Todas las habitaciones de la reserva usan planes de esa moneda (el rack es en soles); su total, el adelanto
   que pide y la penalidad quedan en esa moneda. Un grupo que necesita las dos monedas se divide en dos reservas. Una reserva con adelantos no
   cambia de moneda.
@@ -411,6 +411,39 @@ constancia de pago») y las habitaciones se liberan. Una reserva que no pide ade
 En la reserva, la recepción ve el enlace del huésped y las **constancias de pago**: abre el archivo y la **acepta** o la **rechaza** con un
 motivo, que el huésped ve en su enlace. Al aceptarla, cobre el adelanto en **Adelantos → Cobrar un adelanto** (medio transferencia, con el
 número de operación), que emite su comprobante de anticipo como siempre, y confirme la reserva.
+
+## Calendarios de las OTA (iCal)
+
+Airbnb, Booking.com y otras OTA comparten la ocupación de cada anuncio con un **calendario iCal**: una dirección que cada sistema lee del
+otro. En **Configuración del hotel → Calendarios de las OTA** se enlaza cada anuncio con **una habitación**:
+
+1. **Enlazar un anuncio de una OTA**: elija la habitación, escriba el canal (Airbnb, Booking.com) y pegue el **calendario de la OTA** (en la
+   OTA, «exportar calendario»; empieza con https://). Sin él, contabb solo le da el suyo.
+2. Al guardar, la tabla muestra el **calendario de contabb** de la habitación: cópielo en la OTA («importar calendario»).
+
+Una habitación puede tener un calendario por OTA. Cada uno se cambia (canal, dirección, pausar la sincronización) o se elimina; al eliminarlo,
+sus reservas quedan, pero ya no se sincronizan. Se cambia la dirección de la OTA sin cambiar el calendario de contabb.
+
+**Lo que contabb lee de la OTA.** Cada 15 minutos (o con **Sincronizar ahora**), contabb lee el calendario de la OTA:
+
+- cada reserva nueva desde hoy entra **confirmada**, en el canal **OTA**, asignada a la habitación, a nombre de «AIRBNB (POR COMPLETAR)» y
+  **sin precio**, porque iCal no trae el huésped ni la tarifa. Sus observaciones guardan lo que trae el evento (en Airbnb, el enlace de la
+  reserva y los últimos dígitos del teléfono). La recepción completa el titular y la tarifa;
+- si la OTA cambia las fechas, la reserva se mueve, con su titular y su tarifa;
+- si la reserva desaparece del calendario de la OTA (se canceló allá), contabb la cancela **sin penalidad**, mientras no tenga check-in;
+- un evento que choca con otra reserva o un bloqueo de la habitación **no entra**: la última lectura lo dice («Revise: …») para que la
+  recepción resuelva la sobreventa, por ejemplo cambiando de habitación la otra reserva; la siguiente lectura lo trae. También avisa si el
+  tipo de habitación queda sobrevendido alguna noche.
+
+La tabla muestra la hora y el resultado de la última lectura (eventos, reservas nuevas, cambiadas y canceladas, y lo que hay que revisar), o
+por qué no se pudo leer. La reserva muestra de qué calendario viene.
+
+**Lo que la OTA lee de contabb.** El calendario de contabb tiene, desde hoy y por 400 días, las noches en que la habitación **no se puede
+vender**, sin datos del huésped: las de sus reservas y estadías, las de su bloqueo, y las que guardan las reservas de su tipo **todavía sin
+habitación asignada** (las habitaciones libres del tipo, en su orden, las toman primero). Las reservas que vinieron de esa misma OTA no se le
+devuelven. Así, una reserva de Booking.com cierra la habitación en Airbnb, y una reserva de la recepción o de la página del hotel, en
+ambas. La OTA lee el calendario cada cierto tiempo, que ella fija: entre una lectura y otra puede haber una
+sobreventa, que la lectura de contabb señala.
 
 ## Reportes
 

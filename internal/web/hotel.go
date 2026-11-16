@@ -332,6 +332,17 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 				Retencion: atoi(r.FormValue("web_retencion"), 30), LibroURL: r.FormValue("web_libro_url"), Terminos: r.FormValue("web_terminos"),
 				Pago: r.FormValue("web_pago")})
 			msg = "Reservas por internet guardadas."
+		case "ical":
+			_, err = s.hot.GuardarCanalICal(ctx, se.EmpresaID, hotel.CanalICal{ID: atoi(r.FormValue("id"), 0),
+				HabitacionID: atoi(r.FormValue("habitacion"), 0), Nombre: r.FormValue("nombre"), Importar: r.FormValue("importar"),
+				Activo: r.FormValue("activo") == "on"})
+			msg = "Calendario iCal guardado."
+		case "ical_eliminar":
+			err = s.hot.EliminarCanalICal(ctx, se.EmpresaID, atoi(r.FormValue("id"), 0))
+			msg = "Calendario iCal eliminado; sus reservas quedan."
+		case "ical_sincronizar":
+			err = s.hot.SincronizarCanalICal(ctx, se.EmpresaID, atoi(r.FormValue("id"), 0))
+			msg = "Calendario leído: vea el resultado en la tabla."
 		case "restriccion_eliminar":
 			err = s.hot.EliminarRestriccion(ctx, se.EmpresaID, atoi(r.FormValue("id"), 0))
 			msg = "Restricción eliminada."
@@ -370,8 +381,13 @@ func (s *Server) hotConfig(w http.ResponseWriter, r *http.Request) {
 	if web.Codigo != "" {
 		enlaceWeb = enlacePublico(r, se.LicenciaID, "hotel", web.Codigo)
 	}
+	canales, _ := s.hot.CanalesICal(ctx, se.EmpresaID)
+	enlacesICal := map[int]string{}
+	for _, c := range canales {
+		enlacesICal[c.ID] = enlacePublico(r, se.LicenciaID, "ical", c.Token+".ics")
+	}
 	s.render(w, r, "hot_config", page{Title: "Configuración del hotel", S: se, Active: "hot-config", Data: map[string]any{
-		"Cfg": cfg, "Web": web, "EnlaceWeb": enlaceWeb, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Planes": planes, "Restricciones": restricciones, "Paquetes": paquetes,
+		"Cfg": cfg, "Web": web, "EnlaceWeb": enlaceWeb, "CanalesICal": canales, "EnlacesICal": enlacesICal, "Tipos": tipos, "Habitaciones": habs, "Tarifas": tarifas, "Cajas": cajas, "Planes": planes, "Restricciones": restricciones, "Paquetes": paquetes,
 		"Promociones": promociones, "TC": s.tipoCambioVista(r), "Monedas": hotel.Monedas, "Simbolo": hotel.SimboloMoneda,
 		"TiposPromocion": hotel.NombreTipoPromocion, "Frecuencias": hotel.NombreFrecuencia, "Pors": hotel.NombrePor, "Categorias": hotel.Categorias, "NombreCategoria": hotel.NombreCategoria,
 		"Dias": []struct{ Codigo, Nombre string }{{"1", "Lu"}, {"2", "Ma"}, {"3", "Mi"}, {"4", "Ju"}, {"5", "Vi"}, {"6", "Sá"}, {"7", "Do"}}}})

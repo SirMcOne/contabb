@@ -106,6 +106,45 @@
 </form>
 </details>
 
+<h2>Calendarios de las OTA (iCal)</h2>
+<p class="muted">Enlace cada anuncio de Airbnb, Booking.com u otra OTA con su habitación. Copie el <strong>calendario de contabb</strong> en la
+  OTA (importar calendario) y pegue aquí el <strong>calendario de la OTA</strong> (exportar calendario). contabb lo lee cada 15 minutos: cada
+  reserva nueva entra confirmada en el canal OTA, asignada a la habitación y sin precio, para que recepción complete el titular y la tarifa;
+  si la OTA la cambia o la cancela, contabb también. La OTA cierra en su calendario las noches que la habitación no se puede vender.</p>
+{{if $d.CanalesICal}}<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Habitación</th><th>Canal</th><th>Calendario de contabb</th><th>Última lectura</th><th></th></tr></thead>
+  <tbody>{{range $d.CanalesICal}}<tr {{if not .Activo}}class="void"{{end}}><td class="code">{{.Habitacion}}</td>
+    <td>{{.Nombre}}{{if not .Activo}} (pausado){{end}}</td>
+    <td><input readonly value="{{index $d.EnlacesICal .ID}}" class="code" size="34" aria-label="Calendario de contabb"></td>
+    <td>{{if not .Importar}}<span class="muted">Solo se exporta</span>{{else if .Leido}}{{fechahora .Leido}}<br><small>{{.Resultado}}</small>{{else}}<span class="muted">Sin leer</span>{{end}}</td>
+    <td class="actions">
+      <details><summary>Cambiar</summary>
+      <form method="post" action="/hotel/config" class="form-grid">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="ical"><input type="hidden" name="id" value="{{.ID}}">
+        <label>Canal <input name="nombre" value="{{.Nombre}}" required></label>
+        <label class="wide">Calendario de la OTA <input name="importar" value="{{.Importar}}" placeholder="https://"></label>
+        <label class="check"><input type="checkbox" name="activo" {{if .Activo}}checked{{end}}> Sincronizar</label>
+        <div class="actions wide"><button>Guardar</button></div>
+      </form></details>
+      {{if and .Activo .Importar}}<form method="post" action="/hotel/config"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="ical_sincronizar"><input type="hidden" name="id" value="{{.ID}}"><button>Sincronizar ahora</button></form>{{end}}
+      <form method="post" action="/hotel/config" data-confirm="¿Eliminar el calendario? Sus reservas quedan, pero ya no se sincronizan."><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="ical_eliminar"><input type="hidden" name="id" value="{{.ID}}"><button class="danger">Eliminar</button></form>
+    </td></tr>{{end}}</tbody>
+</table>
+</div>{{end}}
+{{if $d.Habitaciones}}<details {{if not $d.CanalesICal}}open{{end}}><summary>Enlazar un anuncio de una OTA</summary>
+<form method="post" action="/hotel/config" class="form-grid">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="que" value="ical">
+  <label>Habitación <select name="habitacion">{{range $d.Habitaciones}}{{if .Activo}}<option value="{{.ID}}">{{.Numero}} · {{.Tipo}}</option>{{end}}{{end}}</select></label>
+  <label>Canal <input name="nombre" required placeholder="Airbnb, Booking.com"></label>
+  <label class="wide">Calendario de la OTA <input name="importar" placeholder="https://www.airbnb.com/calendar/ical/...ics"></label>
+  <label class="check"><input type="checkbox" name="activo" checked> Sincronizar</label>
+  <p class="wide muted">Sin el calendario de la OTA, contabb solo le da el de la habitación. Al guardar, contabb crea el calendario de la
+    habitación para copiarlo en la OTA.</p>
+  <div class="actions wide"><button>Enlazar</button></div>
+</form>
+</details>{{end}}
+
 <h2>Planes tarifarios</h2>
 {{if $d.Planes}}<div class="table-wrap">
 <table class="grid">

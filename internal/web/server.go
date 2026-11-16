@@ -778,6 +778,7 @@ func (s *Server) routes() {
 	// the public booking page and a booking's private page, without a session
 	s.mux.HandleFunc("GET /p/hotel/{lic}/{codigo}", s.hotWeb)
 	s.mux.HandleFunc("POST /p/hotel/{lic}/{codigo}", s.hotWeb)
+	s.mux.HandleFunc("GET /p/ical/{lic}/{archivo}", s.hotICal)
 	s.mux.HandleFunc("GET /p/hr/{lic}/{token}", s.hotWebReserva)
 	s.mux.HandleFunc("POST /p/hr/{lic}/{token}", s.hotWebReserva)
 	s.handle("GET /api/hotel/cotizar", s.apiHotCotizar, "hotel")
@@ -818,8 +819,9 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 		Handler:           securityHeaders(s.mux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	go s.fac.Programador(ctx) // scheduled sending of electronic vouchers
-	go s.cu.Programador(ctx)  // compliance orders and notices
+	go s.fac.Programador(ctx)   // scheduled sending of electronic vouchers
+	go s.cu.Programador(ctx)    // compliance orders and notices
+	go s.hot.Sincronizador(ctx) // the OTAs' iCal calendars
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

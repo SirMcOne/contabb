@@ -6,6 +6,8 @@
 </div>
 {{if $r.ID}}<p class="muted">Creada el {{fechahora $r.Creado}}{{with $r.Usuario}} por {{.}}{{end}}{{with $r.Motivo}} · motivo: {{.}}{{end}} ·
   {{$r.Noches}} noches · total {{$r.Simbolo}} {{amt0 $r.Total}}</p>{{end}}
+{{with $r.Calendario}}<p class="muted">Viene del calendario iCal de {{.}}: sus fechas y su cancelación siguen a la OTA. Complete el titular y la
+  tarifa (iCal no los trae).</p>{{end}}
 <form method="post" action="/hotel/reservas" class="stack" data-hot-reserva>
   <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{if $r.ID}}{{$r.ID}}{{end}}">
   <fieldset {{if not $edita}}disabled{{end}}>

@@ -71,6 +71,28 @@ func (s *Server) hotelPublico(ctx context.Context, empresa int) facturacion.Conf
 
 // hotWeb is the hotel's public booking page: the search, the options for
 // each room and the guest's data; the booking goes to its private link.
+// hotICal gives an OTA the calendar of a synced room, with no guest data.
+func (s *Server) hotICal(w http.ResponseWriter, r *http.Request) {
+	licencia, err := strconv.Atoi(r.PathValue("lic"))
+	tok, ok := strings.CutSuffix(r.PathValue("archivo"), ".ics")
+	if err != nil || licencia <= 0 || !ok {
+		http.NotFound(w, r)
+		return
+	}
+	datos, err := s.hot.ExportarICal(db.ConLicencia(r.Context(), licencia), tok)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(datos)
+}
+
 func (s *Server) hotWeb(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "same-origin") // "no-referrer" would post Origin: null
