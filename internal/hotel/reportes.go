@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -122,6 +123,125 @@ func (s *Service) Ingresos(ctx context.Context, empresa int, desde, hasta time.T
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Ingreso])
+}
+
+// Cortes of the income by segment, in the order of the report's selector.
+var CortesSegmento = []struct{ Codigo, Nombre string }{{"canal", "Canal"}, {"plan", "Plan tarifario"}, {"paquete", "Paquete"},
+	{"promocion", "Promoción"}}
+
+// Segmento is what the nights charged brought in for a channel, a plan, a
+// package or a promotion: the rooms sold, the lodging and the package's
+// components before IGV, and the promotions' discounts before IGV.
+type Segmento struct {
+	Clave, Nombre string
+	Noches        int
+	Alojamiento   money.Amount
+	Paquete       money.Amount
+	Descuento     money.Amount
+}
+
+// ADR is the lodging income per room sold.
+func (g Segmento) ADR() money.Amount { return dividir(g.Alojamiento, g.Noches) }
+
+// Total is the lodging and the package's components.
+func (g Segmento) Total() money.Amount { return g.Alojamiento + g.Paquete }
+
+// Participacion is the segment's share of the total income, in percent.
+func (g Segmento) Participacion(t Segmento) string { return porcentaje(int(g.Total()), int(t.Total())) }
+
+// Segmentos sums the nights charged between two dates, and the components
+// of their packages, by channel, plan, package or promotion (corte). A
+// stay with no booking is a walk-in at the rack rate, like a booking with
+// no plan. A night with two cumulative promotions counts in both, each with its share of the
+// discount; the total counts it once.
+func (s *Service) Segmentos(ctx context.Context, empresa int, desde, hasta time.Time, corte string) ([]Segmento, Segmento, error) {
+	rows, err := s.pool.Query(ctx, `WITH c AS (
+			SELECT c.id, c.concepto, c.fecha, c.importe, c.tc_origen, e.reserva_id, e.reserva_linea,
+				(SELECT COALESCE(sum(l.subtotal), 0) FROM ordenes_venta_lineas l WHERE l.orden_id = c.orden_id) AS subtotal
+			FROM hot_cargos c JOIN hot_estadias e ON e.id = c.estadia_id
+			WHERE c.empresa_id=$1 AND NOT c.anulado AND c.concepto IN ('noche', 'paquete', 'alimentacion') AND c.fecha BETWEEN $2 AND $3),
+		p AS (SELECT reserva_id, linea, promocion_id, nombre,
+				(descuento / NULLIF(sum(descuento) OVER (PARTITION BY reserva_id, linea), 0))::float8 AS parte
+			FROM hot_reserva_promociones WHERE reserva_id IN (SELECT reserva_id FROM c))
+		SELECT c.id, c.concepto = 'noche', COALESCE(r.canal, ''),
+			CASE WHEN l.plan_id IS NULL AND l.plan = 'Rack' THEN '' ELSE COALESCE(l.plan, '') END, COALESCE(l.paquete, ''), c.subtotal,
+			CASE WHEN c.concepto = 'noche' THEN COALESCE(round(n.descuento * COALESCE(c.tc_origen, 1) * c.subtotal / NULLIF(c.importe, 0), 2), 0) ELSE 0 END,
+			COALESCE(p.promocion_id, 0), COALESCE(p.nombre, ''), COALESCE(p.parte, 1)
+		FROM c LEFT JOIN hot_reservas r ON r.id = c.reserva_id
+			LEFT JOIN hot_reserva_habitaciones l ON l.reserva_id = c.reserva_id AND l.linea = c.reserva_linea
+			LEFT JOIN hot_reserva_noches n ON n.reserva_id = c.reserva_id AND n.linea = c.reserva_linea AND n.fecha = c.fecha
+			LEFT JOIN p ON p.reserva_id = c.reserva_id AND p.linea = c.reserva_linea
+		ORDER BY c.id, p.promocion_id`, empresa, desde, hasta)
+	if err != nil {
+		return nil, Segmento{}, err
+	}
+	defer rows.Close()
+	porClave := map[string]*Segmento{}
+	var list []*Segmento
+	var total Segmento
+	var ultimo int64
+	for rows.Next() {
+		var id int64
+		var noche bool
+		var canal, plan, paquete, promo string
+		var promoID int
+		var subtotal, descuento money.Amount
+		var parte float64
+		if err := rows.Scan(&id, &noche, &canal, &plan, &paquete, &subtotal, &descuento, &promoID, &promo, &parte); err != nil {
+			return nil, Segmento{}, err
+		}
+		sumar := func(g *Segmento, desc money.Amount) {
+			if noche {
+				g.Noches++
+				g.Alojamiento += subtotal
+			} else {
+				g.Paquete += subtotal
+			}
+			g.Descuento += desc
+		}
+		if corte != "promocion" {
+			if id == ultimo {
+				continue // a charge with several promotions comes once for each
+			}
+			parte = 1
+		}
+		if id != ultimo {
+			sumar(&total, descuento)
+			ultimo = id
+		}
+		var clave, nombre string
+		switch corte {
+		case "plan":
+			clave, nombre = plan, primero(plan, "Tarifa del hotel")
+		case "paquete":
+			clave, nombre = paquete, primero(paquete, "Sin paquete")
+		case "promocion":
+			clave, nombre = fmt.Sprint(promoID), primero(promo, "Sin promoción")
+		default:
+			clave, nombre = canal, primero(NombreCanal[canal], "Sin reserva (walk-in)")
+		}
+		g := porClave[clave]
+		if g == nil {
+			g = &Segmento{Clave: clave, Nombre: nombre}
+			porClave[clave] = g
+			list = append(list, g)
+		}
+		sumar(g, money.Amount(math.Round(float64(descuento)*parte)))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, Segmento{}, err
+	}
+	out := make([]Segmento, len(list))
+	for i, g := range list {
+		out[i] = *g
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		if out[a].Total() != out[b].Total() {
+			return out[a].Total() > out[b].Total()
+		}
+		return out[a].Nombre < out[b].Nombre
+	})
+	return out, total, nil
 }
 
 // Registrado is a guest of the guest register: a stay that overlaps the

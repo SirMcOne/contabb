@@ -447,7 +447,7 @@ sobreventa, que la lectura de contabb señala.
 
 ## Reportes
 
-**Hotel → Reportes** tiene cuatro pestañas. Cada una se puede imprimir y **descargar en CSV** (se abre en una hoja de cálculo).
+**Hotel → Reportes** tiene cinco pestañas. Cada una se puede imprimir y **descargar en CSV** (se abre en una hoja de cálculo).
 
 ### Ocupación
 
@@ -464,6 +464,17 @@ Entre dos fechas (por defecto, del primer día del mes a hoy), por día y por ti
 
 Lo cargado a las cuentas de las habitaciones entre dos fechas, facturado o no y sin los cargos anulados: noches, consumos del punto de venta
 (por área), servicios y ajustes, con su valor sin IGV y su total.
+
+### Segmentos
+
+Las noches cargadas entre dos fechas agrupadas **por canal, plan tarifario, paquete o promoción** (elija el corte en **Por**). Cada fila
+muestra las noches, el **alojamiento** sin IGV con su **tarifa promedio (ADR)**, lo cargado por los componentes del **paquete** (desayunos y
+demás; no los consumos sueltos), el total, su **participación** en el total y los **descuentos** que dieron las promociones, sin IGV.
+
+- Las estadías que no vienen de una reserva salen como **Sin reserva (walk-in)** en el corte por canal y como **Tarifa del hotel** en el
+  corte por plan, igual que las reservas sin plan.
+- Una noche con dos promociones acumulables figura en las dos, cada una con su parte del descuento; la fila de total la cuenta una vez.
+- Las noches en dólares se toman en soles, al tipo de cambio con que se cargaron.
 
 ### Registro de huéspedes
 

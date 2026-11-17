@@ -9,6 +9,7 @@
   <label>Mes <select name="mes">{{range $i, $m := $d.Meses}}<option value="{{add $i 1}}" {{if eq (add $i 1) $d.Mes}}selected{{end}}>{{$m}}</option>{{end}}</select></label>
   <label>Año <input type="number" name="anio" value="{{$d.Anio}}" class="num"></label>
   {{else}}
+  {{if eq $v "segmentos"}}<label>Por <select name="corte">{{range $d.Cortes}}<option value="{{.Codigo}}" {{if eq .Codigo $d.Corte}}selected{{end}}>{{.Nombre}}</option>{{end}}</select></label>{{end}}
   <label>Desde <input type="date" name="desde" value="{{$d.Desde.Format "2006-01-02"}}"></label>
   <label>Hasta <input type="date" name="hasta" value="{{$d.Hasta.Format "2006-01-02"}}"></label>
   {{end}}
@@ -47,6 +48,20 @@
   <thead><tr><th>Concepto</th><th>Área</th><th class="num">Cargos</th><th class="num">Valor sin IGV</th><th class="num">Total con IGV</th></tr></thead>
   <tbody>{{range $d.Lista}}<tr><td>{{index $nc .Concepto}}</td><td>{{or .Nombre .Area "—"}}</td><td class="num">{{.Cargos}}</td>
     <td class="num">{{amt0 .Subtotal}}</td><td class="num">{{amt0 .Total}}</td></tr>{{else}}<tr><td colspan="5">No hay cargos en esas fechas.</td></tr>{{end}}</tbody>
+</table></div>
+
+{{else if eq $v "segmentos"}}{{$t := $d.Total}}
+<p class="muted">Las noches cargadas entre las fechas, con los componentes de sus paquetes (no los consumos sueltos).
+  Importes sin IGV. Las estadías sin reserva son walk-in a la tarifa del hotel.{{if eq $d.Corte "promocion"}} Una noche con dos promociones
+  acumulables figura en las dos, cada una con su parte del descuento; el total la cuenta una vez.{{end}}</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>{{$d.NombreCorte}}</th><th class="num">Noches</th><th class="num">Alojamiento</th><th class="num">ADR</th><th class="num">Paquete</th>
+    <th class="num">Total</th><th class="num">Participación</th><th class="num">Descuentos</th></tr></thead>
+  <tbody>{{range $d.Lista}}<tr><td>{{.Nombre}}</td><td class="num">{{.Noches}}</td><td class="num">{{amt0 .Alojamiento}}</td><td class="num">{{amt0 .ADR}}</td>
+    <td class="num">{{amt0 .Paquete}}</td><td class="num">{{amt0 .Total}}</td><td class="num">{{.Participacion $t}} %</td>
+    <td class="num">{{amt0 .Descuento}}</td></tr>{{else}}<tr><td colspan="8">No hay noches cargadas en esas fechas.</td></tr>{{end}}</tbody>
+  {{if $d.Lista}}<tfoot><tr><th>Total</th><th class="num">{{$t.Noches}}</th><th class="num">{{amt0 $t.Alojamiento}}</th><th class="num">{{amt0 $t.ADR}}</th>
+    <th class="num">{{amt0 $t.Paquete}}</th><th class="num">{{amt0 $t.Total}}</th><th class="num">100.0 %</th><th class="num">{{amt0 $t.Descuento}}</th></tr></tfoot>{{end}}
 </table></div>
 
 {{else if eq $v "registro"}}

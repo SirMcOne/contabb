@@ -1,7 +1,10 @@
 package hotel
 
 import (
+	"fmt"
 	"testing"
+
+	"contabb/internal/money"
 )
 
 // TestReportes checks the occupancy (a blocked room is not available, the
@@ -120,5 +123,97 @@ func TestReportes(t *testing.T) {
 		if got := RegionDe(proc); got != want {
 			t.Errorf("region %q: %s", proc, got)
 		}
+	}
+}
+
+// TestSegmentos sums the nights charged today by channel, plan, package and
+// promotion: a booking with a package sold on the web, one by phone with a
+// plan and two cumulative promotions, and a walk-in; the lodging adds up to
+// the occupancy's income and the discounts are shared between promotions.
+func TestSegmentos(t *testing.T) {
+	s, ctx, emp := setup(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	hoy := Hoy()
+	_, err := s.pool.Exec(ctx, `INSERT INTO productos (empresa_id, codigo, descripcion, unidad, tipo, valor_unitario) VALUES
+		($1, 'DESA', 'DESAYUNO', 'ZZ', 'S', 25)`, emp)
+	must(err)
+	must(s.GuardarConfig(ctx, emp, Config{HoraCheckin: "14:00", HoraCheckout: "12:00", ProductoAlojamiento: "ALOJ"}))
+	must(s.GuardarTipo(ctx, emp, Tipo{Codigo: "DBL", Descripcion: "Doble", Adultos: 2, Precio: 20000, Activo: true}))
+	tipos, _ := s.Tipos(ctx, emp, true)
+	tipo := tipos[0].ID
+	for _, n := range []string{"101", "102", "103"} {
+		must(s.GuardarHabitacion(ctx, emp, Habitacion{Numero: n, TipoID: tipo, Activo: true}))
+	}
+	habs, _ := s.Habitaciones(ctx, emp, true)
+	trescientos := money.Amount(30000)
+	must(s.GuardarPaquete(ctx, emp, Paquete{Codigo: "ROM", Nombre: "Romántico", PrecioNoche: &trescientos, Activo: true, Componentes: []Componente{
+		{Producto: "DESA", Cantidad: "1", Frecuencia: "noche", Por: "adulto", Alimentacion: true}}}))
+	paquetes, _ := s.Paquetes(ctx, emp, true)
+	must(s.GuardarPlan(ctx, emp, Plan{Codigo: "CORP", Nombre: "Corporativo", Moneda: "PEN", AjustePorcentaje: -1000, Activo: true}))
+	planes, _ := s.Planes(ctx, emp, true)
+	must(s.GuardarPromocion(ctx, emp, Promocion{Codigo: "VERANO", Nombre: "Verano", Tipo: PromoCodigo, DescuentoPorcentaje: 2000, Acumulable: true,
+		Activo: true}))
+	must(s.GuardarPromocion(ctx, emp, Promocion{Codigo: "ULTIMA", Nombre: "Última hora", Tipo: PromoUltimaHora, DescuentoPorcentaje: 1000, Dias: 3,
+		Acumulable: true, Activo: true}))
+
+	r1, err := s.GuardarReserva(ctx, emp, 0, Reserva{ClienteNombre: "PAREJA", Canal: "web", Llegada: hoy, Salida: hoy.AddDate(0, 0, 2),
+		Lineas: []LineaReserva{{TipoID: tipo, HabitacionID: habs[0].ID, Adultos: 2, PaqueteID: paquetes[0].ID}}}, false)
+	must(err)
+	r2, err := s.GuardarReserva(ctx, emp, 0, Reserva{ClienteNombre: "EMPRESA", Canal: "telefono", Llegada: hoy, Salida: hoy.AddDate(0, 0, 2),
+		CodigoPromocional: "verano", Lineas: []LineaReserva{{TipoID: tipo, HabitacionID: habs[1].ID, Adultos: 2, PlanID: planes[0].ID}}}, false)
+	must(err)
+	if r, _ := s.Reserva(ctx, emp, r2); len(r.Promociones) != 2 {
+		t.Fatalf("promotions %+v", r.Promociones)
+	}
+	for _, r := range []int64{r1, r2} {
+		_, err = s.CheckIn(ctx, emp, 0, Entrada{ReservaID: r, Linea: 1, Huespedes: []Huesped{{TipoDoc: "1", NumeroDoc: fmt.Sprint(44556670 + r),
+			Nombres: "ANA", Apellidos: "RUIZ"}}}, false)
+		must(err)
+	}
+	_, err = s.CheckIn(ctx, emp, 0, Entrada{HabitacionID: habs[2].ID, SalidaPrevista: hoy.AddDate(0, 0, 1),
+		Huespedes: []Huesped{{TipoDoc: "1", NumeroDoc: "11223344", Nombres: "LUIS", Apellidos: "PAZ"}}}, false)
+	must(err)
+	_, err = s.CerrarDia(ctx, emp, 0, hoy)
+	must(err)
+
+	occ, _ := s.OcupacionDiaria(ctx, emp, hoy, hoy)
+	canal, tot, err := s.Segmentos(ctx, emp, hoy, hoy, "canal")
+	must(err)
+	if len(canal) != 3 || tot.Noches != 3 || tot.Alojamiento != occ[0].Ingreso || tot.Paquete <= 0 || tot.Descuento <= 0 {
+		t.Fatalf("by channel %+v total %+v (occupancy %v)", canal, tot, occ[0].Ingreso)
+	}
+	nombres := map[string]Segmento{}
+	for _, g := range canal {
+		nombres[g.Nombre] = g
+	}
+	if nombres["Web"].Noches != 1 || nombres["Web"].Paquete != tot.Paquete || nombres["Teléfono"].Descuento != tot.Descuento ||
+		nombres["Sin reserva (walk-in)"].Noches != 1 || nombres["Sin reserva (walk-in)"].Descuento != 0 {
+		t.Errorf("by channel %+v", canal)
+	}
+	if canal[0].Total() < canal[1].Total() || canal[0].Participacion(tot) == "0.0" {
+		t.Errorf("order %+v", canal)
+	}
+	plan, _, _ := s.Segmentos(ctx, emp, hoy, hoy, "plan")
+	if len(plan) != 2 || !(plan[0].Nombre == "Tarifa del hotel" && plan[0].Noches == 2 || plan[1].Nombre == "Tarifa del hotel" && plan[1].Noches == 2) {
+		t.Errorf("by plan %+v", plan)
+	}
+	paq, _, _ := s.Segmentos(ctx, emp, hoy, hoy, "paquete")
+	if len(paq) != 2 || paq[0].Nombre != "Sin paquete" || paq[0].Noches != 2 || paq[1].Nombre != "Romántico" || paq[1].Paquete != tot.Paquete {
+		t.Errorf("by package %+v", paq)
+	}
+	promo, _, _ := s.Segmentos(ctx, emp, hoy, hoy, "promocion")
+	var noches int
+	var desc money.Amount
+	for _, g := range promo {
+		noches += g.Noches
+		desc += g.Descuento
+	}
+	if len(promo) != 3 || noches != 4 || desc != tot.Descuento || promo[0].Nombre != "Sin promoción" || promo[0].Noches != 2 {
+		t.Errorf("by promotion %+v", promo)
 	}
 }

@@ -15,7 +15,7 @@ import (
 // ---- hotel: reportes ----
 
 // Vistas of the hotel reports, in the order of their tabs.
-var vistasHotel = []struct{ Codigo, Nombre string }{{"ocupacion", "Ocupación"}, {"ingresos", "Ingresos"}, {"registro", "Registro de huéspedes"},
+var vistasHotel = []struct{ Codigo, Nombre string }{{"ocupacion", "Ocupación"}, {"ingresos", "Ingresos"}, {"segmentos", "Segmentos"}, {"registro", "Registro de huéspedes"},
 	{"estadistica", "Estadística mensual"}}
 
 // hotReportes shows a hotel report (?vista=) for a range of dates or a
@@ -46,7 +46,7 @@ func (s *Server) hotReportes(w http.ResponseWriter, r *http.Request) {
 		mes = int(hoy.Month())
 	}
 	data := map[string]any{"Vista": vista, "Vistas": vistasHotel, "Desde": desde, "Hasta": hasta, "Anio": anio, "Mes": mes,
-		"Meses": meses[1:], "NombreConcepto": hotel.NombreConcepto}
+		"Meses": meses[1:], "NombreConcepto": hotel.NombreConcepto, "Cortes": hotel.CortesSegmento}
 	var filas [][]string // the CSV
 	var err error
 	switch vista {
@@ -58,6 +58,30 @@ func (s *Server) hotReportes(w http.ResponseWriter, r *http.Request) {
 			for _, x := range list {
 				filas = append(filas, []string{hotel.NombreConcepto[x.Concepto], primeroNoVacio(x.Nombre, x.Area), strconv.Itoa(x.Cargos), x.Subtotal.String(),
 					x.Total.String()})
+			}
+		}
+	case "segmentos":
+		corte := r.FormValue("corte")
+		nombre := ""
+		for _, c := range hotel.CortesSegmento {
+			if c.Codigo == corte {
+				nombre = c.Nombre
+			}
+		}
+		if nombre == "" {
+			corte, nombre = hotel.CortesSegmento[0].Codigo, hotel.CortesSegmento[0].Nombre
+		}
+		data["Corte"], data["NombreCorte"] = corte, nombre
+		var list []hotel.Segmento
+		var t hotel.Segmento
+		if list, t, err = s.hot.Segmentos(ctx, se.EmpresaID, desde, hasta, corte); err == nil {
+			data["Lista"], data["Total"] = list, t
+			filas = append(filas, []string{nombre, "Noches", "Alojamiento sin IGV", "ADR", "Paquete sin IGV", "Total sin IGV", "Participación (%)",
+				"Descuentos sin IGV"})
+			for _, x := range append(list, hotel.Segmento{Nombre: "TOTAL", Noches: t.Noches, Alojamiento: t.Alojamiento, Paquete: t.Paquete,
+				Descuento: t.Descuento}) {
+				filas = append(filas, []string{x.Nombre, strconv.Itoa(x.Noches), x.Alojamiento.String(), x.ADR().String(), x.Paquete.String(),
+					x.Total().String(), x.Participacion(t), x.Descuento.String()})
 			}
 		}
 	case "registro":
@@ -161,6 +185,9 @@ func (s *Server) hotReportes(w http.ResponseWriter, r *http.Request) {
 		periodo := desde.Format("20060102") + "-" + hasta.Format("20060102")
 		if vista == "estadistica" {
 			periodo = fmt.Sprintf("%d-%02d", anio, mes)
+		}
+		if vista == "segmentos" {
+			vista += "-" + data["Corte"].(string)
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="hotel-%s-%s.csv"`, vista, periodo))
