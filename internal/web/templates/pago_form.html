@@ -30,7 +30,9 @@
       <td class="{{if gt .Dias 0}}vencido{{end}}">{{fecha .FechaVen}}</td>
       <td class="num">{{amt0 .PorProgramar}}</td>
       <td><input name="importe_{{$k}}" value="{{.Importe}}" inputmode="decimal" class="num w-num importe" aria-label="Importe a pagar"></td>
-      <td><input name="detraccion_{{$k}}" value="{{if .Detraccion}}{{.Detraccion}}{{end}}" inputmode="decimal" class="num w-num detraccion" aria-label="Detracción"></td>
+      <td><input name="detraccion_{{$k}}" value="{{if .Detraccion}}{{.Detraccion}}{{end}}" inputmode="decimal" class="num w-num detraccion" aria-label="Detracción">
+        {{$c := .Codigo}}<select name="detraccion_codigo_{{$k}}" class="w-num" aria-label="Bien o servicio de la detracción"><option value="">Bien o servicio…</option>
+          {{range $d.Detracciones}}<option value="{{.Codigo}}" {{if eq .Codigo $c}}selected{{end}}>{{.Codigo}} · {{.Nombre}} ({{.Tasa}} %)</option>{{end}}</select></td>
       <td><input name="retencion_{{$k}}" value="{{if .Retencion}}{{.Retencion}}{{end}}" inputmode="decimal" class="num w-num retencion" aria-label="Retención"></td>
       <td class="num neto"></td>
     </tr>{{else}}<tr><td colspan="9" class="empty">No hay documentos por programar en esta moneda.</td></tr>{{end}}

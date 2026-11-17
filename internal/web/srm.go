@@ -3,6 +3,8 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -364,6 +366,23 @@ type propuesta struct {
 	compras.Documento
 	Elegido                        bool
 	Importe, Detraccion, Retencion money.Amount
+	Codigo                         string // of the detracción
+}
+
+// opcionDetraccion is a good or service of SUNAT table 54 to choose.
+type opcionDetraccion struct {
+	Codigo, Nombre string
+	Tasa           float64
+}
+
+// opcionesDetraccion lists the goods and services of TasasDetraccion by code.
+func opcionesDetraccion() []opcionDetraccion {
+	var out []opcionDetraccion
+	for c, t := range compras.TasasDetraccion {
+		out = append(out, opcionDetraccion{c, compras.NombresDetraccion[c], t})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Codigo < out[j].Codigo })
+	return out
 }
 
 func (s *Server) pagoForm(w http.ResponseWriter, r *http.Request) {
@@ -398,14 +417,17 @@ func (s *Server) renderPagoForm(w http.ResponseWriter, r *http.Request, p compra
 		}
 		pr := propuesta{Documento: d, Importe: d.PorProgramar()}
 		if l, ok := elegidos[d.Clave()]; ok {
-			pr.Elegido, pr.Importe, pr.Detraccion, pr.Retencion = true, l.Importe, l.Detraccion, l.Retencion
+			pr.Elegido, pr.Importe, pr.Detraccion, pr.Retencion, pr.Codigo = true, l.Importe, l.Detraccion, l.Retencion, l.DetraccionCodigo
 		} else {
 			pr.Detraccion, pr.Retencion = s.cmp.Sugerir(r.Context(), se.EmpresaID, cfg, d)
+		}
+		if pr.Codigo == "" {
+			pr.Codigo = s.cmp.CodigoDetraccion(r.Context(), se.EmpresaID, d)
 		}
 		props = append(props, pr)
 	}
 	s.render(w, r, "pago_form", page{Title: "Programar pagos", S: se, Active: "compras-pagos", Errors: errs,
-		Data: map[string]any{"P": p, "Docs": props, "Q": r.URL.Query().Get("q")}})
+		Data: map[string]any{"P": p, "Docs": props, "Q": r.URL.Query().Get("q"), "Detracciones": opcionesDetraccion()}})
 }
 
 func (s *Server) pagoGuardar(w http.ResponseWriter, r *http.Request) {
@@ -427,7 +449,8 @@ func (s *Server) pagoGuardar(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		l := compras.PagoLinea{Cuenta: parts[0], Anexo: parts[1], TipoDoc: parts[2], NumDoc: parts[3], Importe: monto(r.FormValue("importe_" + k)),
-			Detraccion: monto(r.FormValue("detraccion_" + k)), Retencion: monto(r.FormValue("retencion_" + k))}
+			Detraccion: monto(r.FormValue("detraccion_" + k)), Retencion: monto(r.FormValue("retencion_" + k)),
+			DetraccionCodigo: r.FormValue("detraccion_codigo_" + k)}
 		p.Lineas = append(p.Lineas, l)
 		elegidos[k] = l
 	}
@@ -456,7 +479,32 @@ func (s *Server) pagoVer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rets, _ := s.fac.RetencionesDePago(r.Context(), se.EmpresaID, p.ID)
-	s.render(w, r, "pago_ver", page{Title: "Programación de pagos", S: se, Active: "compras-pagos", Data: map[string]any{"P": p, "Retenciones": rets}})
+	abonos, cargo, hayCargo, err := s.cmp.Abonos(r.Context(), se.EmpresaID, p)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.render(w, r, "pago_ver", page{Title: "Programación de pagos", S: se, Active: "compras-pagos", Data: map[string]any{"P": p, "Retenciones": rets,
+		"Abonos": abonos, "Cargo": cargo, "HayCargo": hayCargo, "NombresDetraccion": compras.NombresDetraccion}})
+}
+
+// pagoDetracciones downloads SUNAT's mass deposit file of a batch's SPOT deposits.
+func (s *Server) pagoDetracciones(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	id := idDe(r, "id")
+	nombre, data, err := s.cmp.ArchivoDetracciones(r.Context(), sess(r).EmpresaID, id, hoy())
+	if err != nil {
+		if s.flashError(w, err) {
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/compras/pagos/%d", id), http.StatusSeeOther)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=us-ascii")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, nombre))
+	w.Write(data)
 }
 
 func (s *Server) pagoAprobar(w http.ResponseWriter, r *http.Request) {
@@ -537,6 +585,16 @@ func (s *Server) proveedorVer(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	cuentas, err := s.cmp.CuentasProveedor(r.Context(), se.EmpresaID, doc)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	bancos, err := s.cmp.Bancos(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	evs, err := s.cmp.Evaluaciones(r.Context(), se.EmpresaID, doc)
 	if err != nil {
 		s.serverError(w, err)
@@ -553,8 +611,39 @@ func (s *Server) proveedorVer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "proveedor_ver", page{Title: "Proveedor", S: se, Active: "compras-prov", Data: map[string]any{
-		"P": p, "Evaluaciones": evs, "Ordenes": ords, "Docs": docs, "Hoy": hoy(),
+		"P": p, "Evaluaciones": evs, "Ordenes": ords, "Docs": docs, "Hoy": hoy(), "Cuentas": cuentas, "Bancos": bancos, "TiposCuenta": compras.TiposCuenta,
 		"Cumplimientos": s.cuVinculos(r, cumplimiento.Vinculo{ProveedorDoc: doc}), "Plazo": s.cuPlazo(r, doc)}})
+}
+
+// proveedorCuenta adds a bank account to a supplier.
+func (s *Server) proveedorCuenta(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	doc := r.PathValue("doc")
+	c := compras.CuentaProveedor{ProveedorDoc: doc, Banco: r.FormValue("banco"), Tipo: r.FormValue("tipo"), Moneda: r.FormValue("moneda"),
+		Numero: r.FormValue("numero"), CCI: r.FormValue("cci"), Principal: r.FormValue("principal") == "on"}
+	if err := s.cmp.GuardarCuentaProveedor(r.Context(), sess(r).EmpresaID, c); err != nil {
+		if s.flashError(w, err) {
+			return
+		}
+	} else {
+		setFlash(w, "Cuenta bancaria registrada.")
+	}
+	http.Redirect(w, r, "/compras/proveedores/"+url.PathEscape(doc)+"#cuentas", http.StatusSeeOther)
+}
+
+func (s *Server) proveedorCuentaEliminar(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	doc := r.PathValue("doc")
+	if err := s.cmp.EliminarCuentaProveedor(r.Context(), sess(r).EmpresaID, int(idDe(r, "id"))); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	setFlash(w, "Cuenta bancaria eliminada.")
+	http.Redirect(w, r, "/compras/proveedores/"+url.PathEscape(doc)+"#cuentas", http.StatusSeeOther)
 }
 
 func (s *Server) proveedorEvaluar(w http.ResponseWriter, r *http.Request) {

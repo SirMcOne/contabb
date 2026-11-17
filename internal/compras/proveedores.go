@@ -73,7 +73,7 @@ func (s *Service) Proveedores(ctx context.Context, empresa int, texto string) ([
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Proveedor])
 }
 
-// Proveedor sums up one supplier.
+// Proveedor sums up one supplier, or names one with no order yet.
 func (s *Service) Proveedor(ctx context.Context, empresa int, doc string) (Proveedor, error) {
 	list, err := s.Proveedores(ctx, empresa, doc)
 	if err != nil {
@@ -84,7 +84,12 @@ func (s *Service) Proveedor(ctx context.Context, empresa int, doc string) (Prove
 			return p, nil
 		}
 	}
-	return Proveedor{}, contab.ValidationError{"no hay órdenes de compra de ese proveedor"}
+	// a supplier with no purchase order: an annex of the chart, as those it owes
+	var p Proveedor
+	if s.pool.QueryRow(ctx, `SELECT codigo, descripcion FROM anexos WHERE empresa_id=$1 AND codigo=$2 LIMIT 1`, empresa, doc).Scan(&p.Doc, &p.Nombre) == nil {
+		return p, nil
+	}
+	return Proveedor{}, contab.ValidationError{"no hay órdenes de compra ni anexo de ese proveedor"}
 }
 
 // Evaluacion rates a supplier, from 1 (poor) to 5 (excellent).
@@ -125,6 +130,9 @@ func (s *Service) Evaluar(ctx context.Context, empresa, usuario int, e Evaluacio
 	p, err := s.Proveedor(ctx, empresa, strings.TrimSpace(e.ProveedorDoc))
 	if err != nil {
 		return err
+	}
+	if p.Ordenes == 0 {
+		return contab.ValidationError{"no hay órdenes de compra de ese proveedor"}
 	}
 	var errs contab.ValidationError
 	if e.Fecha.IsZero() {

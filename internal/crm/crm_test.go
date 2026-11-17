@@ -131,6 +131,10 @@ func TestCicloDeVenta(t *testing.T) {
 	if c.Codigo() != "COT-000001" || c.Total() != 118000 || !c.Validez.Equal(day("2026-11-15")) {
 		t.Fatalf("quotation: %s %s %s", c.Codigo(), c.Total().Display(), c.Validez)
 	}
+	// still valid whenever the test runs: the state compares it with today
+	if _, err := s.pool.Exec(ctx, `UPDATE cotizaciones_venta SET validez = current_date + 30 WHERE id=$1`, cid); err != nil {
+		t.Fatal(err)
+	}
 	if o, _ = s.Oportunidad(ctx, emp, op); o.Etapa != EtapaPropuesta || o.Probabilidad != 50 {
 		t.Fatalf("opportunity after quoting: %s %d", o.Etapa, o.Probabilidad)
 	}

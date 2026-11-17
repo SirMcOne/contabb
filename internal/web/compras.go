@@ -259,8 +259,46 @@ func (s *Server) comprasConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderComprasConfig(w http.ResponseWriter, r *http.Request, cfg compras.Config, errs []string) {
+	cuentas, err := s.cmp.CuentasEmpresa(r.Context(), sess(r).EmpresaID)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	bancos, err := s.cmp.Bancos(r.Context())
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
 	s.render(w, r, "compras_config", page{Title: "Configuración de compras", S: sess(r), Active: "compras-config", Errors: errs,
-		Data: map[string]any{"Cfg": cfg, "Subdiarios": s.tabla(r, contab.TablaSubdiarios)}})
+		Data: map[string]any{"Cfg": cfg, "Subdiarios": s.tabla(r, contab.TablaSubdiarios), "Cuentas": cuentas, "Bancos": bancos}})
+}
+
+// comprasCuenta sets the bank and number of one of the company's accounts 10.
+func (s *Server) comprasCuenta(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	c := compras.CuentaEmpresa{Cuenta: r.FormValue("cuenta"), Banco: r.FormValue("banco"), Numero: r.FormValue("numero"), CCI: r.FormValue("cci")}
+	if err := s.cmp.GuardarCuentaEmpresa(r.Context(), sess(r).EmpresaID, c); err != nil {
+		if s.flashError(w, err) {
+			return
+		}
+	} else {
+		setFlash(w, "Cuenta bancaria guardada.")
+	}
+	http.Redirect(w, r, "/compras/config#cuentas", http.StatusSeeOther)
+}
+
+func (s *Server) comprasCuentaEliminar(w http.ResponseWriter, r *http.Request) {
+	if !soloPeru(w, r) {
+		return
+	}
+	if err := s.cmp.EliminarCuentaEmpresa(r.Context(), sess(r).EmpresaID, r.FormValue("cuenta")); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	setFlash(w, "Cuenta bancaria eliminada.")
+	http.Redirect(w, r, "/compras/config#cuentas", http.StatusSeeOther)
 }
 
 func (s *Server) comprasConfigGuardar(w http.ResponseWriter, r *http.Request) {

@@ -35,4 +35,27 @@
   </div></fieldset>
   {{if $puede}}<div class="actions wide"><button class="primary">Guardar</button></div>{{end}}
 </form>
+
+<h2 id="cuentas">Cuentas bancarias de la empresa</h2>
+<p class="muted">El banco y el número de las cuentas de caja y bancos (10) que pagan. Con ellos se elige el formato del archivo de pagos y
+  a qué cuenta de cada proveedor va la transferencia.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Cuenta contable</th><th>Banco</th><th>Número</th><th>CCI</th><th></th></tr></thead>
+  <tbody>{{range $d.Cuentas}}<tr><td class="code">{{.Cuenta}}</td><td>{{.BancoNombre}}</td><td class="code">{{.Numero}}</td><td class="code">{{.CCI}}</td>
+    <td>{{if $puede}}<form method="post" action="/compras/config/cuentas/eliminar" class="inline" data-confirm="¿Quitar el banco de la cuenta {{.Cuenta}}?">
+      <input type="hidden" name="csrf" value="{{$.S.CSRF}}"><input type="hidden" name="cuenta" value="{{.Cuenta}}"><button class="link">Eliminar</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Sin cuentas registradas.</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{if $puede}}
+<form method="post" action="/compras/config/cuentas" class="form-grid regbox">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Cuenta contable <input name="cuenta" inputmode="numeric" placeholder="104101" required></label>
+  <label>Banco <select name="banco" required><option value="">—</option>{{range $d.Bancos}}<option value="{{.Codigo}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Número de cuenta <input name="numero" inputmode="numeric" maxlength="30" required></label>
+  <label>CCI <input name="cci" inputmode="numeric" maxlength="30" placeholder="20 dígitos"></label>
+  <div class="actions wide"><button class="primary">Guardar cuenta</button></div>
+</form>
+{{end}}
 {{end}}

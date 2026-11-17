@@ -27,11 +27,11 @@
   <thead><tr><th>Proveedor</th><th>Documento</th><th>Vence</th><th class="num">Importe</th><th class="num">Detracción</th><th>Constancia</th>
     <th class="num">Retención</th><th class="num">Al proveedor</th></tr></thead>
   <tbody>{{range $p.Lineas}}<tr>
-    <td>{{.Proveedor}} <small class="code muted">{{.Anexo}}</small></td>
+    <td><a href="/compras/proveedores/{{.Anexo}}">{{.Proveedor}}</a> <small class="code muted">{{.Anexo}}</small></td>
     <td class="code">{{.TipoDoc}} {{.NumDoc}}</td>
     <td>{{fecha .FechaVen}}</td>
     <td class="num">{{amt0 .Importe}}</td>
-    <td class="num">{{amt .Detraccion}}</td>
+    <td class="num">{{amt .Detraccion}}{{with .DetraccionCodigo}}<br><small class="muted" title="{{index $d.NombresDetraccion .}}">bien {{.}}</small>{{end}}</td>
     <td>{{if and .Detraccion (eq $p.Estado "aprobada")}}<input name="constancia" maxlength="20" class="w-cod" aria-label="Constancia de depósito">{{else}}<input type="hidden" name="constancia">{{.Constancia}}{{end}}</td>
     <td class="num">{{amt .Retencion}}</td>
     <td class="num">{{amt0 .Neto}}</td>
@@ -52,6 +52,29 @@
 {{end}}
 </form>
 {{if and (.S.Puede "compras_aprobar") (eq $p.Estado "pendiente")}}<p class="muted">Se paga una vez aprobada.</p>{{end}}
+{{if and $p.Detraccion (or (eq $p.Estado "aprobada") (eq $p.Estado "pagada")) (.S.Puede "compras")}}
+<h2>Depósito de las detracciones</h2>
+<form method="post" action="/compras/pagos/{{$p.ID}}/detracciones" class="no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <button>Descargar archivo para SUNAT</button>
+  <small class="muted">{{with $p.DetraccionLote}}Lote {{.}}. {{end}}Súbalo en SUNAT Operaciones en Línea → Detracciones → Depósito masivo, pague y
+    escriba aquí el número de cada constancia antes de registrar el pago.</small>
+</form>
+{{end}}
+{{if and $d.Abonos (ne $p.Estado "anulada")}}
+<h2>Transferencias a los proveedores</h2>
+<p class="muted">{{if $d.HayCargo}}Desde {{$d.Cargo.BancoNombre}}, cuenta {{$d.Cargo.Numero}}.{{else}}La cuenta {{$p.CuentaCaja}} no tiene banco: regístrelo en la
+  <a href="/compras/config#cuentas">configuración de compras</a>.{{end}} El archivo para el banco se agregará con el formato de cada banco.</p>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Proveedor</th><th>Banco</th><th>Cuenta</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{range $d.Abonos}}<tr><td><a href="/compras/proveedores/{{.Doc}}#cuentas">{{.Nombre}}</a> <small class="code muted">{{.Doc}}</small></td>
+    {{if .Problema}}<td colspan="2" class="vencido">{{.Problema}}</td>{{else}}<td>{{.Cuenta.BancoNombre}}{{if .Interbancaria}} <span class="badge">interbancaria</span>{{end}}</td>
+    <td class="code">{{if .Interbancaria}}{{.Cuenta.CCI}}{{else}}{{.Cuenta.Numero}}{{end}}</td>{{end}}
+    <td class="num">{{amt0 .Importe}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
 {{if and $p.Retencion (eq $p.Estado "pagada")}}
 <h2>Comprobantes de retención</h2>
 {{with $d.Retenciones}}<ul>{{range .}}<li><a class="code" href="/retenciones/{{.ID}}">{{.Numero}}</a> · {{.Datos.Nombre}} · S/ {{amt .TotalRetenido}}

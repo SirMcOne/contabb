@@ -87,7 +87,9 @@ En **Compras → Configuración**:
 - la **condición de pago** que proponen las órdenes nuevas;
 - el **monto desde el cual las órdenes requieren aprobación**, en soles (las órdenes en dólares se convierten al tipo de cambio de su fecha). Vacío: ninguna requiere aprobación;
 - si la factura se registra **solo cuando la orden está recibida por completo**;
-- para los pagos: el **subdiario de pagos**, la cuenta que paga las detracciones (vacía: la misma del pago), si la empresa es **agente de retención** del IGV y la cuenta de las retenciones (401141).
+- para los pagos: el **subdiario de pagos**, la cuenta que paga las detracciones (vacía: la misma del pago), si la empresa es **agente de retención** del IGV y la cuenta de las retenciones (401141);
+- en **Cuentas bancarias de la empresa**, el **banco**, el **número** y el **CCI** de cada cuenta de caja y bancos (10) que paga. Con ellos se
+  decide a qué cuenta de cada proveedor va la transferencia y, cuando estén disponibles, el formato del archivo de pagos de cada banco.
 
 ### Registrar una orden
 
@@ -172,7 +174,7 @@ Incluye las facturas registradas desde una orden y las registradas directamente 
 En **Compras → Programación de pagos → Programar pagos** elija la moneda, la fecha del pago, la cuenta de caja o bancos (10) y su anexo si lo pide, la referencia (transferencia o cheque) y marque los documentos a pagar. Para cada uno puede cambiar:
 
 - el **importe a pagar**: un pago parcial deja el resto por pagar;
-- la **detracción**: para facturas desde S/ 700 se propone a la mayor tasa de la tabla 54 de los productos de su orden de compra, redondeada a soles enteros;
+- la **detracción**: para facturas desde S/ 700 se propone a la mayor tasa de la tabla 54 de los productos de su orden de compra, redondeada a soles enteros, con su **bien o servicio** (el código de la tabla 54), que puede cambiar;
 - la **retención**: si la empresa es agente de retención, se propone el 3 % para las facturas desde S/ 700 que no tienen detracción.
 
 Revise siempre lo propuesto: por ejemplo, no se retiene a un proveedor que es buen contribuyente o agente de retención. La detracción solo se programa en soles. Cada programación toma un número: PP-000001…
@@ -187,6 +189,24 @@ La programación queda **pendiente** hasta que la apruebe un usuario con permiso
 | Las retenciones (haber) | La cuenta de retenciones del IGV |
 
 La constancia de la detracción pasa al **registro de compras** del documento. Si anula el asiento del pago, la programación vuelve a quedar aprobada.
+
+### Depósito masivo de las detracciones
+
+Una programación aprobada (o pagada) con detracciones tiene el botón **Descargar archivo para SUNAT**: el archivo de texto del **depósito
+masivo de detracciones** por internet, con el formato del instructivo de SUNAT (caso del adquiriente). Súbalo en SUNAT Operaciones en Línea →
+Detracciones → Depósito masivo, pague el total con su banco y escriba el número de cada constancia antes de **Registrar pago**.
+
+- Cada programación toma un **número de lote** (año y correlativo: 260001, 260002…), que va en el nombre del archivo
+  (D + RUC + lote + .txt); si lo descarga de nuevo, sale el mismo lote.
+- Cada proveedor debe tener registrada su **cuenta de detracciones** del Banco de la Nación en su ficha, y cada documento su bien o servicio.
+  El archivo no se genera mientras falte algún dato; el mensaje dice cuál.
+- El periodo es el mes de emisión del comprobante; las notas de débito y los tickets van como factura, como pide SUNAT.
+
+### Transferencias a los proveedores
+
+La programación muestra a qué cuenta va el pago de cada proveedor, por lo que recibe (el importe menos la detracción y la retención): a su
+cuenta en el **mismo banco** de la cuenta que paga o, si no tiene, a su **cuenta principal** por su CCI (transferencia **interbancaria**). Si
+a un proveedor le falta la cuenta, se indica en la tabla. El archivo para el aplicativo de cada banco se agregará con el formato de ese banco.
 
 ## Comprobantes de retención electrónicos
 
@@ -222,3 +242,8 @@ Desde el comprobante se descargan el **XML** y el **CDR** y se imprime la repres
 **Compras → Proveedores** resume a los proveedores de las órdenes de compra: cuántas órdenes, cuánto se les compró en soles y en dólares, el porcentaje de **entregas a tiempo** (órdenes recibidas por completo hasta su fecha de entrega) y su **evaluación** promedio.
 
 En la ficha de un proveedor se ven sus documentos por pagar, sus órdenes y sus evaluaciones, y se registra una evaluación nueva, general o de una orden, calificando del 1 (malo) al 5 (excelente) la **calidad**, el **cumplimiento de plazo**, el **precio** y el **servicio**.
+
+En **Cuentas bancarias** se registran las cuentas del proveedor: banco, tipo (corriente o ahorros), moneda, número y **CCI** (20 dígitos que
+empiezan con el código del banco), y cuál es la **principal** de cada moneda. La **cuenta de detracciones** es la del Banco de la Nación, de
+11 dígitos. Los proveedores sin órdenes de compra, a los que se les debe por un comprobante registrado en contabilidad, también tienen ficha
+desde la programación de pagos.

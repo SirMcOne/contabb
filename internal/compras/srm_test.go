@@ -1,6 +1,7 @@
 package compras
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -158,6 +159,7 @@ func TestCicloDeCompra(t *testing.T) {
 	if err := s.AprobarProgramacion(ctx, emp, 0, pid); err != nil {
 		t.Fatal(err)
 	}
+	pagoArchivos(t, s, ctx, emp, pid)
 	vid, _, err := s.Pagar(ctx, emp, 0, pid, day("2026-11-20"), []string{"00123456"})
 	if err != nil {
 		t.Fatal(err)
@@ -206,5 +208,82 @@ func TestCicloDeCompra(t *testing.T) {
 	}
 	if pr.Ordenes != 1 || pr.CompradoMN != 147500 || pr.PctATiempo() != 100 || pr.Puntaje() != 4 {
 		t.Fatalf("supplier: %+v", pr)
+	}
+}
+
+// pagoArchivos checks the files of an approved batch: SUNAT's mass deposit
+// file of its SPOT deposit (fixed widths, the batch number kept) and the
+// account each supplier is paid into.
+func pagoArchivos(t *testing.T, s *Service, ctx context.Context, emp int, pid int64) {
+	t.Helper()
+	p, _ := s.Programacion(ctx, emp, pid)
+	if p.Lineas[0].DetraccionCodigo != "037" {
+		t.Fatalf("SPOT code of the line %q", p.Lineas[0].DetraccionCodigo)
+	}
+	if _, _, err := s.ArchivoDetracciones(ctx, emp, pid, day("2026-11-20")); err == nil || !strings.Contains(err.Error(), "cuenta de detracciones") {
+		t.Fatalf("file with no SPOT account: %v", err)
+	}
+	if err := s.GuardarCuentaProveedor(ctx, emp, CuentaProveedor{ProveedorDoc: "20100070970", Tipo: "detracciones", Numero: "0001234567"}); err == nil {
+		t.Fatal("a SPOT account of 10 digits")
+	}
+	if err := s.GuardarCuentaProveedor(ctx, emp, CuentaProveedor{ProveedorDoc: "20100070970", Tipo: "detracciones", Numero: "00-0123-45678"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.GuardarCuentaProveedor(ctx, emp, CuentaProveedor{ProveedorDoc: "20100070970", Tipo: "detracciones", Numero: "00012345679"}); err == nil {
+		t.Fatal("a second SPOT account")
+	}
+	nombre, data, err := s.ArchivoDetracciones(ctx, emp, pid, day("2026-11-20"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lineas := strings.Split(strings.TrimSuffix(string(data), "\r\n"), "\r\n")
+	cab := "*20101710913" + "EMPRESA" + strings.Repeat(" ", 28) + "260001" + "000000000017700"
+	det := "620100070970" + strings.Repeat(" ", 35) + "000000000" + "037" + "00012345678" + "000000000017700" + "01" + "202611" + "01" + "F001" + "00000055"
+	if nombre != "D20101710913260001.txt" || len(lineas) != 2 || lineas[0] != cab || lineas[1] != det || len(cab) != 68 || len(det) != 107 {
+		t.Fatalf("SPOT file %s: %q", nombre, data)
+	}
+	if nombre, _, _ = s.ArchivoDetracciones(ctx, emp, pid, day("2026-12-01")); nombre != "D20101710913260001.txt" {
+		t.Errorf("the batch number changed: %s", nombre)
+	}
+
+	// the transfer: into the supplier's account of the paying bank, or by CCI into its main one
+	abono := func() Abono {
+		t.Helper()
+		p, _ := s.Programacion(ctx, emp, pid)
+		list, _, _, err := s.Abonos(ctx, emp, p)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("transfers %+v %v", list, err)
+		}
+		return list[0]
+	}
+	if a := abono(); a.Problema == "" || a.Importe != 129800 {
+		t.Fatalf("a supplier with no account %+v", a)
+	}
+	if err := s.GuardarCuentaEmpresa(ctx, emp, CuentaEmpresa{Cuenta: "101101", Banco: "002", Numero: "194-1234567-0-89"}); err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(s.GuardarCuentaProveedor(ctx, emp, CuentaProveedor{ProveedorDoc: "20100070970", Banco: "002", Tipo: "corriente", Moneda: "MN", Numero: "1931234567012"}))
+	if err := s.GuardarCuentaProveedor(ctx, emp, CuentaProveedor{ProveedorDoc: "20100070970", Banco: "011", Tipo: "corriente", Moneda: "MN",
+		Numero: "0011012345678901", CCI: "00212300012345678912"}); err == nil {
+		t.Fatal("a CCI of another bank")
+	}
+	must(s.GuardarCuentaProveedor(ctx, emp, CuentaProveedor{ProveedorDoc: "20100070970", Banco: "011", Tipo: "corriente", Moneda: "MN",
+		Numero: "0011012345678901", CCI: "01112300012345678912", Principal: true}))
+	if a := abono(); a.Problema != "" || a.Interbancaria || a.Cuenta.Numero != "1931234567012" {
+		t.Errorf("same bank %+v", a)
+	}
+	must(s.GuardarCuentaEmpresa(ctx, emp, CuentaEmpresa{Cuenta: "101101", Banco: "003", Numero: "2003001234567"}))
+	if a := abono(); a.Problema != "" || !a.Interbancaria || a.Cuenta.CCI != "01112300012345678912" {
+		t.Errorf("interbank %+v", a)
+	}
+	cuentas, _ := s.CuentasProveedor(ctx, emp, "20100070970")
+	if len(cuentas) != 3 || cuentas[0].Tipo != "detracciones" || cuentas[0].Banco != BancoNacion || cuentas[0].BancoNombre == "" {
+		t.Errorf("accounts %+v", cuentas)
 	}
 }

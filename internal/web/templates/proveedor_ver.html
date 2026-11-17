@@ -21,8 +21,34 @@
 </div>
 {{end}}
 
-<h2>Evaluaciones</h2>
+<h2 id="cuentas">Cuentas bancarias</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Banco</th><th>Tipo</th><th>Moneda</th><th>Número</th><th>CCI</th><th></th></tr></thead>
+  <tbody>{{range $d.Cuentas}}<tr><td>{{.BancoNombre}}{{if .Principal}} <span class="badge">principal</span>{{end}}</td><td>{{index $d.TiposCuenta .Tipo}}</td>
+    <td>{{if eq .Moneda "US"}}Dólares{{else}}Soles{{end}}</td><td class="code">{{.Numero}}</td><td class="code">{{.CCI}}</td>
+    <td>{{if $S.Puede "compras"}}<form method="post" action="/compras/proveedores/{{$p.Doc}}/cuentas/{{.ID}}/eliminar" class="inline" data-confirm="¿Eliminar la cuenta {{.Numero}}?">
+      <input type="hidden" name="csrf" value="{{$S.CSRF}}"><button class="link">Eliminar</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Sin cuentas registradas.</td></tr>{{end}}</tbody>
+</table>
+</div>
 {{if .S.Puede "compras"}}
+<form method="post" action="/compras/proveedores/{{$p.Doc}}/cuentas" class="form-grid regbox no-print">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label>Tipo <select name="tipo">{{range $k := (list "corriente" "ahorros" "detracciones")}}<option value="{{$k}}">{{index $d.TiposCuenta $k}}</option>{{end}}</select></label>
+  <label>Banco <select name="banco"><option value="">—</option>{{range $d.Bancos}}<option value="{{.Codigo}}">{{.Nombre}}</option>{{end}}</select></label>
+  <label>Moneda <select name="moneda"><option value="MN">Soles</option><option value="US">Dólares</option></select></label>
+  <label>Número de cuenta <input name="numero" inputmode="numeric" maxlength="30" required></label>
+  <label>CCI <input name="cci" inputmode="numeric" maxlength="30" placeholder="20 dígitos"></label>
+  <label class="check"><input type="checkbox" name="principal"> Principal en su moneda</label>
+  <p class="wide muted">El pago va a la cuenta del proveedor en el mismo banco que paga; si no tiene, a su cuenta principal por CCI
+    (transferencia interbancaria). La cuenta de detracciones es la del Banco de la Nación, de 11 dígitos: no hace falta elegir banco ni moneda.</p>
+  <div class="actions wide"><button class="primary">Agregar cuenta</button></div>
+</form>
+{{end}}
+
+<h2>Evaluaciones</h2>
+{{if and (.S.Puede "compras") $p.Ordenes}}
 <form method="post" action="/compras/proveedores/{{$p.Doc}}/evaluar" class="form-grid regbox no-print">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <label>Fecha <input type="date" name="fecha" value="{{iso $d.Hoy}}" required></label>

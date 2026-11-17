@@ -159,29 +159,38 @@ func (s *Service) Sugerir(ctx context.Context, empresa int, cfg Config, d Docume
 	s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM registros WHERE empresa_id=$1 AND libro='C' AND doc_identidad=$2 AND tipo_doc=$3
 			AND serie=split_part($4, '-', 1) AND ltrim(numero, '0')=ltrim(split_part($4, '-', 2), '0') AND detraccion_numero <> '')`,
 		empresa, d.Anexo, d.TipoDoc, d.NumDoc).Scan(&ya)
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT p.detraccion FROM ordenes_compra o
-		JOIN ordenes_compra_lineas l ON l.orden_id = o.id
-		JOIN productos p ON p.empresa_id = o.empresa_id AND p.codigo = l.producto
-		WHERE o.empresa_id=$1 AND o.proveedor_doc=$2 AND o.doc_tipo=$3 AND o.doc_numero=$4 AND NOT o.anulada AND p.detraccion <> ''`,
-		empresa, d.Anexo, d.TipoDoc, d.NumDoc)
-	if err == nil {
-		codigos, _ := pgx.CollectRows(rows, pgx.RowTo[string])
-		tasa := 0.0
-		for _, c := range codigos {
-			tasa = math.Max(tasa, TasasDetraccion[c])
+	if tasa := TasasDetraccion[s.CodigoDetraccion(ctx, empresa, d)]; tasa > 0 {
+		if ya {
+			return 0, 0
 		}
-		if tasa > 0 {
-			if ya {
-				return 0, 0
-			}
-			soles := math.Round(float64(d.Importe) * tasa / 100 / 100)
-			return money.Amount(soles * 100), 0
-		}
+		soles := math.Round(float64(d.Importe) * tasa / 100 / 100)
+		return money.Amount(soles * 100), 0
 	}
 	if cfg.AgenteRetencion {
 		retencion = money.Amount(math.Round(float64(d.PorProgramar()) * TasaRetencion / 10000))
 	}
 	return 0, retencion
+}
+
+// CodigoDetraccion is the good or service of SUNAT table 54 of a payable,
+// from the products of its purchase order: the one with the highest rate.
+func (s *Service) CodigoDetraccion(ctx context.Context, empresa int, d Documento) string {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT p.detraccion FROM ordenes_compra o
+		JOIN ordenes_compra_lineas l ON l.orden_id = o.id
+		JOIN productos p ON p.empresa_id = o.empresa_id AND p.codigo = l.producto
+		WHERE o.empresa_id=$1 AND o.proveedor_doc=$2 AND o.doc_tipo=$3 AND o.doc_numero=$4 AND NOT o.anulada AND p.detraccion <> ''`,
+		empresa, d.Anexo, d.TipoDoc, d.NumDoc)
+	if err != nil {
+		return ""
+	}
+	codigos, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+	mejor := ""
+	for _, c := range codigos {
+		if TasasDetraccion[c] > TasasDetraccion[mejor] || TasasDetraccion[c] == TasasDetraccion[mejor] && c < mejor {
+			mejor = c
+		}
+	}
+	return mejor
 }
 
 // ---- programaciones de pago ----
@@ -202,6 +211,7 @@ type PagoLinea struct {
 	Detraccion                                money.Amount // of it, deposited in the supplier's Banco de la Nación account
 	Retencion                                 money.Amount // of it, withheld
 	Constancia                                string       // the deposit's certificate
+	DetraccionCodigo                          string       // the good or service of SUNAT table 54 the deposit is for
 }
 
 // Neto is what the supplier gets.
@@ -220,6 +230,7 @@ type Programacion struct {
 	Aprobada                           time.Time
 	ComprobanteID                      int64
 	Total, Detraccion, Retencion, Neto money.Amount
+	DetraccionLote                     string // of its SPOT mass deposit file, AANNNN; '' none made
 	Lineas                             []PagoLinea
 }
 
@@ -231,7 +242,7 @@ const pagoEstado = `CASE WHEN p.anulada THEN 'anulada' WHEN c.estado = 'V' THEN 
 
 const pagoSelect = `SELECT p.id, p.numero, p.fecha, p.moneda, p.cuenta_caja, p.anexo_caja, p.referencia, p.observaciones, ` + pagoEstado + `,
 		COALESCE(u.nombre, ''), p.aprobada, CASE WHEN c.estado = 'V' THEN c.id ELSE 0 END,
-		COALESCE(t.importe, 0), COALESCE(t.detraccion, 0), COALESCE(t.retencion, 0)
+		COALESCE(t.importe, 0), COALESCE(t.detraccion, 0), COALESCE(t.retencion, 0), p.detraccion_lote
 	FROM programaciones_pago p LEFT JOIN comprobantes c ON c.id = p.comprobante_id LEFT JOIN usuarios u ON u.id = p.aprobada_por
 	LEFT JOIN (SELECT programacion_id, sum(importe) AS importe, sum(detraccion) AS detraccion, sum(retencion) AS retencion
 		FROM programaciones_pago_lineas GROUP BY 1) t ON t.programacion_id = p.id`
@@ -240,7 +251,7 @@ func scanPago(r pgx.CollectableRow) (Programacion, error) {
 	var p Programacion
 	var aprobada *time.Time
 	err := r.Scan(&p.ID, &p.Numero, &p.Fecha, &p.Moneda, &p.CuentaCaja, &p.AnexoCaja, &p.Referencia, &p.Observaciones, &p.Estado,
-		&p.AprobadaPor, &aprobada, &p.ComprobanteID, &p.Total, &p.Detraccion, &p.Retencion)
+		&p.AprobadaPor, &aprobada, &p.ComprobanteID, &p.Total, &p.Detraccion, &p.Retencion, &p.DetraccionLote)
 	if aprobada != nil {
 		p.Aprobada = *aprobada
 	}
@@ -272,7 +283,8 @@ func (s *Service) Programacion(ctx context.Context, empresa int, id int64) (Prog
 	if err != nil {
 		return p, err
 	}
-	rows, err = s.pool.Query(ctx, `SELECT cuenta, anexo_codigo, proveedor, tipo_doc, num_doc, fecha_ven, importe, detraccion, retencion, constancia
+	rows, err = s.pool.Query(ctx, `SELECT cuenta, anexo_codigo, proveedor, tipo_doc, num_doc, fecha_ven, importe, detraccion, retencion, constancia,
+			detraccion_codigo
 		FROM programaciones_pago_lineas WHERE programacion_id=$1 ORDER BY linea`, id)
 	if err != nil {
 		return p, err
@@ -280,7 +292,8 @@ func (s *Service) Programacion(ctx context.Context, empresa int, id int64) (Prog
 	p.Lineas, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (PagoLinea, error) {
 		var l PagoLinea
 		var ven *time.Time
-		err := r.Scan(&l.Cuenta, &l.Anexo, &l.Proveedor, &l.TipoDoc, &l.NumDoc, &ven, &l.Importe, &l.Detraccion, &l.Retencion, &l.Constancia)
+		err := r.Scan(&l.Cuenta, &l.Anexo, &l.Proveedor, &l.TipoDoc, &l.NumDoc, &ven, &l.Importe, &l.Detraccion, &l.Retencion, &l.Constancia,
+			&l.DetraccionCodigo)
 		if ven != nil {
 			l.FechaVen = *ven
 		}
@@ -354,8 +367,18 @@ func (s *Service) GuardarProgramacion(ctx context.Context, empresa, usuario int,
 		case l.Detraccion > 0 && p.Moneda != "MN":
 			errs = append(errs, nom+": la detracción se deposita en soles; regístrela aparte para los documentos en dólares")
 		}
+		codigo := ""
+		if l.Detraccion > 0 {
+			codigo = strings.TrimSpace(l.DetraccionCodigo)
+			if codigo == "" {
+				codigo = s.CodigoDetraccion(ctx, empresa, d)
+			}
+			if TasasDetraccion[codigo] == 0 {
+				errs = append(errs, nom+": elija el bien o servicio de la detracción")
+			}
+		}
 		lineas = append(lineas, PagoLinea{Cuenta: d.Cuenta, Anexo: d.Anexo, Proveedor: d.Proveedor, TipoDoc: d.TipoDoc, NumDoc: d.NumDoc,
-			FechaVen: d.FechaVen, Importe: l.Importe, Detraccion: l.Detraccion, Retencion: l.Retencion})
+			FechaVen: d.FechaVen, Importe: l.Importe, Detraccion: l.Detraccion, Retencion: l.Retencion, DetraccionCodigo: codigo})
 	}
 	if len(lineas) == 0 && len(errs) == 0 {
 		errs = append(errs, "elija al menos un documento por pagar")
@@ -380,8 +403,9 @@ func (s *Service) GuardarProgramacion(ctx context.Context, empresa, usuario int,
 	}
 	for i, l := range lineas {
 		if _, err := tx.Exec(ctx, `INSERT INTO programaciones_pago_lineas (programacion_id, linea, cuenta, anexo_codigo, proveedor, tipo_doc,
-				num_doc, fecha_ven, importe, detraccion, retencion) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			id, i+1, l.Cuenta, l.Anexo, l.Proveedor, l.TipoDoc, l.NumDoc, nullFecha(l.FechaVen), l.Importe, l.Detraccion, l.Retencion); err != nil {
+				num_doc, fecha_ven, importe, detraccion, retencion, detraccion_codigo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+			id, i+1, l.Cuenta, l.Anexo, l.Proveedor, l.TipoDoc, l.NumDoc, nullFecha(l.FechaVen), l.Importe, l.Detraccion, l.Retencion,
+			l.DetraccionCodigo); err != nil {
 			return 0, err
 		}
 	}
