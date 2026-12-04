@@ -78,5 +78,41 @@
   <p class="muted wide">Al registrarlo, la licencia queda pagada al menos hasta la fecha «Hasta».</p>
   <div class="actions wide"><button class="primary">Registrar pago</button></div>
 </form>
+
+<h2 id="limpieza">Limpieza de datos</h2>
+<p class="muted">Borra los movimientos de todas las empresas de la licencia: asientos, comprobantes, ventas, compras, punto de venta, hotel,
+  planillas, asistencia, tesorería, letras, activos fijos, contratos de alquiler, presupuestos, CRM y cumplimiento. Conserva las empresas,
+  los usuarios, el plan de cuentas, la configuración y los maestros. Los correlativos contables vuelven a empezar, los periodos se reabren
+  y las series electrónicas conservan su último número. Requiere un respaldo completo de la base descargado en la última hora y se
+  ejecuta 12 horas después de programarla; hasta entonces se puede cancelar. Se avisa al correo de contacto de la licencia.</p>
+{{$pend := false}}{{range $d.Limpiezas}}{{if .Pendiente}}{{$pend = true}}{{end}}{{end}}
+<div class="regbox">
+  <p>Último respaldo: {{with $d.Respaldo}}{{fechahora .}}{{if $d.RespaldoVigente}} <span class="estado-aceptado">vigente</span>{{else}} <span class="muted">(vencido)</span>{{end}}{{else}}<span class="muted">nunca</span>{{end}}</p>
+  <form method="post" action="/plataforma/respaldo" class="actions">
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+    <button>Descargar respaldo de la base</button>
+    <small class="muted">Copia de toda la base (pg_dump), restaurable con pg_restore. Al terminar la descarga, recargue esta página.</small>
+  </form>
+  {{if $pend}}
+  <form method="post" action="/plataforma/licencias/{{$l.ID}}/limpieza/cancelar" class="actions" data-confirm="¿Cancelar la limpieza programada?">
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}"><button class="primary">Cancelar la limpieza</button>
+  </form>
+  {{else}}
+  <form method="post" action="/plataforma/licencias/{{$l.ID}}/limpieza" class="form-grid" data-confirm="¿Programar la limpieza de los datos de la licencia {{$l.Codigo}}?">
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+    <label>Para confirmar, escriba el número de la licencia ({{$l.ID}}) <input name="confirmar" inputmode="numeric" autocomplete="off" required {{if not $d.RespaldoVigente}}disabled{{end}}></label>
+    <div class="actions wide"><button class="danger" {{if not $d.RespaldoVigente}}disabled{{end}}>Programar limpieza</button></div>
+  </form>
+  {{end}}
+</div>
+{{with $d.Limpiezas}}
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Programada</th><th>Por</th><th>Respaldo</th><th>Se ejecuta</th><th>Estado</th></tr></thead>
+  <tbody>{{range .}}<tr>
+    <td>{{fechahora .Creado}}</td><td>{{.ProgramadaPor}}</td><td>{{fechahora .RespaldoCreado}}</td><td>{{fechahora .EjecutarEn}}</td>
+    <td>{{if .Ejecutada}}Ejecutada el {{fechahora .Ejecutada}}{{else if .Cancelada}}Cancelada el {{fechahora .Cancelada}} por {{.CanceladaPor}}{{else if .Error}}<span class="estado-rechazado">Error: {{.Error}}</span>{{else}}<strong>Pendiente</strong>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{end}}
 {{end}}
 {{end}}

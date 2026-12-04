@@ -7,6 +7,7 @@ package plataforma
 
 import (
 	"context"
+	"io"
 
 	"contabb/internal/correo"
 	"contabb/internal/secreto"
@@ -19,6 +20,9 @@ type Service struct {
 	caja *secreto.Caja
 	// Enviar delivers mail; tests replace it.
 	Enviar func(ctx context.Context, c correo.Config, m correo.Mensaje) error
+	// Respaldar writes a full copy of the database (PgDump); nil disables
+	// the backup and so the clean-ups.
+	Respaldar func(ctx context.Context, w io.Writer) error
 }
 
 // New takes the owner's pool; caja (nil without a master key) seals the

@@ -827,6 +827,7 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	go s.fac.Programador(ctx)   // scheduled sending of electronic vouchers
 	go s.cu.Programador(ctx)    // compliance orders and notices
 	go s.hot.Sincronizador(ctx) // the OTAs' iCal calendars
+	go s.pla.Limpiador(ctx)     // the licences' scheduled clean-ups
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -83,6 +83,9 @@ func (s *Server) rutasPlataforma() {
 	p("POST /plataforma/licencias/{id}/admin", s.plaAdmin)
 	p("POST /plataforma/licencias/{id}/pagos", s.plaPago)
 	p("POST /plataforma/pagos/{id}/eliminar", s.plaPagoEliminar)
+	p("POST /plataforma/respaldo", s.plaRespaldo)
+	p("POST /plataforma/licencias/{id}/limpieza", s.plaLimpieza)
+	p("POST /plataforma/licencias/{id}/limpieza/cancelar", s.plaLimpiezaCancelar)
 	p("GET /plataforma/pagos", s.plaPagos)
 	p("GET /plataforma/contactos", s.plaContactos)
 	p("GET /plataforma/contactos/{id}", s.plaContacto)
@@ -253,6 +256,16 @@ func (s *Server) licenciaForm(w http.ResponseWriter, r *http.Request, l platafor
 			return
 		}
 		data["Pago"] = pagoSugerido(l, time.Now())
+		if data["Limpiezas"], err = s.pla.Limpiezas(r.Context(), l.ID); err != nil {
+			s.serverError(w, err)
+			return
+		}
+		ultimo, err := s.pla.UltimoRespaldo(r.Context())
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		data["Respaldo"], data["RespaldoVigente"] = ultimo, ultimo != nil && time.Since(*ultimo) < plataforma.VigenciaRespaldo
 	}
 	title := "Nueva licencia"
 	if l.ID != 0 {
@@ -345,6 +358,40 @@ func (s *Server) plaPago(w http.ResponseWriter, r *http.Request) {
 		setFlash(w, "Pago registrado.")
 	}
 	http.Redirect(w, r, "/plataforma/licencias/"+strconv.Itoa(id)+"#pagos", http.StatusSeeOther)
+}
+
+// plaRespaldo downloads a full copy of the database, which enables the
+// clean-ups for an hour.
+func (s *Server) plaRespaldo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="contabb-`+time.Now().UTC().Format("20060102-150405")+`.dump"`)
+	if err := s.pla.Respaldo(r.Context(), psess(r).UsuarioID, w); err != nil {
+		// the headers may be gone: the browser gets a broken file and nothing is recorded
+		log.Printf("respaldo: %v", err)
+		http.Error(w, "No se pudo generar el respaldo.", http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) plaLimpieza(w http.ResponseWriter, r *http.Request) {
+	id := atoi(r.PathValue("id"), 0)
+	if r.FormValue("confirmar") != strconv.Itoa(id) {
+		setFlash(w, "Escriba el número de la licencia para confirmar.")
+	} else if l, err := s.pla.ProgramarLimpieza(r.Context(), id, psess(r).UsuarioID, time.Now()); err != nil {
+		setFlash(w, "No se programó la limpieza: "+err.Error())
+	} else {
+		setFlash(w, "Limpieza programada para el "+l.EjecutarEn.In(time.FixedZone("PET", -5*3600)).Format("02/01/2006 15:04")+".")
+	}
+	http.Redirect(w, r, "/plataforma/licencias/"+strconv.Itoa(id)+"#limpieza", http.StatusSeeOther)
+}
+
+func (s *Server) plaLimpiezaCancelar(w http.ResponseWriter, r *http.Request) {
+	id := atoi(r.PathValue("id"), 0)
+	if err := s.pla.CancelarLimpieza(r.Context(), id, psess(r).UsuarioID); err != nil {
+		setFlash(w, err.Error())
+	} else {
+		setFlash(w, "Limpieza cancelada.")
+	}
+	http.Redirect(w, r, "/plataforma/licencias/"+strconv.Itoa(id)+"#limpieza", http.StatusSeeOther)
 }
 
 func (s *Server) plaPagoEliminar(w http.ResponseWriter, r *http.Request) {

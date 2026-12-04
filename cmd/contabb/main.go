@@ -166,7 +166,9 @@ func main() {
 		}
 		srv.UsarClaveMaestra(caja)
 		// the platform console writes licences: it needs the owner's role
-		srv.UsarPlataforma(plataforma.New(pool, caja))
+		pla := plataforma.New(pool, caja)
+		pla.Respaldar = plataforma.PgDump(cfg.DatabaseURL)
+		srv.UsarPlataforma(pla)
 		srv.UsarLegislacion(planilla.New(pool, nil, nil))
 		srv.UsarCronograma(cumplimiento.NuevoCronograma(pool))
 		if cfg.SMTPServidor != "" {

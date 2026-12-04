@@ -151,7 +151,8 @@ func GrantApp(ctx context.Context, pool *pgxpool.Pool) error {
 			REVOKE INSERT, UPDATE, DELETE ON licencias, schema_migrations, ubigeos, laboral_tablas, laboral_parametros,
 				laboral_quinta_tramos, laboral_afp, laboral_regimenes, laboral_feriados, cumplimiento_cronograma FROM `+AppRole+`;
 			-- the platform console works through the owner's connection
-			REVOKE ALL ON contactos, licencia_pagos, plataforma_usuarios, plataforma_sesiones, plataforma_config, laboral_bitacora FROM `+AppRole+`;
+			REVOKE ALL ON contactos, licencia_pagos, plataforma_usuarios, plataforma_sesiones, plataforma_config, plataforma_respaldos,
+				licencia_limpiezas, laboral_bitacora FROM `+AppRole+`;
 			GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO `+AppRole+`;
 		END IF;
 	END $$`)

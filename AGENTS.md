@@ -28,7 +28,7 @@ ERP para empresas del Perú (contabb.com). Un solo binario Go que sirve HTML ren
 | Ruta | Contenido |
 | --- | --- |
 | `cmd/contabb` | El binario y sus subcomandos (`usuario`, etc.) |
-| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `070_compras_bancos.sql`; la siguiente es **071** |
+| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `071_plataforma_limpieza.sql`; la siguiente es **072** |
 | `internal/contab` | Plan de cuentas, comprobantes contables (`contab.Save`), `contab.ValidationError` |
 | `internal/money` | `money.Amount`: **int64 en céntimos**. Nunca `float64` para dinero |
 | `internal/localization/pe/cpe` | Estructura del comprobante electrónico (`cpe.Comprobante`, `cpe.Item`), `Calcular`, `Validar` |
@@ -118,10 +118,11 @@ Para cada módulo: paquete, migraciones, qué hace, funciones de entrada, rutas,
 
 ### B.3.1 Plataforma, licencias, empresas y usuarios
 
-- **Paquetes:** `internal/plataforma`, `internal/web/auth.go`, `internal/password` (bcrypt). Migraciones 003, 004, 025.
+- **Paquetes:** `internal/plataforma`, `internal/web/auth.go`, `internal/password` (bcrypt). Migraciones 003, 004, 025, 071.
 - **Licencia:** cliente del servicio, con código, subdominio, plan (el plan Enterprise habilita el resumen ejecutivo de IA), suspensión y pagos.
 - **Usuarios de licencia:** administrador o usuario con empresas y permisos asignados. Ingreso con licencia + usuario + clave, o usuario + clave en el subdominio. Tablas `usuarios`, `sesiones`.
 - **Consola de la plataforma** (`/plataforma`, solo dominio principal): dueño del sistema, con usuarios y sesiones propios; licencias, pagos, solicitudes de demo, correo de la plataforma, legislación laboral, cronograma tributario de SUNAT. Trabaja con el rol dueño.
+- **Respaldo y limpieza de datos** (`plataforma/limpieza.go`, migración 071): `POST /plataforma/respaldo` descarga `pg_dump -Fc` de toda la base (`PgDump`, con `CONTABB_DATABASE_URL`; `pg_dump` debe estar en el PATH del servicio) y lo registra en `plataforma_respaldos`. Con un respaldo de menos de una hora (`VigenciaRespaldo`), la ficha de la licencia programa la limpieza (`licencia_limpiezas`, una pendiente por licencia) para 12 horas después (`EsperaLimpieza`); se puede cancelar hasta entonces y se avisa al correo de contacto de la licencia. `Limpiador` (cada minuto, en `ListenAndServe`) ejecuta las vencidas: borra en una transacción las `TablasLimpiadas` de la licencia (movimientos; correlativos contables), reabre los periodos y quita las etiquetas de activos y letras; conserva las `TablasConservadas` (series electrónicas con su último número). **Toda tabla nueva va en una de las dos listas**: `TestTablasClasificadas` falla si no, o si el orden de borrado rompe una clave foránea.
 - **Sitio público** y formulario de demo (`/contacto`).
 - **Manuales:** 01, 02.
 

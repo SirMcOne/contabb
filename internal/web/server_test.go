@@ -1114,3 +1114,44 @@ func TestHotelRender(t *testing.T) {
 		}
 	}
 }
+
+// TestLimpiezaRender renders the clean-up section of a licence: without a
+// recent backup the button is disabled; a pending one offers to cancel.
+func TestLimpiezaRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahora := time.Now()
+	viejo := ahora.Add(-2 * time.Hour)
+	l := plataforma.Licencia{ID: 4, Codigo: "uno", Nombre: "UNO", Activo: true, Plan: "mype", Moneda: "PEN", Periodicidad: "mensual"}
+	render := func(data map[string]any) string {
+		var buf strings.Builder
+		data["L"], data["Planes"], data["Periodicidades"], data["Monedas"], data["Hoy"] = l, plataforma.Planes, plataforma.Periodicidades,
+			plataforma.Monedas, ahora
+		data["Pago"] = plataforma.Pago{Fecha: ahora, Desde: ahora, Hasta: ahora, Moneda: "PEN"}
+		if err := s.pages["plataforma_licencia"].Execute(&buf, page{P: &plataforma.Sesion{CSRF: "tk"}, Data: data}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	out := render(map[string]any{"Respaldo": &viejo, "RespaldoVigente": false})
+	for _, w := range []string{`id="limpieza"`, "(vencido)", `action="/plataforma/respaldo"`, `action="/plataforma/licencias/4/limpieza"`,
+		`<button class="danger" disabled>Programar limpieza</button>`} {
+		if !strings.Contains(out, w) {
+			t.Errorf("sin respaldo vigente: missing %q", w)
+		}
+	}
+	hecha := ahora.Add(-time.Hour)
+	out = render(map[string]any{"Respaldo": &ahora, "RespaldoVigente": true, "Limpiezas": []plataforma.Limpieza{
+		{ID: 2, Creado: ahora, EjecutarEn: ahora.Add(12 * time.Hour), ProgramadaPor: "DUEÑO", RespaldoCreado: ahora},
+		{ID: 1, Creado: viejo, EjecutarEn: viejo, ProgramadaPor: "DUEÑO", Ejecutada: &hecha, RespaldoCreado: viejo}}})
+	for _, w := range []string{"vigente", "/plataforma/licencias/4/limpieza/cancelar", "Pendiente", "Ejecutada el"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("pendiente: missing %q", w)
+		}
+	}
+	if strings.Contains(out, "Programar limpieza") {
+		t.Error("a pending clean-up offers to schedule another")
+	}
+}
