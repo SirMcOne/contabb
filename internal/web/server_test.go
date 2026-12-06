@@ -1155,3 +1155,34 @@ func TestLimpiezaRender(t *testing.T) {
 		t.Error("a pending clean-up offers to schedule another")
 	}
 }
+
+func TestPersonasRender(t *testing.T) {
+	s, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	render := func(nombre string, se *session, data map[string]any) string {
+		var b strings.Builder
+		if err := s.pages[nombre].Execute(&b, page{S: se, Data: data}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	out := render("personas", &session{}, map[string]any{"Personas": []personaRow{{ID: 7, Nombre: "PEREZ JUAN", Docs: "10445566779 · 44556677", Anexos: 2}}})
+	if !strings.Contains(out, `href="/personas/7"`) || !strings.Contains(out, "10445566779 · 44556677") {
+		t.Errorf("list: %s", out)
+	}
+	data := map[string]any{"P": personaRow{ID: 7, Nombre: "PEREZ JUAN", Direccion: "JR. CUSCO 2"},
+		"Docs": []struct{ Tipo, Numero string }{{"DNI", "44556677"}, {"RUC", "10445566779"}},
+		"Vinculos": []personaVinculo{{Empresa: "0001 UNO", Clase: "Anexo C", Codigo: "44556677", Enlace: "/anexos/C/44556677"},
+			{Empresa: "0002 DOS", Clase: "Trabajador", Codigo: "44556677"}}}
+	out = render("persona", &session{EsAdmin: true}, data)
+	for _, w := range []string{`action="/personas/7"`, "DNI <span class=\"code\">44556677</span>", `href="/anexos/C/44556677"`, "0002 DOS"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("ficha: missing %q", w)
+		}
+	}
+	if out = render("persona", &session{}, data); strings.Contains(out, `action="/personas/7"`) || !strings.Contains(out, "JR. CUSCO 2") {
+		t.Error("without the anexos permission the person is read only")
+	}
+}

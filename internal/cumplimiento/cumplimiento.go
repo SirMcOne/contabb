@@ -39,7 +39,7 @@ func New(pool *pgxpool.Pool, c *contab.Service, f *facturacion.Service, cmp *com
 }
 
 // hoy is today's date in Peru, as a calendar date comparable with date columns.
-func hoy() time.Time {
+var hoy = func() time.Time { // a variable so tests can fix the date
 	t := time.Now().In(time.FixedZone("PET", -5*3600))
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }

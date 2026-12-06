@@ -1,0 +1,21 @@
+{{define "content"}}
+<div class="titlebar"><h1>Personas</h1></div>
+<p class="muted">Una persona por documento, compartida por las empresas de la licencia. El DNI y el RUC 10 de la misma persona natural son una
+  sola persona. Se crean solas al registrar anexos, trabajadores, huéspedes o prospectos.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{.Data.Q}}" placeholder="Nombre o número de documento" aria-label="Buscar">
+  <button>Buscar</button>
+</form>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Nombre o razón social</th><th>Documentos</th><th>Correo</th><th class="num">Anexos</th></tr></thead>
+  <tbody>
+  {{range .Data.Personas}}
+    <tr><td><a href="/personas/{{.ID}}">{{.Nombre}}</a></td><td class="code">{{.Docs}}</td><td>{{.Email}}</td><td class="num">{{.Anexos}}</td></tr>
+  {{else}}
+    <tr><td colspan="4" class="empty">No hay personas que coincidan.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

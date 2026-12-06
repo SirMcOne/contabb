@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$p := .Data.P}}
+<p><a href="/personas">← Personas</a></p>
+<h1>{{$p.Nombre}}</h1>
+<p>{{range $i, $d := .Data.Docs}}{{if $i}} · {{end}}{{$d.Tipo}} <span class="code">{{$d.Numero}}</span>{{end}}</p>
+{{if .S.Puede "anexos"}}
+<form method="post" action="/personas/{{$p.ID}}" class="form-grid">
+  <input type="hidden" name="csrf" value="{{.S.CSRF}}">
+  <label class="wide">Nombre o razón social <input name="nombre" value="{{$p.Nombre}}" maxlength="80" required></label>
+  <label class="wide">Dirección <input name="direccion" value="{{$p.Direccion}}" maxlength="200"></label>
+  {{if .S.EsPeru}}{{template "ubigeo_campo" $p.Ubigeo}}{{end}}
+  <label>Correo electrónico <input type="email" name="email" value="{{$p.Email}}" maxlength="100"></label>
+  <p class="muted wide">Al guardar, estos datos se actualizan en los anexos de la persona en todas las empresas.</p>
+  <div class="actions wide"><button class="primary">Guardar</button></div>
+</form>
+{{else}}
+<p>{{$p.Direccion}}{{with $p.UbigeoNombre}} · {{.}}{{end}}{{with $p.Email}} · {{.}}{{end}}</p>
+{{end}}
+<h2>En las empresas</h2>
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Empresa</th><th>Como</th><th>Código o documento</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {{range .Data.Vinculos}}
+    <tr><td>{{.Empresa}}</td><td>{{.Clase}}</td><td class="code">{{if .Enlace}}<a href="{{.Enlace}}">{{.Codigo}}</a>{{else}}{{.Codigo}}{{end}}</td><td>{{.Detalle}}</td></tr>
+  {{else}}
+    <tr><td colspan="4" class="empty">Sin registros en las empresas a las que tiene acceso.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

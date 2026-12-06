@@ -1,6 +1,8 @@
 {{define "content"}}
 {{$a := .Data.A}}
 <h1>{{if .Data.Nuevo}}Nuevo anexo{{else}}Anexo {{$a.Tipo}}/{{$a.Codigo}}{{end}}</h1>
+{{if $a.PersonaID}}<p class="muted">El nombre, la dirección, el correo y el ubigeo son los de la <a href="/personas/{{$a.PersonaID}}">persona</a>:
+  al guardarlos aquí se actualizan en sus anexos de todas las empresas.</p>{{end}}
 <form method="post" action="/anexos" class="form-grid">
   <input type="hidden" name="csrf" value="{{.S.CSRF}}">
   <input type="hidden" name="nuevo" value="{{if .Data.Nuevo}}1{{end}}">

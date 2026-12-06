@@ -190,6 +190,7 @@ type anexoRow struct {
 	Tipo, Codigo, Descripcion, RUC, Moneda string
 	Direccion, Ubigeo, UbigeoNombre, Email string
 	Activo                                 bool
+	PersonaID                              int // migration 072
 }
 
 func (s *Server) anexos(w http.ResponseWriter, r *http.Request) {
@@ -221,10 +222,10 @@ func (s *Server) anexoForm(w http.ResponseWriter, r *http.Request) {
 	nuevo := true
 	if code := r.PathValue("codigo"); code != "" {
 		err := s.pool.QueryRow(r.Context(), `SELECT a.tipo, a.codigo, a.descripcion, a.ruc, a.moneda, a.direccion, a.ubigeo,
-				COALESCE(u.distrito || ' - ' || u.provincia || ' - ' || u.departamento, ''), a.email, a.activo
+				COALESCE(u.distrito || ' - ' || u.provincia || ' - ' || u.departamento, ''), a.email, a.activo, COALESCE(a.persona_id, 0)
 			FROM anexos a LEFT JOIN ubigeos u ON u.pais=$4 AND u.codigo=a.ubigeo
 			WHERE a.empresa_id=$1 AND a.tipo=$2 AND a.codigo=$3`, se.EmpresaID, r.PathValue("tipo"), code, se.Localizacion().Codigo()).
-			Scan(&a.Tipo, &a.Codigo, &a.Descripcion, &a.RUC, &a.Moneda, &a.Direccion, &a.Ubigeo, &a.UbigeoNombre, &a.Email, &a.Activo)
+			Scan(&a.Tipo, &a.Codigo, &a.Descripcion, &a.RUC, &a.Moneda, &a.Direccion, &a.Ubigeo, &a.UbigeoNombre, &a.Email, &a.Activo, &a.PersonaID)
 		if err != nil {
 			http.NotFound(w, r)
 			return

@@ -28,7 +28,7 @@ ERP para empresas del Perú (contabb.com). Un solo binario Go que sirve HTML ren
 | Ruta | Contenido |
 | --- | --- |
 | `cmd/contabb` | El binario y sus subcomandos (`usuario`, etc.) |
-| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `071_plataforma_limpieza.sql`; la siguiente es **072** |
+| `internal/db/migrations/NNN_nombre.sql` | Migraciones numeradas. La última es `072_personas.sql`; la siguiente es **073** |
 | `internal/contab` | Plan de cuentas, comprobantes contables (`contab.Save`), `contab.ValidationError` |
 | `internal/money` | `money.Amount`: **int64 en céntimos**. Nunca `float64` para dinero |
 | `internal/localization/pe/cpe` | Estructura del comprobante electrónico (`cpe.Comprobante`, `cpe.Item`), `Calcular`, `Validar` |
@@ -128,9 +128,10 @@ Para cada módulo: paquete, migraciones, qué hace, funciones de entrada, rutas,
 
 ### B.3.2 Núcleo contable (`internal/contab`)
 
-- **Migraciones:** 001, 002, 016, 017.
+- **Migraciones:** 001, 002, 016, 017, 072.
 - **Plan de cuentas** (`cuentas`): básico, intermedio (1765) o completo (2439) al crear la empresa; importable (CSV, JSON, Excel) y exportable. Reglas por cuenta: `imputable`, `tipo_anexo` (exige anexo), centro de costo obligatorio, `nivel_saldo` (control por documento), `requiere_venc`, cuentas automáticas (destino 9x/79, variación 20/61).
 - **Anexos** (`anexos`): clientes, proveedores, trabajadores, bancos; validación de RUC y búsqueda en SUNAT/RENIEC vía Decolecta.
+- **Personas** (`personas`, `persona_documentos`, migración 072; `web/personas.go`): una por documento y por licencia, compartida por sus empresas. `anexos`, `trabajadores`, `hot_huespedes` y `prospectos` tienen `persona_id`, que ponen disparadores con `persona_de(licencia, tipo, número, nombre)`: crea la persona si falta, une el DNI con el RUC 10 que lo contiene, y un carné o pasaporte sin tipo con el del mismo número; los números sin dígitos distintos de cero (clientes varios) no son nadie. El nombre, la dirección, el correo y el ubigeo viven en la persona: lo que trae una escritura del anexo la actualiza, lo vacío se toma de ella, y los demás anexos de la persona reciben la copia (los disparadores evitan la recursión con `pg_trigger_depth()`). La lista y la ficha muestran solo lo de las empresas del usuario.
 - **Tablas generales** (`tablas_generales`): subdiarios, monedas, tipos de documento (`contab.TablaTiposDocumento`), etc.
 - **Tipo de cambio** diario (`tipos_cambio`), traído de SUNAT.
 - **Comprobantes** (`comprobantes` + líneas): `contab.Save(ctx, empresa, usuario, VoucherInput)` / `SaveWithNotice`. Bimoneda MN/US, numeración por subdiario y mes, debe = haber, ajuste de redondeo, anulación (`Annul`), cierre de periodos. `LineInput{Cuenta, AnexoCodigo, CentroCosto, DH, Importe, TipoDoc, NumDoc, FechaDoc, FechaVen, Glosa}`.

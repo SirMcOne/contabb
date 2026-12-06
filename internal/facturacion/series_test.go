@@ -82,6 +82,7 @@ func TestSeries(t *testing.T) {
 	}
 	g.Serie, g.Peso, g.Placa, g.Partida = "T001", "3", "ABC123", gre.Punto{Ubigeo: "150101", Direccion: "AV. PRUEBA 123"}
 	g.Llegada.Ubigeo = "150131"
+	g.FechaEmision, g.FechaTraslado = "2026-11-20", "2026-11-20" // it defaults to today
 	g.Conductor = gre.Conductor{TipoDoc: "1", Doc: "12345678", Nombres: "JUAN", Apellidos: "PEREZ", Licencia: "Q12345678"}
 	if _, err := s.GuardarGuia(ctx, emp, 0, 0, cid, g); err != nil {
 		t.Fatalf("guía of the same sale: %v", err)

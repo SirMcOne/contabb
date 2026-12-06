@@ -3,10 +3,14 @@ package cumplimiento
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCronogramaYPlantillas(t *testing.T) {
 	s, ctx, emp, _, _ := setup(t)
+	real := hoy
+	hoy = func() time.Time { return day("2026-11-13") } // the loaded schedule is for November 2026
+	t.Cleanup(func() { hoy = real })
 	// the web server only reads the schedule; the console loads it
 	if _, err := NuevoCronograma(s.pool).Cargar(ctx, "mensuales;2026-10;0-9;2026-11-20"); err == nil {
 		t.Fatal("the web server wrote SUNAT's schedule")
@@ -157,7 +161,7 @@ func TestHallazgosEIndicadores(t *testing.T) {
 
 	// indicators: one overdue order with its fine, one closed finding
 	s.pool.Exec(ctx, `INSERT INTO laboral_parametros (pais, clave, desde, valor) VALUES ('PE', 'uit', '2026-01-01', 5500)`)
-	ind, err := s.Indicadores(ctx, emp, day("2026-11-30"))
+	ind, err := s.Indicadores(ctx, emp, hoy()) // findings are verified now()
 	if err != nil {
 		t.Fatal(err)
 	}
