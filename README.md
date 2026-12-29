@@ -360,3 +360,8 @@ internal/ia/                 consultas en lenguaje natural con Gemini y resumen 
 internal/contab/     núcleo contable: partida doble, comprobantes, libros, balance (sin reglas de país)
 internal/web/        servidor HTTP, sesiones, plantillas y estáticos
 ```
+
+## Licencia
+
+contabb es software libre bajo la [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Puedes usarlo, modificarlo y
+distribuirlo; si ofreces una versión modificada a otros por la red, debes darles el código fuente de esa versión.
